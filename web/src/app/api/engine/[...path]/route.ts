@@ -15,7 +15,7 @@ const ALLOWED: Record<string, RegExp[]> = {
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/(image|thumb)$`),
     /^v1\/jobs\/fc-[A-Za-z0-9]+$/,
-    /^v1\/(stats|users)$/,
+    /^v1\/(stats|users|shared-models)$/,
   ],
   PUT: [
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}$`), new RegExp(`^v1/manuscripts/${SLUG}/meta$`),
@@ -24,6 +24,7 @@ const ALLOWED: Record<string, RegExp[]> = {
   ],
   POST: [
     /^v1\/(users|activity|manuscripts)$/,
+    /^v1\/shared-models\/(general|script-[a-z_]+)\/train$/,
     new RegExp(`^v1/manuscripts/${SLUG}/(calibrate|recognize-all)$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/(recognize|reading-order)$`),
   ],

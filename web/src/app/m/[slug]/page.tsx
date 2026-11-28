@@ -2,6 +2,7 @@ import Link from "next/link";
 import { SignInAgain } from "@/components/SignInAgain";
 import { TopBar } from "@/components/TopBar";
 import { ManuscriptActions } from "@/components/ManuscriptActions";
+import { ManuscriptSettings } from "@/components/ManuscriptSettings";
 import { currentUser } from "@/lib/auth-server";
 import { engineJson } from "@/lib/engine-server";
 import type { Manuscript, PageSummary } from "@/lib/types";
@@ -46,8 +47,10 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
         <div className="mb-6 flex flex-wrap items-baseline gap-x-6 gap-y-1">
           <h1 className="title m-0">עמודים</h1>
           <span className="eyebrow num">{pages.length} עמודים · אושרו {approved} מתוך {total} שורות</span>
-          <span className="eyebrow">{ms.active_model ? `מזהה עם המודל המכויל ${ms.active_model}` : "מזהה עם מודל הבסיס"}</span>
+          <span className="eyebrow">{ms.active_model ? `מזהה עם המודל המכויל של כתב היד (${ms.active_model})` : "מזהה עם המודל המשותף הטוב ביותר לסוג הכתב"}</span>
         </div>
+        <ManuscriptSettings slug={slug} scriptType={ms.script_type ?? null} permission={ms.training_permission ?? "none"}
+                            isAdmin={user.role === "admin"} />
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-5 max-sm:grid-cols-2 max-sm:gap-3">
           {pages.map((p) => {
             const st = pageState(p);

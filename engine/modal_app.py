@@ -27,6 +27,7 @@ APP_NAME = "maatik-engine"
 VOLUME_NAME = "maatik-data"
 API_SECRET_NAME = "maatik-engine-api"
 DATA = Path("/data")
+SHARED = DATA / "models"  # the general model and the script-type models
 MODELS = Path("/models")
 ASSETS = Path("/assets")
 
@@ -184,10 +185,14 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
     if not img.exists():
         raise FileNotFoundError(f"{slug}/{page:04d}.jpg not found")
     if model == "active":
+        from maatik_engine import shared
+
         manuscript = _read_json(_ms_dir(slug) / "manuscript.json", {})
-        weights, name = active_model_path(_ms_dir(slug), manuscript,
-                                          MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"])
-        model_version = name if name != "base" else f"base:{DEFAULT_MODEL}"
+        # The manuscript's own model, else its script type's, else the general model, else the base.
+        start, start_label = shared.fallback(SHARED, manuscript, MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"],
+                                             f"base:{DEFAULT_MODEL}")
+        weights, name = active_model_path(_ms_dir(slug), manuscript, start)
+        model_version = name if name != "base" else start_label
         alto_name = f"{page:04d}.active.alto.xml"
     elif model in BASE_MODELS:
         weights, model_version = MODELS / model / BASE_MODELS[model]["filename"], f"base:{model}"
@@ -285,8 +290,13 @@ def calibrate_manuscript(slug: str, epochs: int = 6, n_test: int = 3, started_by
               "started_by": started_by}
     _start_run(slug, record)
     try:
-        metrics = calibrate(_ms_dir(slug), MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"],
-                            n_test=n_test, epochs=epochs, threads=int(TRAIN_CPU) - 2, workers=2)
+        from maatik_engine import shared
+
+        manuscript = _read_json(_ms_dir(slug) / "manuscript.json", {})
+        start, _ = shared.fallback(SHARED, manuscript, MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"],
+                                   f"base:{DEFAULT_MODEL}")
+        metrics = calibrate(_ms_dir(slug), start, n_test=n_test, epochs=epochs,
+                            threads=int(TRAIN_CPU) - 2, workers=2)
         if started_by:
             # Who started it, kept with the version for the statistics.
             mpath = _ms_dir(slug) / "models" / metrics["version"] / "metrics.json"
@@ -307,6 +317,34 @@ def calibrate_manuscript(slug: str, epochs: int = 6, n_test: int = 3, started_by
         seconds = round(time.monotonic() - t0, 2)
         record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds, TRAIN_CPU, TRAIN_MEMORY_MIB))
         _log_run(slug, record)
+        volume.commit()
+    return record
+
+
+@app.function(volumes={DATA: volume}, cpu=TRAIN_CPU, memory=TRAIN_MEMORY_MIB, timeout=12 * 3600)
+def train_shared_model(layer: str, holdout: list[str], epochs: int = 6, started_by: str | None = None) -> dict:
+    """A new version of the general model or of a script-type model, measured on whole
+    manuscripts set aside (holdout). Active only if it reads them better."""
+    from maatik_engine import shared
+
+    t0 = time.monotonic()
+    volume.reload()
+    runs = SHARED / "runs.jsonl"
+    record = {"kind": "train-shared", "layer": layer, "holdout": holdout, "epochs": epochs, "started_by": started_by,
+              "started_at": datetime.now(timezone.utc).isoformat(), "worker": {"cpu": TRAIN_CPU, "memory_mib": TRAIN_MEMORY_MIB}}
+    _start_run("", record, path=runs)
+    try:
+        metrics = shared.train(DATA / "manuscripts", SHARED, layer, holdout,
+                               MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"], f"base:{DEFAULT_MODEL}",
+                               epochs=epochs, threads=int(TRAIN_CPU) - 2, workers=2, started_by=started_by)
+        record.update(status="ok", metrics=metrics)
+    except Exception as e:  # noqa: BLE001
+        record.update(status="failed", error=str(e)[:2000])
+        raise
+    finally:
+        seconds = round(time.monotonic() - t0, 2)
+        record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds, TRAIN_CPU, TRAIN_MEMORY_MIB))
+        _log_run("", record, path=runs)
         volume.commit()
     return record
 
@@ -628,7 +666,8 @@ def api():
         m = _read_json(d / "manuscript.json", {})
         return {"slug": slug, "name": m.get("name"), "source": m.get("source"),
                 "active_model": m.get("active_model"), "split": m.get("split"),
-                "page_labels": m.get("page_labels", {})}
+                "page_labels": m.get("page_labels", {}), "script_type": m.get("script_type"),
+                "training_permission": m.get("training_permission", "none")}
 
     @web.put("/v1/manuscripts/{slug}/meta")
     async def put_meta(slug: str, request: Request):
@@ -644,6 +683,22 @@ def api():
             if not isinstance(body["name"], str) or not (1 <= len(body["name"]) <= 200):
                 raise HTTPException(status_code=422, detail="bad name")
             m["name"] = body["name"]
+        if "script_type" in body:
+            from maatik_engine import shared
+
+            if body["script_type"] is not None and body["script_type"] not in shared.SCRIPT_TYPES:
+                raise HTTPException(status_code=422, detail="סוג כתב לא מוכר")
+            m["script_type"] = body["script_type"]
+        if "training_permission" in body:
+            from maatik_engine import shared
+
+            # Who may let a manuscript teach the shared models: an admin only (CLAUDE.md rule 4).
+            if load_users().get(actor(request) or "", {}).get("role") != "admin":
+                raise HTTPException(status_code=403, detail="רק מנהל יכול לשנות הרשאת אימון")
+            if body["training_permission"] not in shared.PERMISSIONS:
+                raise HTTPException(status_code=422, detail="הרשאה לא מוכרת")
+            m["training_permission"] = body["training_permission"]
+            m["training_permission_set"] = {"by": actor(request), "at": datetime.now(timezone.utc).isoformat()}
         if "page_labels" in body:
             labels = body["page_labels"]
             if not isinstance(labels, dict) or not all(
@@ -652,7 +707,8 @@ def api():
             m["page_labels"] = {str(int(k)): v for k, v in labels.items()}
         _write_json(path, m)
         volume.commit()
-        return {"name": m.get("name"), "page_labels": m.get("page_labels", {})}
+        return {"name": m.get("name"), "page_labels": m.get("page_labels", {}), "script_type": m.get("script_type"),
+                "training_permission": m.get("training_permission", "none")}
 
     @web.post("/v1/manuscripts/{slug}/recognize-all")
     def recognize_all(slug: str, request: Request):
@@ -757,6 +813,7 @@ def api():
             if d.is_dir() and SLUG_RE.match(d.name):
                 m = _read_json(d / "manuscript.json", {})
                 out.append({"slug": d.name, "name": m.get("name"), "active_model": m.get("active_model"),
+                            "script_type": m.get("script_type"), "training_permission": m.get("training_permission", "none"),
                             "pages": len(list((d / "pages").glob("[0-9][0-9][0-9][0-9].jpg")))})
         return out
 
@@ -889,6 +946,67 @@ def api():
                 im.convert("RGB").save(thumb, "JPEG", quality=80)
             volume.commit()
         return Response(thumb.read_bytes(), media_type="image/jpeg")
+
+    def all_manuscripts() -> dict:
+        root = DATA / "manuscripts"
+        return {d.name: (_read_json(d / "manuscript.json", {}) or {}) for d in sorted(root.iterdir())
+                if root.exists() and d.is_dir() and SLUG_RE.match(d.name)} if root.exists() else {}
+
+    @web.get("/v1/shared-models")
+    def shared_models():
+        """The general model and the script-type models: versions, scores, who may train them,
+        a running training if any, and a cost estimate for training on everything permitted."""
+        from maatik_engine import shared
+
+        fresh()
+        mss = all_manuscripts()
+        out = shared.summary(SHARED, mss)
+        for layer in out["layers"]:
+            lines = sum(len(tp["lines"]) for *_, tp, _ in shared.collect(DATA / "manuscripts", layer["eligible"], skip_test_pages=True))
+            layer["estimate_all"] = shared.estimate(lines, 6)
+            t = _read_json(SHARED / layer["layer"] / "training.json")
+            layer["job"] = dict(t, **job_state(t["job_id"])) if t else None
+            if layer["job"] and layer["job"].get("status") == "done":
+                layer["job"].pop("result", None)
+        out["manuscripts"] = [{"slug": s, "name": m.get("name"), "script_type": m.get("script_type"),
+                               "training_permission": m.get("training_permission", "none")} for s, m in mss.items()
+                              if not s.startswith("synthetic-")]
+        return out
+
+    @web.post("/v1/shared-models/{layer}/train")
+    def train_shared(layer: str, request: Request, holdout: str, epochs: int = 6, approved_usd: float = 0.0):
+        """Start a new version of a shared model. Admin only. A run expected to cost more than
+        $2 needs approved_usd at least as high as the estimate (CLAUDE.md rule 2)."""
+        from maatik_engine import shared
+
+        if layer != "general" and layer[7:] not in shared.SCRIPT_TYPES:
+            raise HTTPException(status_code=404, detail="no such model")
+        fresh(0)
+        if load_users().get(actor(request) or "", {}).get("role") != "admin":
+            raise HTTPException(status_code=403, detail="רק מנהל יכול לאמן מודל משותף")
+        if not (1 <= epochs <= 30):
+            raise HTTPException(status_code=400, detail="epochs 1..30")
+        hold = [h for h in holdout.split(",") if h]
+        el = shared.eligible(all_manuscripts(), layer)
+        problem = shared.check_plan(el, hold)
+        if problem:
+            raise HTTPException(status_code=422, detail=problem)
+        lines = sum(len(tp["lines"]) for *_, tp, _ in shared.collect(DATA / "manuscripts", [s for s in el if s not in hold],
+                                                                   skip_test_pages=True))
+        est = shared.estimate(lines, epochs)
+        if est["usd"] > 2 and approved_usd < est["usd"]:
+            raise HTTPException(status_code=409, detail={"message": f"ההרצה צפויה לעלות כ-{est['usd']}$. צריך לאשר את העלות.",
+                                                         "estimate": est})
+        tpath = SHARED / layer / "training.json"
+        t = _read_json(tpath)
+        if t and job_state(t["job_id"])["status"] == "running":
+            raise HTTPException(status_code=409, detail={"message": "כבר רץ אימון למודל הזה", "job_id": t["job_id"]})
+        call = train_shared_model.spawn(layer, hold, epochs, actor(request))
+        tpath.parent.mkdir(parents=True, exist_ok=True)
+        _write_json(tpath, {"job_id": call.object_id, "holdout": hold, "epochs": epochs, "estimate": est,
+                            "started_by": actor(request), "started_at": datetime.now(timezone.utc).isoformat()})
+        volume.commit()
+        return {"job_id": call.object_id, "estimate": est}
 
     @web.post("/v1/manuscripts/{slug}/experiments/filters")
     def start_filter_experiment(slug: str):

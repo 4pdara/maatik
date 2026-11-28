@@ -1,0 +1,218 @@
+"""Shared models: the general Maatik model and one model per script type.
+
+Layers (docs/SPEC.md, "מודלים"):
+    general          trained on every permitted manuscript, of every script type
+    script-<type>    trained on the permitted manuscripts of one script type
+    (per manuscript) calibration from that manuscript's own approved lines (calibrate.py)
+
+Which model reads a page: the manuscript's own calibrated model, else its script type's
+model, else the general model, else the base model.
+
+What a shared model may learn from (CLAUDE.md rule 4): only manuscripts whose
+training_permission is "owner" (written consent) or "public". A manuscript's test pages
+never go into any training, and the manuscripts set aside for measurement ("holdout")
+are not trained on at all: the score is what a new customer would get on page one.
+"""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import pagejson as pj
+from .calibrate import _write_alto, evaluate, load_json, page_numbers, save_json
+from .train import best_weights, finetune
+
+SCRIPT_TYPES = {
+    "moroccan": "מרוקאי",
+    "yemenite": "תימני",
+    "italian": "איטלקי",
+    "baghdadi": "בגדדי / עיראקי",
+    "sephardi_eastern": "ספרדי-מזרחי",
+    "ashkenazi": "אשכנזי",
+    "other": "אחר",
+}
+PERMISSIONS = ("none", "owner", "public")
+ALLOWED = ("owner", "public")
+
+# Measured on Toledano v2: 5,787 s for 248 lines x 6 epochs on 8 cores -> about 3.9 s per line-epoch.
+SECONDS_PER_LINE_EPOCH = 3.9
+USD_PER_SECOND_8_CORES = 8 * 0.0000131 + 8 * 0.00000222
+
+
+def layer_name(script_type: str | None) -> str:
+    return f"script-{script_type}" if script_type else "general"
+
+
+def registry(models_root: Path) -> dict:
+    return load_json(models_root / "registry.json", {}) or {}
+
+
+def active_weights(models_root: Path, layer: str) -> tuple[Path, str] | None:
+    v = registry(models_root).get(layer, {}).get("active")
+    if not v:
+        return None
+    w = best_weights(models_root / layer / v)
+    return (w, f"{layer}:{v}") if w else None
+
+
+def fallback(models_root: Path, manuscript: dict, base: Path, base_label: str) -> tuple[Path, str]:
+    """The model for a manuscript that has no calibrated model of its own."""
+    st = manuscript.get("script_type")
+    if st:
+        hit = active_weights(models_root, layer_name(st))
+        if hit:
+            return hit
+    hit = active_weights(models_root, "general")
+    return hit if hit else (base, base_label)
+
+
+def start_model(models_root: Path, layer: str, base: Path, base_label: str) -> tuple[Path, str]:
+    """What a new version of `layer` continues from: its own active version, else (for a
+    script type) the general model, else the base model."""
+    own = active_weights(models_root, layer)
+    if own:
+        return own
+    if layer != "general":
+        general = active_weights(models_root, "general")
+        if general:
+            return general
+    return base, base_label
+
+
+def eligible(manuscripts: dict[str, dict], layer: str) -> list[str]:
+    """Slugs a layer may learn from: permitted, and of the layer's script type."""
+    out = []
+    for slug, m in sorted(manuscripts.items()):
+        if m.get("training_permission") not in ALLOWED:
+            continue
+        if layer != "general" and layer_name(m.get("script_type")) != layer:
+            continue
+        out.append(slug)
+    return out
+
+
+def check_plan(eligible_slugs: list[str], holdout: list[str]) -> str | None:
+    """Why a training plan cannot run, or None."""
+    if not holdout:
+        return "צריך לבחור לפחות כתב יד אחד בצד, למדידה"
+    bad = [h for h in holdout if h not in eligible_slugs]
+    if bad:
+        return f"כתב יד בצד שאין לו הרשאה או שאינו מהסוג הזה: {', '.join(bad)}"
+    if not [s for s in eligible_slugs if s not in holdout]:
+        return "צריך לפחות כתב יד אחד עם הרשאה לאימון, מלבד אלה שבצד"
+    return None
+
+
+def collect(ms_root: Path, slugs: list[str], *, skip_test_pages: bool) -> list[tuple[str, int, dict, Path]]:
+    """(slug, page, training page, scan) for every page with approved lines."""
+    out = []
+    for slug in slugs:
+        ms_dir = ms_root / slug
+        m = load_json(ms_dir / "manuscript.json", {}) or {}
+        test = set((m.get("split") or {}).get("test", [])) if skip_test_pages else set()
+        for n in page_numbers(ms_dir):
+            if n in test:
+                continue
+            page = load_json(ms_dir / "pages" / f"{n:04d}.json")
+            tp = pj.training_page(page)
+            if tp["lines"]:
+                out.append((slug, n, tp, ms_dir / "pages" / page["image"]["file"]))
+    return out
+
+
+def estimate(lines: int, epochs: int) -> dict:
+    seconds = lines * epochs * SECONDS_PER_LINE_EPOCH
+    return {"lines": lines, "epochs": epochs, "seconds": round(seconds),
+            "usd": round(seconds * USD_PER_SECOND_8_CORES, 2)}
+
+
+def train(ms_root: Path, models_root: Path, layer: str, holdout: list[str], base: Path, base_label: str, *,
+          epochs: int = 6, lrate: float = 0.0001, threads: int = 6, workers: int = 2,
+          started_by: str | None = None) -> dict:
+    t0 = time.monotonic()
+    manuscripts = {d.name: load_json(d / "manuscript.json", {}) or {} for d in sorted(ms_root.iterdir())
+                   if d.is_dir() and (d / "manuscript.json").exists()}
+    slugs = eligible(manuscripts, layer)
+    problem = check_plan(slugs, holdout)
+    if problem:
+        raise ValueError(problem)
+    train_slugs = [s for s in slugs if s not in holdout]
+
+    start, start_label = start_model(models_root, layer, base, base_label)
+    versions = [int(p.name[1:]) for p in (models_root / layer).glob("v*") if p.name[1:].isdigit()]
+    version = f"v{max(versions, default=0) + 1}"
+    out = models_root / layer / version
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        train_pages = collect(ms_root, train_slugs, skip_test_pages=True)
+        if not train_pages:
+            raise ValueError("אין שורות מאושרות בכתבי היד לאימון")
+        files = [_write_alto(tp, img, tmp / f"train-{slug}-{n:04d}.xml") for slug, n, tp, img in train_pages]
+        # Validation (which picks the best epoch): every fifth page, spread across manuscripts.
+        val = files[2::5] if len(files) >= 5 else files[-1:]
+        fit = [f for f in files if f not in val] or files
+        train_lines = sum(len(tp["lines"]) for _, _, tp, _ in train_pages)
+
+        # Measurement: every approved line of the manuscripts set aside, per manuscript and in total.
+        held = collect(ms_root, holdout, skip_test_pages=False)
+        held_files = {h: [_write_alto(tp, img, tmp / f"hold-{slug}-{n:04d}.xml") for slug, n, tp, img in held if slug == h]
+                      for h in holdout}
+        all_held = [f for fs in held_files.values() for f in fs]
+        if not all_held:
+            raise ValueError("לכתבי היד שבצד אין שורות מאושרות למדידה")
+        before = evaluate(start, all_held, tmp / "eval-before", threads)
+        before_each = {h: evaluate(start, fs, tmp / f"eval-before-{h}", threads) for h, fs in held_files.items() if fs}
+
+        result = finetune(start, fit, out, fmt="alto", eval_files=val, epochs=epochs, lrate=lrate,
+                          threads=threads, workers=workers)
+        weights = best_weights(out)
+        after = evaluate(weights, all_held, tmp / "eval-after", threads) if weights else None
+        after_each = ({h: evaluate(weights, fs, tmp / f"eval-after-{h}", threads) for h, fs in held_files.items() if fs}
+                      if weights else {})
+
+    promoted = bool(after and after["cer"] is not None and before["cer"] is not None and after["cer"] < before["cer"])
+    metrics = {
+        "layer": layer, "version": version, "trained_from": start_label,
+        "created_at": datetime.now(timezone.utc).isoformat(), "started_by": started_by,
+        "train_manuscripts": train_slugs, "holdout": holdout, "train_lines": train_lines,
+        "train_pages": len(train_pages), "before": before, "after": after,
+        "before_by_manuscript": before_each, "after_by_manuscript": after_each,
+        "promoted": promoted,
+        "settings": {"epochs": epochs, "lrate": lrate, "frozen_batchnorm": True},
+        "training": result, "seconds": round(time.monotonic() - t0, 2),
+    }
+    save_json(out / "metrics.json", metrics)
+    if promoted:
+        reg = registry(models_root)
+        reg[layer] = {"active": version, "since": metrics["created_at"]}
+        save_json(models_root / "registry.json", reg)
+    return metrics
+
+
+def summary(models_root: Path, manuscripts: dict[str, dict]) -> dict:
+    """Every shared layer: active version, versions with their scores, and who may train it."""
+    reg = registry(models_root)
+    layers = ["general"] + [layer_name(t) for t in SCRIPT_TYPES]
+    out = []
+    for layer in layers:
+        versions = []
+        for v in sorted((models_root / layer).glob("v*"), key=lambda p: int(p.name[1:]) if p.name[1:].isdigit() else 0):
+            met = load_json(v / "metrics.json")
+            if met:
+                met.get("training", {}).pop("log_tail", None)
+                versions.append(met)
+        el = eligible(manuscripts, layer)
+        if layer != "general" and not versions and not el:
+            continue
+        out.append({"layer": layer, "label": "המודל הכללי" if layer == "general" else f"מודל {SCRIPT_TYPES[layer[7:]]}",
+                    "active": reg.get(layer, {}).get("active"), "versions": versions, "eligible": el})
+    return {"layers": out, "script_types": SCRIPT_TYPES, "permissions": list(PERMISSIONS)}
+
+
+def describe(models_root: Path) -> str:
+    return json.dumps(registry(models_root), ensure_ascii=False)

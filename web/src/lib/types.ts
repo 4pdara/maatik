@@ -40,6 +40,8 @@ export interface Manuscript {
   active_model: string | null;
   split: { test: number[]; train: number[] } | null;
   page_labels: Record<string, string>;
+  script_type?: string | null;
+  training_permission?: string;
 }
 
 export interface PageSummary {

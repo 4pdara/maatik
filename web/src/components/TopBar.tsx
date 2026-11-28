@@ -17,6 +17,7 @@ export function TopBar({ crumbs, children, user }: { crumbs?: React.ReactNode; c
              aria-label="חשבון">
           <Link href="/account" className="text-ink" title="החשבון שלי">{user.display_name}</Link>
           <Link href="/stats" className="link">סטטיסטיקה</Link>
+          {user.role === "admin" && <Link href="/models" className="link">מודלים</Link>}
           {user.role === "admin" && <Link href="/users" className="link">משתמשים</Link>}
           <form method="post" action="/api/logout"><button className="link" type="submit">יציאה</button></form>
         </nav>
