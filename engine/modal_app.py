@@ -26,6 +26,8 @@ from maatik_engine import BASE_MODELS, DEFAULT_MODEL
 APP_NAME = "maatik-engine"
 VOLUME_NAME = "maatik-data"
 API_SECRET_NAME = "maatik-engine-api"
+# Paths inside the container. Where they go into the image or a mount they are written
+# with .as_posix(): deploying from Windows would otherwise write them with backslashes.
 DATA = Path("/data")
 SHARED = DATA / "models"  # the general model and the script-type models
 MODELS = Path("/models")
@@ -65,18 +67,18 @@ image = (
                 # Python API, not the `hf` CLI: the CLI crashes on exit with kraken's pinned click.
                 "python -c \"from huggingface_hub import hf_hub_download; "
                 f"hf_hub_download(repo_id='{m['repo']}', filename='{m['filename']}', "
-                f"revision='{m['revision']}', local_dir='{MODELS / key}')\"",
-                f"echo '{m['sha256']}  {MODELS / key / m['filename']}' | sha256sum -c -",
+                f"revision='{m['revision']}', local_dir='{(MODELS / key).as_posix()}')\"",
+                f"echo '{m['sha256']}  {(MODELS / key / m['filename']).as_posix()}' | sha256sum -c -",
             )
         ]
     )
     .apt_install("libfribidi0", "curl")
     .run_commands(
-        f"mkdir -p {ASSETS}",
-        f"curl -sSfL -o {ASSETS}/tsel.zip '{TSEL_ZIP_URL}'",
-        f"echo '{TSEL_ZIP_SHA256}  {ASSETS}/tsel.zip' | sha256sum -c -",
-        f"curl -sSfL -o {ASSETS}/FrankRuhlLibre-Regular.ttf '{FONT_URL}'",
-        f"echo '{FONT_SHA256}  {ASSETS}/FrankRuhlLibre-Regular.ttf' | sha256sum -c -",
+        f"mkdir -p {ASSETS.as_posix()}",
+        f"curl -sSfL -o {ASSETS.as_posix()}/tsel.zip '{TSEL_ZIP_URL}'",
+        f"echo '{TSEL_ZIP_SHA256}  {ASSETS.as_posix()}/tsel.zip' | sha256sum -c -",
+        f"curl -sSfL -o {ASSETS.as_posix()}/FrankRuhlLibre-Regular.ttf '{FONT_URL}'",
+        f"echo '{FONT_SHA256}  {ASSETS.as_posix()}/FrankRuhlLibre-Regular.ttf' | sha256sum -c -",
     )
     .add_local_python_source("maatik_engine")
 )
@@ -168,7 +170,7 @@ def _training_progress(slug: str) -> list[dict]:
 
 
 @app.function(
-    volumes={DATA: volume}, cpu=WORKER_CPU, memory=WORKER_MEMORY_MIB, timeout=1800
+    volumes={DATA.as_posix(): volume}, cpu=WORKER_CPU, memory=WORKER_MEMORY_MIB, timeout=1800
 )
 def recognize(slug: str, page: int, model: str = "active") -> dict:
     """Recognise one page. model: a base model key, or "active" (the manuscript's
@@ -235,7 +237,7 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
 
 
 @app.function(
-    volumes={DATA: volume}, cpu=WORKER_CPU, memory=WORKER_MEMORY_MIB, timeout=3600
+    volumes={DATA.as_posix(): volume}, cpu=WORKER_CPU, memory=WORKER_MEMORY_MIB, timeout=3600
 )
 def feasibility_c(model: str, n_lines: int = 60, epochs: int = 2) -> dict:
     """Short ketos fine-tune from a base model on rendered CC0 lines."""
@@ -278,7 +280,7 @@ def feasibility_c(model: str, n_lines: int = 60, epochs: int = 2) -> dict:
     return record
 
 
-@app.function(volumes={DATA: volume}, cpu=TRAIN_CPU, memory=TRAIN_MEMORY_MIB, timeout=3 * 3600)
+@app.function(volumes={DATA.as_posix(): volume}, cpu=TRAIN_CPU, memory=TRAIN_MEMORY_MIB, timeout=3 * 3600)
 def calibrate_manuscript(slug: str, epochs: int = 6, n_test: int = 3, started_by: str | None = None) -> dict:
     """"Improve the model": train a new version from this manuscript's approved lines."""
     from maatik_engine.calibrate import calibrate
@@ -321,7 +323,7 @@ def calibrate_manuscript(slug: str, epochs: int = 6, n_test: int = 3, started_by
     return record
 
 
-@app.function(volumes={DATA: volume}, cpu=TRAIN_CPU, memory=TRAIN_MEMORY_MIB, timeout=12 * 3600)
+@app.function(volumes={DATA.as_posix(): volume}, cpu=TRAIN_CPU, memory=TRAIN_MEMORY_MIB, timeout=12 * 3600)
 def train_shared_model(layer: str, holdout: list[str], epochs: int = 6, started_by: str | None = None) -> dict:
     """A new version of the general model or of a script-type model, measured on whole
     manuscripts set aside (holdout). Active only if it reads them better."""
@@ -349,7 +351,7 @@ def train_shared_model(layer: str, holdout: list[str], epochs: int = 6, started_
     return record
 
 
-@app.function(volumes={DATA: volume}, cpu=TRAIN_CPU, memory=TRAIN_MEMORY_MIB, timeout=3600)
+@app.function(volumes={DATA.as_posix(): volume}, cpu=TRAIN_CPU, memory=TRAIN_MEMORY_MIB, timeout=3600)
 def filter_experiment(slug: str) -> dict:
     """CER on the test pages with each DocScan filter, for the base and the active model."""
     from maatik_engine import filter_experiment as fe
@@ -380,7 +382,7 @@ def filter_experiment(slug: str) -> dict:
     return record
 
 
-@app.function(volumes={DATA: volume}, cpu=TRAIN_CPU, memory=TRAIN_MEMORY_MIB, timeout=12 * 3600)
+@app.function(volumes={DATA.as_posix(): volume}, cpu=TRAIN_CPU, memory=TRAIN_MEMORY_MIB, timeout=12 * 3600)
 def compare_base_models(slug: str, models: str = "ppocrv6-small,ppocrv6-medium", epochs: int = 6,
                         train_timeout: int = 3 * 3600) -> dict:
     """The same calibration from each base model (comma-separated keys of BASE_MODELS),
@@ -415,7 +417,7 @@ def compare_base_models(slug: str, models: str = "ppocrv6-small,ppocrv6-medium",
     return record
 
 
-@app.function(volumes={DATA: volume}, cpu=TRAIN_CPU, memory=TRAIN_MEMORY_MIB, timeout=3 * 3600)
+@app.function(volumes={DATA.as_posix(): volume}, cpu=TRAIN_CPU, memory=TRAIN_MEMORY_MIB, timeout=3 * 3600)
 def e2e_synthetic(pages: int = 8, n_test: int = 2, epochs: int = 10) -> dict:
     """Whole pipeline on a synthetic manuscript with known truth (see maatik_engine/e2e.py)."""
     import zipfile
@@ -446,7 +448,7 @@ def e2e_synthetic(pages: int = 8, n_test: int = 2, epochs: int = 10) -> dict:
 
 
 @app.function(
-    volumes={DATA: volume},
+    volumes={DATA.as_posix(): volume},
     secrets=[modal.Secret.from_name(API_SECRET_NAME, required_keys=["MAATIK_API_TOKEN"])],
     cpu=0.25,
     memory=512,
