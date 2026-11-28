@@ -6,6 +6,7 @@ Never overwrites: every run writes into its own new output directory.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import time
@@ -29,11 +30,14 @@ def finetune(
     device: str = "cpu",
     lrate: float | None = None,
     augment: bool = False,
+    timeout: float | None = None,
 ) -> dict:
     """fmt 'path': line images with .gt.txt; fmt 'alto': page ALTO files.
 
     With min_epochs set, training stops early (after at least min_epochs) when
     validation stops improving for `lag` epochs, and runs at most `epochs`.
+    With timeout set (seconds), ketos is stopped after that long; the epochs it had
+    finished are still reported, so a capped run still gives timings.
     """
     if out_dir.exists() and any(out_dir.iterdir()):
         raise FileExistsError(f"{out_dir} is not empty; a model is never overwritten")
@@ -69,23 +73,47 @@ def finetune(
     env = dict(os.environ)
     pkg_root = str(Path(__file__).resolve().parents[1])
     env["PYTHONPATH"] = pkg_root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-    proc = subprocess.run(cmd, capture_output=True, text=True, env=env)
+    started = time.time()
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=timeout)
+        exit_code, out, err, timed_out = proc.returncode, proc.stdout, proc.stderr, False
+    except subprocess.TimeoutExpired as e:
+        exit_code, out, err, timed_out = None, _text(e.stdout), _text(e.stderr), True
     seconds = round(time.monotonic() - t0, 2)
-    log = (proc.stdout + "\n" + proc.stderr)[-6000:]
+    log = (out + "\n" + err)[-6000:]
     (out_dir / "ketos.log").write_text(log, encoding="utf-8")
+    progress = epoch_progress(out_dir, started)
     for ckpt in out_dir.glob("*.ckpt"):
         ckpt.unlink()  # keep only exported weights
     weights = sorted(p.name for p in out_dir.glob("*.safetensors"))
     result = {
-        "exit_code": proc.returncode,
+        "exit_code": exit_code,
+        "timed_out": timed_out,
         "seconds": seconds,
         "max_epochs": epochs,
         "files": len(train_files),
         "weights": weights,
+        "epochs": progress,
     }
-    if proc.returncode != 0 or not weights:
+    if exit_code != 0 or not weights:
         result["log_tail"] = log[-2000:]
     return result
+
+
+def _text(b) -> str:
+    return b.decode("utf-8", "replace") if isinstance(b, bytes) else (b or "")
+
+
+def epoch_progress(out_dir: Path, started: float) -> list[dict]:
+    """Epochs ketos finished, from its checkpoint_<epoch>-<val accuracy>.ckpt files,
+    with the seconds from the start of training to each one."""
+    out = []
+    for f in out_dir.glob("checkpoint_*.ckpt"):
+        m = re.match(r"checkpoint_(\d+)-([0-9.]+)\.ckpt$", f.name)
+        if m:
+            out.append({"epoch": int(m.group(1)) + 1, "val_accuracy": float(m.group(2)),
+                        "seconds": round(f.stat().st_mtime - started, 1)})
+    return sorted(out, key=lambda e: e["epoch"])
 
 
 def best_weights(out_dir: Path) -> Path | None:

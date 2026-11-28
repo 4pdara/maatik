@@ -87,6 +87,40 @@ def _texts_by_line_id(alto_xml: str) -> dict[str, str]:
     return out
 
 
+def build_sets(ms_dir: Path, pages: list[int], split: dict, tmp: Path) -> tuple[list[Path], list[Path], int, int]:
+    """ALTO files of the approved lines, for the training pages and the test pages (rule 6)."""
+    (tmp / "train").mkdir()
+    (tmp / "test").mkdir()
+    train_files, test_files, train_lines, test_lines = [], [], 0, 0
+    for n in pages:
+        page = load_json(ms_dir / "pages" / f"{n:04d}.json")
+        tp = pj.training_page(page)
+        if not tp["lines"]:
+            continue
+        img = ms_dir / "pages" / page["image"]["file"]
+        if n in split["test"]:
+            test_files.append(_write_alto(tp, img, tmp / "test" / f"{n:04d}.xml"))
+            test_lines += len(tp["lines"])
+        else:
+            train_files.append(_write_alto(tp, img, tmp / "train" / f"{n:04d}.xml"))
+            train_lines += len(tp["lines"])
+    if not train_files:
+        raise ValueError("no approved lines on training pages yet")
+    if not test_files:
+        raise ValueError("no approved lines on test pages yet; approve test pages first")
+    return train_files, test_files, train_lines, test_lines
+
+
+def split_validation(train_files: list[Path]) -> tuple[list[Path], list[Path] | None]:
+    """Validation (which picks the best epoch) uses whole held-out training pages,
+    never test pages: validating on lines from pages it also trains on hid
+    overfitting in the first synthetic run (val 100%, test CER 30%)."""
+    n_val = max(1, len(train_files) // 5) if len(train_files) >= 2 else 0
+    if not n_val:
+        return train_files, None
+    return train_files[:-n_val], train_files[-n_val:]
+
+
 def calibrate(
     ms_dir: Path,
     base_model: Path,
@@ -114,33 +148,9 @@ def calibrate(
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        (tmp / "train").mkdir()
-        (tmp / "test").mkdir()
-        train_files, test_files, train_lines, test_lines = [], [], 0, 0
-        for n in pages:
-            page = load_json(ms_dir / "pages" / f"{n:04d}.json")
-            tp = pj.training_page(page)
-            if not tp["lines"]:
-                continue
-            img = ms_dir / "pages" / page["image"]["file"]
-            if n in split["test"]:
-                test_files.append(_write_alto(tp, img, tmp / "test" / f"{n:04d}.xml"))
-                test_lines += len(tp["lines"])
-            else:
-                train_files.append(_write_alto(tp, img, tmp / "train" / f"{n:04d}.xml"))
-                train_lines += len(tp["lines"])
-        if not train_files:
-            raise ValueError("no approved lines on training pages yet")
-        if not test_files:
-            raise ValueError("no approved lines on test pages yet; approve test pages first")
-
+        train_files, test_files, train_lines, test_lines = build_sets(ms_dir, pages, split, tmp)
         before = evaluate(current_model, test_files, tmp / "eval-before", threads)
-        # Validation (which picks the best epoch) uses whole held-out training
-        # pages, never test pages: validating on lines from pages it also trains
-        # on hid overfitting in the first synthetic run (val 100%, test CER 30%).
-        n_val = max(1, len(train_files) // 5) if len(train_files) >= 2 else 0
-        val_files = train_files[-n_val:] if n_val else None
-        fit_files = train_files[:-n_val] if n_val else train_files
+        fit_files, val_files = split_validation(train_files)
         result = finetune(current_model, fit_files, out, fmt="alto", eval_files=val_files,
                           epochs=epochs, min_epochs=min_epochs, lag=lag, lrate=lrate,
                           augment=augment, threads=threads, workers=workers)

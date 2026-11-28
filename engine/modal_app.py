@@ -380,6 +380,41 @@ def filter_experiment(slug: str) -> dict:
     return record
 
 
+@app.function(volumes={DATA: volume}, cpu=TRAIN_CPU, memory=TRAIN_MEMORY_MIB, timeout=12 * 3600)
+def compare_base_models(slug: str, models: str = "ppocrv6-small,ppocrv6-medium", epochs: int = 6,
+                        train_timeout: int = 3 * 3600) -> dict:
+    """The same calibration from each base model (comma-separated keys of BASE_MODELS),
+    measured on the test pages. An experiment: the manuscript does not change. Each
+    model's training is cut off after train_timeout seconds, which caps the cost."""
+    from maatik_engine import base_compare
+
+    names = [m.strip() for m in models.split(",") if m.strip()]
+    unknown = [m for m in names if m not in BASE_MODELS]
+    if not names or unknown or not (1 <= epochs <= 20) or not (60 <= train_timeout <= 10 * 3600):
+        raise ValueError(f"bad parameters (unknown models: {unknown})")
+    t0 = time.monotonic()
+    volume.reload()
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    out = DATA / "experiments" / "base-compare" / f"{slug}-{stamp}"
+    record = {"kind": "base-compare", "slug": slug, "models": names, "epochs": epochs,
+              "train_timeout": train_timeout, "out": str(out), "started_at": datetime.now(timezone.utc).isoformat(),
+              "worker": {"cpu": TRAIN_CPU, "memory_mib": TRAIN_MEMORY_MIB}}
+    _start_run(slug, record)
+    try:
+        report = base_compare.run(_ms_dir(slug), {m: MODELS / m / BASE_MODELS[m]["filename"] for m in names}, out,
+                                  epochs=epochs, threads=int(TRAIN_CPU) - 2, workers=2, train_timeout=train_timeout)
+        record.update(status="ok", report=report)
+    except Exception as e:  # noqa: BLE001
+        record.update(status="failed", error=str(e)[:2000])
+        raise
+    finally:
+        seconds = round(time.monotonic() - t0, 2)
+        record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds, TRAIN_CPU, TRAIN_MEMORY_MIB))
+        _log_run(slug, record)
+        volume.commit()
+    return record
+
+
 @app.function(volumes={DATA: volume}, cpu=TRAIN_CPU, memory=TRAIN_MEMORY_MIB, timeout=3 * 3600)
 def e2e_synthetic(pages: int = 8, n_test: int = 2, epochs: int = 10) -> dict:
     """Whole pipeline on a synthetic manuscript with known truth (see maatik_engine/e2e.py)."""
