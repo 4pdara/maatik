@@ -58,7 +58,8 @@ image = (
         "torchvision==0.29.1",
         index_url="https://download.pytorch.org/whl/cpu",
     )
-    .uv_pip_install("kraken==7.2", "fastapi==0.165.0", "huggingface_hub==1.16.1", "opencv-python-headless==4.14.0.94")
+    .uv_pip_install("kraken==7.2", "fastapi==0.165.0", "huggingface_hub==1.16.1", "opencv-python-headless==4.14.0.94",
+                    "python-docx==1.2.0")
     .run_commands(
         *[
             cmd
@@ -798,6 +799,87 @@ def api():
             head = f"עמוד {n}" + (f" ({labels[str(n)]})" if str(n) in labels else "")
             parts.append(head + "\n" + pj.page_text(_read_json(f), approved_only=approved_only))
         return PlainTextResponse("\n\n".join(parts) + "\n")
+
+    @web.get("/v1/manuscripts/{slug}/export.docx")
+    def export_docx(slug: str, approved_only: bool = False):
+        """The whole manuscript as a Word document, with a folio heading for every page."""
+        from urllib.parse import quote
+
+        from maatik_engine import export_docx as ex
+
+        check_slug(slug)
+        fresh()
+        m = _read_json(_ms_dir(slug) / "manuscript.json", {})
+        labels = m.get("page_labels", {})
+        pages = [(int(f.stem), labels.get(str(int(f.stem))), _read_json(f))
+                 for f in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))]
+        name = m.get("name") or slug
+        data = ex.build(name, pages, approved_only=approved_only)
+        disp = f"attachment; filename=\"{slug}.docx\"; filename*=UTF-8''{quote(name + '.docx')}"
+        return Response(data, headers={"Content-Disposition": disp},
+                        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+    @web.get("/v1/manuscripts/{slug}/search")
+    def search(slug: str, q: str, whole: bool = True):
+        """Lines across the manuscript whose text contains `q`, page by page."""
+        from maatik_engine import textops as tx
+
+        check_slug(slug)
+        try:
+            pat = tx.pattern(q, whole)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail="מה לחפש: 1 עד 200 תווים") from e
+        fresh()
+        hits, total = [], 0
+        for f in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json")):
+            for h in tx.search_page(_read_json(f), pat):
+                total += 1
+                if len(hits) < tx.MAX_HITS:
+                    hits.append(dict(h, page=int(f.stem)))
+        return {"hits": hits, "total": total, "truncated": total > len(hits)}
+
+    @web.post("/v1/manuscripts/{slug}/replace")
+    async def replace(slug: str, request: Request):
+        """Replace `find` with `replace` in the chosen lines (from a search), on every page they
+        are on. Each changed page gets a new revision, so an editor still holding the old one
+        must reload it rather than overwrite the replacement."""
+        from maatik_engine import textops as tx
+
+        check_slug(slug)
+        body = await request.json()
+        find, repl, targets = body.get("find"), body.get("replace"), body.get("targets")
+        if not isinstance(find, str) or not isinstance(repl, str) or len(repl) > tx.MAX_FIND:
+            raise HTTPException(status_code=422, detail="find and replace must be text, up to 200 characters")
+        if not isinstance(targets, list) or not (1 <= len(targets) <= 2000):
+            raise HTTPException(status_code=422, detail="targets: 1 to 2000 lines")
+        try:
+            pat = tx.pattern(find, bool(body.get("whole", True)))
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail="מה לחפש: 1 עד 200 תווים") from e
+        by_page: dict[int, set[str]] = {}
+        for t in targets:
+            if not (isinstance(t, dict) and isinstance(t.get("page"), int) and isinstance(t.get("line_id"), str)):
+                raise HTTPException(status_code=422, detail="bad target")
+            check(slug, t["page"])
+            by_page.setdefault(t["page"], set()).add(t["line_id"])
+        fresh(0)
+        revisions, lines_changed = {}, 0
+        for n, ids in sorted(by_page.items()):
+            path = _page_dir(slug) / f"{n:04d}.json"
+            pg = _read_json(path)
+            if pg is None:
+                continue
+            before = [dict(l) for l in pg["lines"]]
+            k = tx.replace_in_page(pg, pat, repl, ids)
+            if k:
+                pg["revision"] += 1
+                _write_json(path, pg)
+                log(request, "save", slug=slug, page=n, changes=act.save_diff(before, pg["lines"]))
+                revisions[str(n)] = pg["revision"]
+                lines_changed += k
+        if revisions:
+            volume.commit()
+        return {"lines_changed": lines_changed, "pages_changed": len(revisions), "revisions": revisions}
 
     @web.post("/v1/manuscripts/{slug}/pages/{page}/reading-order")
     def fix_reading_order(slug: str, page: int):

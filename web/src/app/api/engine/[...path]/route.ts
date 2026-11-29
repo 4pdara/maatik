@@ -11,7 +11,7 @@ const ALLOWED: Record<string, RegExp[]> = {
     /^v1\/health$/,
     /^v1\/manuscripts$/,
     new RegExp(`^v1/manuscripts/${SLUG}$`),
-    new RegExp(`^v1/manuscripts/${SLUG}/(pages|models|training|export\\.txt)$`),
+    new RegExp(`^v1/manuscripts/${SLUG}/(pages|models|training|search|export\\.(?:txt|docx))$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/(image|thumb)$`),
     /^v1\/jobs\/fc-[A-Za-z0-9]+$/,
@@ -25,7 +25,7 @@ const ALLOWED: Record<string, RegExp[]> = {
   POST: [
     /^v1\/(users|activity|manuscripts)$/,
     /^v1\/shared-models\/(general|script-[a-z_]+)\/train$/,
-    new RegExp(`^v1/manuscripts/${SLUG}/(calibrate|recognize-all)$`),
+    new RegExp(`^v1/manuscripts/${SLUG}/(calibrate|recognize-all|replace)$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/(recognize|reading-order)$`),
   ],
 };
@@ -56,6 +56,8 @@ async function pass(req: NextRequest, ctx: { params: Promise<{ path: string[] }>
     const headers = new Headers();
     const type = r.headers.get("content-type");
     if (type) headers.set("Content-Type", type);
+    const disp = r.headers.get("content-disposition");
+    if (disp) headers.set("Content-Disposition", disp);
     // Scans never change (originals are never replaced), so the browser may keep them.
     headers.set("Cache-Control", /\/(image|thumb)$/.test(joined) ? "private, max-age=86400" : "no-store");
     return new Response(r.body, { status: r.status, headers });

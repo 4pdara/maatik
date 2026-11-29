@@ -48,3 +48,18 @@ export function newLineId(): string {
   crypto.getRandomValues(b);
   return "l_" + Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 }
+
+export interface SearchHit { page: number; line_id: string; order: number; text: string; status: "pending" | "approved"; spans: [number, number][] }
+export interface SearchResult { hits: SearchHit[]; total: number; truncated: boolean }
+
+export const searchManuscript = (slug: string, q: string, whole: boolean) =>
+  call<SearchResult>(`v1/manuscripts/${slug}/search?q=${encodeURIComponent(q)}&whole=${whole}`);
+
+export const replaceInManuscript = (slug: string, body: {
+  find: string; replace: string; whole: boolean; targets: { page: number; line_id: string }[];
+}) => call<{ lines_changed: number; pages_changed: number; revisions: Record<string, number> }>(
+  `v1/manuscripts/${slug}/replace`,
+  { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+);
+
+export const exportUrl = (slug: string, kind: "docx" | "txt") => `/api/engine/v1/manuscripts/${slug}/export.${kind}`;

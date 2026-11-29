@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Plus, Trash2, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
-import { EngineError, getPage, imageUrl, newLineId, savePage } from "@/lib/api";
+import { Check, CheckCheck, ChevronLeft, ChevronRight, Plus, Search, SkipBack, Trash2, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
+import { EngineError, exportUrl, getPage, imageUrl, newLineId, savePage } from "@/lib/api";
 import { clampPoint, columnKinds, drawnLine } from "@/lib/geometry";
 import type { Line, Manuscript, Page, Point, Region } from "@/lib/types";
 import { REGION_LABEL } from "@/lib/types";
-import { MarkedText, doubtfulWords } from "./doubt";
+import { MarkedText, doubtfulWords, firstDoubtSpan } from "./doubt";
 import { LineCards } from "./LineCards";
 import { ScanView } from "./ScanView";
+import { SearchDialog } from "./SearchDialog";
 import { TopBar, type BarUser } from "./TopBar";
 import { TrainingDialog } from "./TrainingDialog";
 import { Toast, useToast } from "./Toast";
@@ -40,6 +41,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const [drawing, setDrawing] = useState<Point[] | null>(null);
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
   const [trainOpen, setTrainOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState<string | null>(null);
+  const [confirmPage, setConfirmPage] = useState(false);
   const toast = useToast();
 
   const pageRef = useRef<Page | null>(null);
@@ -80,7 +83,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         } catch { /* no storage */ }
         pageRef.current = p;
         setPage(p);
-        const first = p.lines.find((l) => l.status !== "approved") ?? p.lines[0];
+        const asked = new URLSearchParams(location.search).get("line");
+        const first = p.lines.find((l) => l.id === asked) ?? p.lines.find((l) => l.status !== "approved") ?? p.lines[0];
         setActiveId(first?.id ?? null);
         if (restored) { toast.show("שוחזרו שינויים שלא נשמרו בפעם הקודמת. שומר אותם עכשיו."); scheduleSave(0); }
       } catch (e) {
@@ -125,6 +129,26 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   function scheduleSave(ms = 700) {
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => { saveTimer.current = null; void doSave(); }, ms);
+  }
+
+  /** Save now and wait for it. True when nothing is left unsaved. */
+  async function flush(): Promise<boolean> {
+    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+    for (let i = 0; i < 100 && inFlight.current; i++) await new Promise((ok) => setTimeout(ok, 100));
+    if (dirty.current) await doSave();
+    return !dirty.current && !inFlight.current;
+  }
+
+  /** Load the page again from the engine (after a change made elsewhere, e.g. a replace). */
+  async function reload() {
+    const p = await getPage(slug, pageNo);
+    p.lines = sortLines(p.lines);
+    pageRef.current = p;
+    setPage(p);
+    history.current = [];
+    lastEdited.current = null;
+    setSave({ kind: "saved" });
+    if (!p.lines.some((l) => l.id === activeId)) setActiveId(p.lines[0]?.id ?? null);
   }
 
   // Working time: once a minute, if the person typed or clicked in the last two minutes and
@@ -180,7 +204,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const idx = lines.findIndex((l) => l.id === activeId);
   const active = idx >= 0 ? lines[idx] : null;
 
-  const focusField = () => requestAnimationFrame(() => field.current?.focus({ preventScroll: true }));
+  const focusField = (select?: [number, number]) => requestAnimationFrame(() => {
+    field.current?.focus({ preventScroll: true });
+    if (select) field.current?.setSelectionRange(select[0], select[1]);
+  });
   function go(i: number) {
     if (!lines.length) return;
     const j = Math.max(0, Math.min(lines.length - 1, i));
@@ -206,6 +233,34 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     if (idx < lines.length - 1) go(idx + 1);
     else toast.show("זו השורה האחרונה בעמוד.");
   }
+  /** To the next line (after this one, wrapping) with a word the engine was unsure of,
+   *  with that word selected, so typing replaces it. */
+  function nextDoubt() {
+    if (!lines.length) return;
+    for (let k = 1; k <= lines.length; k++) {
+      const l = lines[(idx + k + lines.length) % lines.length];
+      const span = firstDoubtSpan(l);
+      if (span) {
+        setActiveId(l.id);
+        lastEdited.current = null;
+        focusField(span);
+        return;
+      }
+    }
+    toast.show(pending.length ? "אין עוד מילים מסופקות בעמוד. אפשר לקרוא את השאר ולאשר את העמוד." : "כל השורות בעמוד מאושרות.");
+  }
+
+  function approvePage() {
+    const ok = lines.map((l) => (l.status !== "approved" && l.text.trim()
+      ? { ...l, text: l.text.replace(/\s+/g, " ").trim(), status: "approved" as const } : l));
+    const n = ok.filter((l, i) => l.status !== lines[i].status).length;
+    setConfirmPage(false);
+    if (!n) { toast.show("אין שורות לאשר."); return; }
+    change(ok);
+    const empty = lines.filter((l) => l.status !== "approved" && !l.text.trim()).length;
+    toast.show(`אושרו ${n} שורות.${empty ? ` ${empty} שורות ריקות לא אושרו.` : ""} Ctrl+Z מבטל.`, 6000);
+  }
+
   function leaveUnsure() {
     if (!active) return;
     if (active.status === "approved") update(active.id, { status: "pending" });
@@ -247,13 +302,15 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // ---------------------------------------------------------------- keyboard
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e: KeyboardEvent) => {
-    if (trainOpen) return;
+    if (trainOpen || searchOpen !== null) return;
     const inField = (e.target as HTMLElement)?.id === "line-field";
     if (e.key === "Escape" && drawing) { setDrawing(null); toast.show("ההוספה בוטלה."); return; }
     if (e.altKey && e.key === "ArrowDown") { e.preventDefault(); go(idx + 1); return; }
     if (e.altKey && e.key === "ArrowUp") { e.preventDefault(); go(idx - 1); return; }
     if (e.altKey && e.code === "Digit1") { e.preventDefault(); approve(); return; }
     if (e.altKey && e.code === "Digit2") { e.preventDefault(); leaveUnsure(); return; }
+    if (e.altKey && e.code === "Digit3") { e.preventDefault(); nextDoubt(); return; }
+    if (e.altKey && e.code === "KeyF") { e.preventDefault(); openSearch(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey && !inField) { e.preventDefault(); undo(); return; }
     if (e.key === "Enter" && inField && !e.isComposing) { e.preventDefault(); approve(); }
   };
@@ -263,6 +320,13 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     return () => removeEventListener("keydown", h);
   }, []);
 
+  function openSearch() {
+    const f = field.current;
+    const sel = f && document.activeElement === f && f.selectionStart !== f.selectionEnd
+      ? f.value.slice(f.selectionStart ?? 0, f.selectionEnd ?? 0).trim() : "";
+    setSearchOpen(sel);
+  }
+
   function switchMode(m: Mode) {
     setMode(m);
     try { localStorage.setItem("maatik-mode", m); } catch { /* no storage */ }
@@ -270,6 +334,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
 
   // ---------------------------------------------------------------- render
   const approved = lines.filter((l) => l.status === "approved").length;
+  const pending = lines.filter((l) => l.status !== "approved");
+  const pendingDoubt = pending.filter((l) => doubtfulWords(l).length > 0).length;
   const pos = pages.indexOf(pageNo);
   const prevPage = pos > 0 ? pages[pos - 1] : null;
   const nextPage = pos >= 0 && pos < pages.length - 1 ? pages[pos + 1] : null;
@@ -305,7 +371,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             </button>
           ))}
         </div>
-        <a className="link" href={`/api/engine/v1/manuscripts/${slug}/export.txt`} target="_blank" rel="noreferrer">ייצוא</a>
+        <button className="btn" onClick={openSearch} title="Alt+F"><Search {...ICON} /> חיפוש והחלפה</button>
+        <a className="link" href={exportUrl(slug, "docx")} title="כל כתב היד, עם כותרת לכל דף">ייצוא ל-Word</a>
         <button className="btn btn-primary" onClick={() => setTrainOpen(true)}>שפר את המודל</button>
       </TopBar>
 
@@ -356,9 +423,11 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
           <section className="flex min-h-0 min-w-0 flex-col gap-3" aria-label="התעתוק">
             <div className="flex flex-wrap items-baseline gap-2">
               <span className="subtitle">התעתוק</span>
-              <span className="flex-1" />
               {twoColumns && <span className="eyebrow">שני טורים: טור ימין נקרא לפני טור שמאל</span>}
             </div>
+            <PageTools pending={pending.length} doubt={pendingDoubt} confirm={confirmPage}
+                         onAsk={() => setConfirmPage(true)} onCancel={() => setConfirmPage(false)}
+                         onApprove={approvePage} onNextDoubt={nextDoubt} />
             <LineList lines={lines} kinds={kinds} activeId={activeId}
                       onPick={(id) => { setActiveId(id); lastEdited.current = null; focusField(); }}
                       editor={active && (
@@ -372,6 +441,11 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
 
       {page && mode === "lines" && (
         <main className="gutter flex-1 py-5">
+          <div className="mx-auto mb-3 grid max-w-[1000px] gap-3">
+            <PageTools pending={pending.length} doubt={pendingDoubt} confirm={confirmPage}
+                         onAsk={() => setConfirmPage(true)} onCancel={() => setConfirmPage(false)}
+                         onApprove={approvePage} onNextDoubt={nextDoubt} />
+          </div>
           <div className="mx-auto mb-3 flex max-w-[1000px] justify-end">
             <label className="inline-flex items-center gap-2 text-[15px]" title="לקריאה בלבד. הזיהוי והאימון תמיד על הסריקה עצמה.">
               תצוגת הסריקה
@@ -391,6 +465,12 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         </main>
       )}
 
+      {searchOpen !== null && (
+        <SearchDialog slug={slug} pageNo={pageNo} initial={searchOpen} onClose={() => { setSearchOpen(null); focusField(); }}
+                      beforeReplace={flush}
+                      afterReplace={async (revs) => { if (String(pageNo) in revs) await reload(); }}
+                      onPickHere={(id) => { setSearchOpen(null); setActiveId(id); lastEdited.current = null; focusField(); }} />
+      )}
       {trainOpen && <TrainingDialog slug={slug} onClose={() => { setTrainOpen(false); focusField(); }} />}
       <Toast state={toast} />
     </div>
@@ -507,8 +587,39 @@ export function LineEditor({ line, index, total, fieldRef, size, inCard = false,
       </div>
       <p className="kbd eyebrow m-0 max-sm:hidden">
         <span dir="ltr"><kbd>Enter</kbd></span> מאשר ועובר · <span dir="ltr"><kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></span> בין שורות ·{" "}
-        <span dir="ltr"><kbd>Alt</kbd>+<kbd>2</kbd></span> קריאה מסופקת · <span dir="ltr"><kbd>Ctrl</kbd>+<kbd>Z</kbd></span> מבטל (מחוץ לשדה)
+        <span dir="ltr"><kbd>Alt</kbd>+<kbd>2</kbd></span> קריאה מסופקת · <span dir="ltr"><kbd>Alt</kbd>+<kbd>3</kbd></span> למילה המסופקת הבאה ·{" "}
+        <span dir="ltr"><kbd>Alt</kbd>+<kbd>F</kbd></span> חיפוש · <span dir="ltr"><kbd>Ctrl</kbd>+<kbd>Z</kbd></span> מבטל (מחוץ לשדה)
       </p>
     </>
+  );
+}
+
+/** Page-wide actions: jump between the words the engine was unsure of, and approve what is left. */
+function PageTools({ pending, doubt, confirm, onAsk, onCancel, onApprove, onNextDoubt }: {
+  pending: number; doubt: number; confirm: boolean;
+  onAsk: () => void; onCancel: () => void; onApprove: () => void; onNextDoubt: () => void;
+}) {
+  if (confirm) {
+    return (
+      <div className="flex flex-wrap items-center gap-3 border border-accent bg-accent-tint px-3 py-2 text-[15px]" role="alertdialog" aria-label="אישור העמוד">
+        <span className="min-w-0 flex-1 basis-[280px]">
+          לאשר את <span className="num">{pending}</span> השורות שנותרו בעמוד?
+          {doubt > 0 && <> ב-<span className="num">{doubt}</span> מהן יש מילים שהמנוע לא בטוח בהן.</>}
+          {" "}שורה מאושרת נכנסת לאימון, אז אשר רק אם קראת אותן מול הסריקה.
+        </span>
+        <button className="btn btn-primary" onClick={onApprove} autoFocus>אשר <span className="num">{pending}</span> שורות</button>
+        <button className="link" onClick={onCancel}>ביטול</button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button className="btn" onClick={onNextDoubt} disabled={doubt === 0} title="Alt+3">
+        <SkipBack {...ICON} /> למילה המסופקת הבאה{doubt > 0 && <span className="num eyebrow">({doubt} שורות)</span>}
+      </button>
+      <button className="btn" onClick={onAsk} disabled={pending === 0}>
+        <CheckCheck {...ICON} /> אשר את כל העמוד
+      </button>
+    </div>
   );
 }

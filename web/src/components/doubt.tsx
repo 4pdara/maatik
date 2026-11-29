@@ -9,6 +9,17 @@ export function doubtfulWords(l: Line): string[] {
     .filter((t) => /[א-ת]/.test(t));
 }
 
+/** Where the first unsure word sits in the line's text, as [start, end), or null. */
+export function firstDoubtSpan(l: Line): [number, number] | null {
+  const unsure = new Set(doubtfulWords(l));
+  if (!unsure.size) return null;
+  const re = /\S+/g;
+  for (let m = re.exec(l.text); m; m = re.exec(l.text)) {
+    if (unsure.has(m[0])) return [m.index, m.index + m[0].length];
+  }
+  return null;
+}
+
 export const isDoubtful = (l: Line) => doubtfulWords(l).length > 0;
 
 /** The line text with the unsure words marked. */
