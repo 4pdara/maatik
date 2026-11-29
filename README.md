@@ -1,5 +1,7 @@
 # מעתיק (maatik)
 
+**🔗 [לאתר של מעתיק](https://pdara--maatik-web.us-east.modal.run)**: ‏https://pdara--maatik-web.us-east.modal.run (נכנסים עם שם משתמש וסיסמה)
+
 שירות תעתוק לכתבי יד של אחרונים (1700 ואילך). הלקוח מביא סריקות ומקבל מאוריאל תעתוק מוגה. המאגר הזה הוא כלי העבודה של אוריאל: הוא מזהה את השורות ואת הטקסט, ולומד את הכתב של כל כתב יד מהשורות שאוריאל מגיה. הלקוח לא משתמש בתוכנה.
 
 **השלב: אב-טיפוס.** מה בונים ולמה: [docs/SPEC.md](docs/SPEC.md). מה נעשה ומה נבדק: [STATUS.md](STATUS.md). הכללים לעבודה: [CLAUDE.md](CLAUDE.md).
@@ -8,7 +10,7 @@
 
 | מה | כתובת | גישה |
 |---|---|---|
-| **האתר** (העורך) | https://pdara--maatik-web.us-east.modal.run | שם משתמש וסיסמה |
+| **האתר** (העורך) | [pdara--maatik-web.us-east.modal.run](https://pdara--maatik-web.us-east.modal.run) | שם משתמש וסיסמה |
 | **התוכנה למחשב** | [הורדה מדף ה-Releases](https://github.com/4pdara/maatik/releases/tag/desktop-v0.1.0) | אותו משתמש (התוכנה פותחת את האתר בחלון משלה) |
 | **אפליקציה לאנדרואיד** | [הורדה מדף ה-Releases](https://github.com/4pdara/maatik/releases/tag/android-v0.2.0) | אותו משתמש. צילום עמודים והעלאה, שיתוף מ-DocScan, והגהה |
 | המנוע (API) | https://pdara--maatik-engine-api.us-east.modal.run | אסימון בלבד, לא לדפדפן |
