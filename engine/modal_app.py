@@ -59,7 +59,7 @@ image = (
         "torchvision==0.29.1",
         index_url="https://download.pytorch.org/whl/cpu",
     )
-    .uv_pip_install("kraken==7.2", "fastapi==0.165.0", "huggingface_hub==1.16.1", "opencv-python-headless==4.14.0.94",
+    .uv_pip_install("kraken==7.2", "fastapi==0.165.0", "huggingface_hub==0.36.2", "opencv-python-headless==4.14.0.94",
                     "python-docx==1.2.0", "rapidfuzz==3.14.6", "transformers==4.57.1")
     .run_commands(
         *[
