@@ -53,3 +53,14 @@ def test_plan_needs_a_holdout_and_something_to_train_on():
 def test_estimate_grows_with_lines_and_epochs():
     small, big = shared.estimate(100, 6), shared.estimate(1000, 6)
     assert big["usd"] > small["usd"] > 0 and big["seconds"] == 10 * small["seconds"]
+
+
+def test_may_borrow_only_a_copy_or_a_permitted_source():
+    from maatik_engine import shared
+
+    src = {"training_permission": "none", "active_model": "v2"}
+    assert shared.may_borrow({"same_as": "toledano-rh"}, "toledano-rh", src)
+    assert not shared.may_borrow({}, "toledano-rh", src)
+    assert not shared.may_borrow({"same_as": "other"}, "toledano-rh", src)
+    assert shared.may_borrow({}, "toledano-rh", dict(src, training_permission="owner"))
+    assert shared.may_borrow({}, "toledano-rh", dict(src, training_permission="public"))

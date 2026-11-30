@@ -216,3 +216,12 @@ def summary(models_root: Path, manuscripts: dict[str, dict]) -> dict:
 
 def describe(models_root: Path) -> str:
     return json.dumps(registry(models_root), ensure_ascii=False)
+
+
+def may_borrow(target: dict, source_slug: str, source: dict) -> bool:
+    """May a manuscript be read with another manuscript's calibrated model?
+
+    Yes when it is the same manuscript (a copy made for a comparison: `same_as` names the
+    source), or when the source may teach the shared models anyway (rule 4: owner or public).
+    Otherwise what one customer's pages taught stays with that customer's manuscript."""
+    return target.get("same_as") == source_slug or source.get("training_permission") in ("owner", "public")

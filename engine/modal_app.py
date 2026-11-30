@@ -200,6 +200,21 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
     elif model in BASE_MODELS:
         weights, model_version = MODELS / model / BASE_MODELS[model]["filename"], f"base:{model}"
         alto_name = f"{page:04d}.{model}.alto.xml"
+    elif model.startswith("ms:"):
+        # Another manuscript's calibrated model (see shared.may_borrow for when this is allowed).
+        from maatik_engine import shared
+
+        src = model[3:]
+        if not SLUG_RE.match(src):
+            raise ValueError(f"bad manuscript {src}")
+        source = _read_json(_ms_dir(src) / "manuscript.json", {})
+        if not shared.may_borrow(_read_json(_ms_dir(slug) / "manuscript.json", {}), src, source):
+            raise PermissionError(f"{slug} may not use the model of {src}")
+        weights, name = active_model_path(_ms_dir(src), source, Path("/nonexistent"))
+        if name == "base":
+            raise ValueError(f"{src} has no calibrated model")
+        model_version = f"{src}:{name}"
+        alto_name = f"{page:04d}.{src}.{name}.alto.xml"
     else:
         raise ValueError(f"unknown model {model}")
     record = {
@@ -522,7 +537,19 @@ def api():
     @web.post("/v1/manuscripts/{slug}/pages/{page}/recognize")
     def start_recognize(slug: str, page: int, model: str = "active"):
         check(slug, page)
-        if model != "active" and model not in BASE_MODELS:
+        if model.startswith("ms:"):
+            from maatik_engine import shared
+
+            src = model[3:]
+            fresh()
+            source = _read_json(_ms_dir(src) / "manuscript.json") if SLUG_RE.match(src) else None
+            if source is None:
+                raise HTTPException(status_code=404, detail="no such manuscript")
+            if not shared.may_borrow(_read_json(_ms_dir(slug) / "manuscript.json", {}), src, source):
+                raise HTTPException(status_code=403, detail="המודל של כתב יד אחר מותר רק לעותק שלו, או אם יש לו הרשאת אימון")
+            if not source.get("active_model"):
+                raise HTTPException(status_code=409, detail="לכתב היד הזה אין מודל מכויל")
+        elif model != "active" and model not in BASE_MODELS:
             raise HTTPException(status_code=400, detail="unknown model")
         call = recognize.spawn(slug, page, model)
         return {"job_id": call.object_id}
@@ -916,9 +943,14 @@ def api():
         while _ms_dir(slug).exists():
             slug = "ms-" + datetime.now(timezone.utc).strftime("%Y%m%d") + "-" + _secrets.token_hex(2)
         (_ms_dir(slug) / "pages").mkdir(parents=True)
+        same_as = body.get("same_as")
+        if same_as is not None and not (isinstance(same_as, str) and SLUG_RE.match(same_as)
+                                        and (_ms_dir(same_as) / "manuscript.json").exists()):
+            raise HTTPException(status_code=422, detail="same_as: no such manuscript")
         _write_json(_ms_dir(slug) / "manuscript.json",
                     {"name": name, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                     "created_by": actor(request), "source": str(body.get("source", "")).strip()[:500] or None})
+                     "created_by": actor(request), "source": str(body.get("source", "")).strip()[:500] or None,
+                     **({"same_as": same_as} if same_as else {})})
         log(request, "create_manuscript", slug=slug)
         volume.commit()
         return {"slug": slug, "name": name}
