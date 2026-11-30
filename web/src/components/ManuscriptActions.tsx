@@ -29,6 +29,7 @@ export function ManuscriptActions({ slug, unrecognized }: { slug: string; unreco
 
   return (
     <>
+      <a className="link" href={`/m/${slug}/errors`}>איפה המודל טועה</a>
       <a className="link" href={exportUrl(slug, "docx")} title="כל כתב היד, עם כותרת לכל דף">ייצוא ל-Word</a>
       <a className="link" href={exportUrl(slug, "txt")} target="_blank" rel="noreferrer">ייצוא לטקסט</a>
       <a className="btn" href={`/m/${slug}/capture`}>צלם עמודים</a>
