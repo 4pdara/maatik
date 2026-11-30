@@ -19,7 +19,8 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-KINDS = ("login", "active", "save", "train_start", "recognize_all", "upload", "create_manuscript")
+# transcription_import is recorded but not counted as proofreading: the approvals are the file's.
+KINDS = ("login", "active", "save", "train_start", "recognize_all", "upload", "create_manuscript", "transcription_import")
 
 
 def save_diff(old_lines: list[dict], new_lines: list[dict]) -> dict:

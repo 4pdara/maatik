@@ -130,8 +130,16 @@ def build(rows: list[dict]) -> dict:
     def share(n: int) -> float:
         return round(n / total_errors, 4) if total_errors else 0.0
 
+    orig = [r for r in rows if r.get("original") is not None]
+    original = None
+    if orig:
+        original = dict(score([(normalize(r["original"]), normalize(r["ref"])) for r in orig]),
+                        models=sorted({r.get("original_model") or "?" for r in orig}))
     return {
         "score": score([(normalize(r["hyp"]), normalize(r["ref"])) for r in rows]),
+        # What the engine read when the pages were first recognised, on the same lines: the
+        # number to compare with, to see what training changed.
+        "original": original,
         "errors": {"total": total_errors, "substituted": sum(subs.values()),
                    "missed": sum(dels.values()), "added": sum(ins.values())},
         "pages": [dict(page=p, **score(pairs)) for p, pairs in sorted(by_page.items())],

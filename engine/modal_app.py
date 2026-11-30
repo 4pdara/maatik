@@ -59,7 +59,7 @@ image = (
         index_url="https://download.pytorch.org/whl/cpu",
     )
     .uv_pip_install("kraken==7.2", "fastapi==0.165.0", "huggingface_hub==1.16.1", "opencv-python-headless==4.14.0.94",
-                    "python-docx==1.2.0")
+                    "python-docx==1.2.0", "rapidfuzz==3.14.6")
     .run_commands(
         *[
             cmd
@@ -887,6 +887,66 @@ def api():
         disp = f"attachment; filename=\"{slug}.docx\"; filename*=UTF-8''{quote(name + '.docx')}"
         return Response(data, headers={"Content-Disposition": disp},
                         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+    @web.post("/v1/manuscripts/{slug}/transcription")
+    async def import_transcription(slug: str, request: Request, filename: str = "transcription.docx",
+                                   dry_run: bool = True):
+        """Bring in a transcription (Word or text): split it over the recognised lines of every
+        page (maatik_engine/transcription.py). With dry_run (the default) nothing is written:
+        the report says what would happen. Pages already worked on in the editor are kept."""
+        import copy
+
+        from maatik_engine import transcription as tr
+
+        check_slug(slug)
+        data = await request.body()
+        if not data or len(data) > tr.MAX_BYTES:
+            raise HTTPException(status_code=422, detail="קובץ ריק או גדול מ-20MB")
+        name = Path(filename).name[:200] or "transcription.docx"
+        try:
+            text = tr.read_file(data, name)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+        except Exception as e:  # noqa: BLE001 - a broken file
+            raise HTTPException(status_code=422, detail=f"לא הצלחתי לקרוא את הקובץ: {e}") from e
+        fresh(0)
+        if not _ms_dir(slug).exists():
+            raise HTTPException(status_code=404, detail="no such manuscript")
+        files = sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))
+        if not files:
+            raise HTTPException(status_code=409, detail="אין עדיין עמודים מזוהים. זהה את העמודים קודם.")
+        pages = [(int(f.stem), _read_json(f)) for f in files]
+        work = copy.deepcopy(pages) if dry_run else pages
+        try:
+            rep = tr.apply(work, text, file_name=name, by=actor(request))
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+        rep["dry_run"] = dry_run
+        if dry_run:
+            return rep
+        keep = _ms_dir(slug) / "transcription"
+        keep.mkdir(exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        (keep / f"{stamp}-{name}").write_bytes(data)
+        for (n, pg), info in zip(work, rep["pages"]):
+            if info["written"]:
+                _write_json(_page_dir(slug) / f"{n:04d}.json", pg)
+        (_ms_dir(slug) / "reports").mkdir(exist_ok=True)
+        _write_json(_ms_dir(slug) / "reports" / "transcription.json", rep)
+        log(request, "transcription_import", slug=slug, pages=rep["pages_written"],
+            approved=rep["totals"]["approved"], suggested=rep["totals"]["suggested"])
+        volume.commit()
+        return rep
+
+    @web.get("/v1/manuscripts/{slug}/transcription")
+    def last_transcription_import(slug: str):
+        """The report of the last transcription brought in, or 404."""
+        check_slug(slug)
+        fresh()
+        rep = _read_json(_ms_dir(slug) / "reports" / "transcription.json")
+        if rep is None:
+            raise HTTPException(status_code=404, detail="no transcription imported yet")
+        return rep
 
     @web.get("/v1/manuscripts/{slug}/error-report")
     def get_error_report(slug: str):

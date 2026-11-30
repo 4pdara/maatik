@@ -76,6 +76,15 @@ def test_error_rows_reads_only_approved_lines_of_test_pages(tmp_path, monkeypatc
     monkeypatch.setattr(calibrate, "read_lines", fake_read)
     rows = calibrate.error_rows(ms, tmp_path / "model", tmp_path / "work")
     assert seen["files"] == ["0002.xml"]
-    assert rows == [{"page": 2, "line_id": "l_000000000002", "order": 0, "ref": "אמת", "hyp": "אמח"}]
+    assert rows == [{"page": 2, "line_id": "l_000000000002", "order": 0, "ref": "אמת", "hyp": "אמח",
+                     "original": "", "original_model": None}]
     xml = (tmp_path / "work" / "in" / "0002.xml").read_text(encoding="utf-8")
     assert "לא מאושרת" not in xml
+
+
+def test_original_reading_is_scored_next_to_the_current_model():
+    rep = er.build([{"page": 1, "line_id": "a", "order": 0, "ref": "אבגד", "hyp": "אבגד",
+                     "original": "אבגה", "original_model": "base:ppocrv6-small"}])
+    assert rep["score"]["cer"] == 0
+    assert rep["original"]["cer"] == 0.25 and rep["original"]["models"] == ["base:ppocrv6-small"]
+    assert er.build([{"page": 1, "line_id": "a", "order": 0, "ref": "א", "hyp": "א"}])["original"] is None

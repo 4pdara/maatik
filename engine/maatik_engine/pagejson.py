@@ -24,7 +24,9 @@ from .layout import reading_order
 
 SCHEMA_VERSION = 1
 ALTO_NS = "http://www.loc.gov/standards/alto/ns-v4#"
-REGIONS = ("main", "margin", "interlinear")
+REGIONS = ("main", "margin", "interlinear", "heading", "folio", "catchword")
+# Page furniture: on the page, but not part of the running text that is delivered.
+FURNITURE = ("folio", "catchword")
 UNSURE_BELOW = 0.8
 
 ET.register_namespace("", ALTO_NS)
@@ -269,8 +271,9 @@ def manual_line(line: dict) -> dict:
 
 
 def page_text(page: dict, *, approved_only: bool = False) -> str:
-    """Plain text of a page in reading order, one line per line."""
-    lines = sorted(page["lines"], key=lambda l: l["order"])
+    """Plain text of a page in reading order, one line per line. Page numbers and
+    catchwords are left out: they are not part of the text."""
+    lines = [l for l in sorted(page["lines"], key=lambda l: l["order"]) if l.get("region") not in FURNITURE]
     if approved_only:
         lines = [l for l in lines if l["status"] == "approved"]
     return "\n".join(l["text"] for l in lines)

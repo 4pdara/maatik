@@ -60,12 +60,13 @@ def _write_alto(page: dict, image: Path, dest: Path) -> Path:
 
 
 def error_rows(ms_dir: Path, model: Path, work: Path, threads: int = 2) -> list[dict]:
-    """The approved lines of the test pages, as the model reads them now (for error_report)."""
+    """The approved lines of the test pages, as the model reads them now (for error_report),
+    with what the engine read when the page was recognised ("original")."""
     manuscript = load_json(ms_dir / "manuscript.json", {})
     test = (manuscript.get("split") or {}).get("test") or []
     if not test:
         raise ValueError("no test pages yet: train once first, so the split is made")
-    altos, order = [], {}
+    altos, order, original = [], {}, {}
     (work / "in").mkdir(parents=True, exist_ok=True)
     for n in test:
         page = load_json(ms_dir / "pages" / f"{n:04d}.json")
@@ -75,10 +76,13 @@ def error_rows(ms_dir: Path, model: Path, work: Path, threads: int = 2) -> list[
         if not tp["lines"]:
             continue
         order.update({l["id"]: l["order"] for l in page["lines"]})
+        original.update({l["id"]: (l.get("engine_text"), l.get("model_version")) for l in page["lines"]
+                         if l["source"] == "engine"})
         altos.append(_write_alto(tp, ms_dir / "pages" / page["image"]["file"], work / "in" / f"{n:04d}.xml"))
     if not altos:
         raise ValueError("no approved lines on the test pages")
-    return [{"page": int(stem), "line_id": lid, "order": order.get(lid, 0), "ref": ref, "hyp": hyp}
+    return [{"page": int(stem), "line_id": lid, "order": order.get(lid, 0), "ref": ref, "hyp": hyp,
+             "original": original.get(lid, (None, None))[0], "original_model": original.get(lid, (None, None))[1]}
             for stem, lid, ref, hyp in read_lines(model, altos, work / "out", threads)]
 
 

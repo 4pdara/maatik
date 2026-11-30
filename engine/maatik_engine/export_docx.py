@@ -3,7 +3,8 @@
 Right-to-left throughout. Each page opens with its folio heading ("דף 3א" when the page has a
 label, otherwise "עמוד 3"), as a Word heading so it shows in the navigation pane. Then the lines
 in reading order, one paragraph per manuscript line. Margin and interlinear lines are marked in
-brackets in a smaller size: [בשוליים: ...] and [בין השורות: ...].
+brackets in a smaller size: [בשוליים: ...] and [בין השורות: ...]. A heading line is bold;
+page numbers and catchwords are left out.
 """
 from __future__ import annotations
 
@@ -96,8 +97,13 @@ def build(name: str, pages: list[tuple[int, str | None, dict]], *, approved_only
             text = l["text"].strip()
             if not text:
                 continue
-            note = REGION_NOTE.get(l.get("region", "main"))
-            if note:
+            region = l.get("region", "main")
+            if region in ("folio", "catchword"):
+                continue  # page number and catchword are not part of the text
+            note = REGION_NOTE.get(region)
+            if region == "heading":
+                _para(doc, text, bold=True, before=4)
+            elif note:
                 _para(doc, f"[{note}: {text}]", size=NOTE_PT, grey=True)
             else:
                 _para(doc, text)

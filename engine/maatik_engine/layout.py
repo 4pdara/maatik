@@ -85,6 +85,37 @@ def furniture_lines(lines: list[dict], narrow: float = 0.3) -> set[str]:
             if (xr(l)[1] - xr(l)[0]) < narrow * width and (y(l) < top or y(l) > bottom)}
 
 
+_FOLIO_MAX_CHARS = 5
+
+
+def furniture_kinds(lines: list[dict]) -> dict[str, str]:
+    """Page furniture by kind: {line id: "heading" | "folio" | "catchword"}.
+
+    Uses furniture_lines() (narrow lines above or below the text block). Above the text: a
+    short one with no space (a page or folio number such as "רמא" or "12") is "folio", any
+    other is the running "heading". Below the text: "catchword" (the first word of the next
+    page), unless it is short and a number. A guess for the person to correct in the editor.
+    """
+    ids = furniture_lines(lines)
+    if not ids:
+        return {}
+    body = [l for l in lines if l["id"] not in ids]
+    top = min((min(p[1] for p in l["baseline"]) for l in body), default=0)
+    out = {}
+    for l in lines:
+        if l["id"] not in ids:
+            continue
+        text = (l.get("engine_text") or l.get("text") or "").strip()
+        short_number = (len(text) <= _FOLIO_MAX_CHARS and " " not in text
+                        and (text.isdigit() or not any(ch in text for ch in "םןץףך")))
+        above = min(p[1] for p in l["baseline"]) < top
+        if above:
+            out[l["id"]] = "folio" if short_number and len(text) <= 4 else "heading"
+        else:
+            out[l["id"]] = "folio" if text.isdigit() else "catchword"
+    return out
+
+
 def reading_order(lines: list[dict]) -> list[dict]:
     """Return the lines in reading order with their "order" field renumbered.
 
