@@ -98,8 +98,8 @@ def build(name: str, pages: list[tuple[int, str | None, dict]], *, approved_only
             if not text:
                 continue
             region = l.get("region", "main")
-            if region in ("folio", "catchword"):
-                continue  # page number and catchword are not part of the text
+            if region in ("folio", "catchword", "decoration"):
+                continue  # page number, catchword and ornament are not part of the text
             note = REGION_NOTE.get(region)
             if region == "heading":
                 _para(doc, text, bold=True, before=4)

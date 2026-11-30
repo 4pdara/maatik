@@ -47,7 +47,7 @@ export function ScanView({
              role="group" aria-label="השורות על הסריקה">
           {lines.map((l, i) => (
             <polygon key={l.id} points={(l.boundary.length ? l.boundary : l.baseline).map((p) => p.join(",")).join(" ")}
-                     className={`ln ${l.status === "approved" ? "ln-done" : ""} ${l.source === "manual" ? "ln-manual" : ""} ${l.id === activeId ? "ln-on" : ""}`}
+                     className={`ln ${l.status === "approved" ? "ln-done" : ""} ${l.source === "manual" ? "ln-manual" : ""} ${l.region === "decoration" ? "ln-deco" : ""} ${l.id === activeId ? "ln-on" : ""}`}
                      onClick={(e) => { if (!drawing) { e.stopPropagation(); onPick(l.id); } }}
                      style={drawing ? { pointerEvents: "none" } : undefined}>
               <title>{`שורה ${i + 1}`}</title>

@@ -24,9 +24,11 @@ from .layout import reading_order
 
 SCHEMA_VERSION = 1
 ALTO_NS = "http://www.loc.gov/standards/alto/ns-v4#"
-REGIONS = ("main", "margin", "interlinear", "heading", "folio", "catchword")
+REGIONS = ("main", "margin", "interlinear", "heading", "folio", "catchword", "decoration")
 # Page furniture: on the page, but not part of the running text that is delivered.
 FURNITURE = ("folio", "catchword")
+# Found as a line but is not writing (an ornament, a frame, a stain): never text, never trained on.
+NOT_TEXT = ("decoration",)
 UNSURE_BELOW = 0.8
 
 ET.register_namespace("", ALTO_NS)
@@ -219,7 +221,8 @@ def from_alto(alto_xml: str | bytes) -> dict:
 
 
 def approved_lines(page: dict) -> list[dict]:
-    return [l for l in page["lines"] if l["status"] == "approved" and l["text"].strip()]
+    return [l for l in page["lines"] if l["status"] == "approved" and l["text"].strip()
+            and l.get("region") not in NOT_TEXT]
 
 
 def training_page(page: dict) -> dict:
@@ -256,7 +259,40 @@ def check_line(line: dict, width: int, height: int) -> str | None:
                 return f"bad {key} point"
     if not isinstance(line.get("words", []), list):
         return "bad words"
+    d = line.get("derived_from")
+    if d is not None and not (isinstance(d, list) and 1 <= len(d) <= 20 and all(isinstance(i, str) for i in d)):
+        return "bad derived_from"
     return None
+
+
+def derived_line(line: dict, originals: list[dict]) -> dict:
+    """A line made in the editor by merging lines or splitting one: geometry and text from the
+    editor, and what the engine read taken from the original lines, word by word, keeping the
+    words whose box falls inside the new line. `derived_from` names the originals."""
+    xs = [p[0] for p in line["boundary"]]
+    ys = [p[1] for p in line["boundary"]]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    words, any_boxes = [], False
+    for o in originals:
+        for w in o.get("words", []):
+            if w.get("box"):
+                any_boxes = True
+                cx, cy = w["box"][0] + w["box"][2] / 2, w["box"][1] + w["box"][3] / 2
+                if x0 <= cx <= x1 and y0 <= cy <= y1:
+                    words.append(w)
+    if any_boxes:
+        engine_text = " ".join(w["text"] for w in words)
+    else:
+        engine_text = " ".join(o.get("engine_text", "") for o in originals).strip()
+    engine = all(o["source"] == "engine" for o in originals)
+    return {
+        "id": line["id"], "order": int(line.get("order", 0)), "region": line["region"],
+        "baseline": line["baseline"], "boundary": line["boundary"], "text": _nfc(line["text"]),
+        "words": words if engine else [], "engine_text": engine_text if engine else "", "llm": None,
+        "source": "engine" if engine else "manual", "status": line["status"],
+        "model_version": originals[0].get("model_version") if engine else None,
+        "derived_from": [o["id"] for o in originals],
+    }
 
 
 def manual_line(line: dict) -> dict:
@@ -273,7 +309,8 @@ def manual_line(line: dict) -> dict:
 def page_text(page: dict, *, approved_only: bool = False) -> str:
     """Plain text of a page in reading order, one line per line. Page numbers and
     catchwords are left out: they are not part of the text."""
-    lines = [l for l in sorted(page["lines"], key=lambda l: l["order"]) if l.get("region") not in FURNITURE]
+    lines = [l for l in sorted(page["lines"], key=lambda l: l["order"])
+             if l.get("region") not in FURNITURE + NOT_TEXT]
     if approved_only:
         lines = [l for l in lines if l["status"] == "approved"]
     return "\n".join(l["text"] for l in lines)

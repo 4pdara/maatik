@@ -1,6 +1,6 @@
 // Page JSON, schema 1 (docs/SPEC.md, "מבנה הנתונים").
 export type Point = [number, number];
-export type Region = "main" | "margin" | "interlinear" | "heading" | "folio" | "catchword";
+export type Region = "main" | "margin" | "interlinear" | "heading" | "folio" | "catchword" | "decoration";
 
 export interface Word {
   text: string;
@@ -23,6 +23,8 @@ export interface Line {
   source: "engine" | "manual";
   status: "pending" | "approved";
   model_version: string | null;
+  /** Lines this one was merged from or split off (set by the editor, kept by the engine). */
+  derived_from?: string[];
 }
 
 export interface Page {
@@ -32,6 +34,8 @@ export interface Page {
   lines: Line[];
   /** Lines deleted in the editor, kept by the engine so an undo restores them. Read only. */
   removed_lines?: Line[];
+  /** The person checked that the lines on this page were found right (true/false to change it). */
+  layout_checked?: { by: string | null; at: string } | boolean | null;
 }
 
 export interface Manuscript {
@@ -89,7 +93,7 @@ export interface Training {
 
 export const REGION_LABEL: Record<Region, string> = {
   main: "גוף", margin: "שוליים", interlinear: "בין השורות",
-  heading: "כותרת", folio: "מספר עמוד", catchword: "מילת קישור",
+  heading: "כותרת", folio: "מספר עמוד", catchword: "מילת קישור", decoration: "עיטור / לא טקסט",
 };
 /** On the page but not part of the delivered text. */
 export const FURNITURE: Region[] = ["folio", "catchword"];

@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, CheckCheck, ChevronLeft, ChevronRight, Plus, Search, SkipBack, Trash2, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
+import { Check, CheckCheck, ChevronLeft, ChevronRight, Combine, Plus, Scissors, Search, SkipBack, Trash2, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { EngineError, exportUrl, getPage, imageUrl, newLineId, savePage } from "@/lib/api";
-import { clampPoint, columnKinds, drawnLine } from "@/lib/geometry";
+import { clampPoint, columnKinds, drawnLine, mergedGeometry, readingPair, splitGeometry, splitText } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, Point, Region } from "@/lib/types";
@@ -28,7 +28,7 @@ type SaveState = { kind: "saved" | "pending" | "saving" } | { kind: "error"; mes
 
 const ICON = { size: 18, strokeWidth: 1.5 } as const;
 // Headings, page numbers and catchwords: approved one by one, never by "approve the page".
-const OUTSIDE_TEXT: Region[] = ["heading", "folio", "catchword"];
+const OUTSIDE_TEXT: Region[] = ["heading", "folio", "catchword", "decoration"];
 const sortLines = (ls: Line[]) => [...ls].sort((a, b) => a.order - b.order).map((l, i) => ({ ...l, order: i }));
 
 export function Editor({ slug, pageNo, manuscript, pages, user }: {
@@ -49,6 +49,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const listBox = useRef<HTMLDivElement | null>(null);
   const scanBox = useRef<HTMLDivElement | null>(null);
   const [drawing, setDrawing] = useState<Point[] | null>(null);
+  // Fixing the lines the engine found: merge the active line with one the person picks,
+  // or cut it in two where the person clicks on the scan.
+  const [tool, setTool] = useState<"merge" | "split" | null>(null);
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
   const [trainOpen, setTrainOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState<string | null>(null);
@@ -257,7 +260,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     if (!lines.length) return;
     for (let k = 1; k <= lines.length; k++) {
       const l = lines[(idx + k + lines.length) % lines.length];
-      const span = firstDoubtSpan(l);
+      const span = OUTSIDE_TEXT.includes(l.region) ? null : firstDoubtSpan(l);
       if (span) {
         setActiveId(l.id);
         lastEdited.current = null;
@@ -317,12 +320,78 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     toast.show("נוספה שורה. הקלד את מה שכתוב בה ואשר.");
   }
 
+  // ---------------------------------------------------------------- fixing the lines
+  /** Two lines the engine cut apart become one. What the engine read is kept (the engine
+   *  takes it from the two originals); an undo brings the two back. */
+  function mergeWith(otherId: string) {
+    setTool(null);
+    if (!active || otherId === active.id) return;
+    const other = lines.find((l) => l.id === otherId);
+    if (!other) return;
+    const [first, second] = readingPair(active, other);
+    const geo = mergedGeometry(first, second);
+    const merged: Line = {
+      id: newLineId(), order: Math.min(first.order, second.order), region: first.region,
+      baseline: geo.baseline, boundary: geo.boundary, text: [first.text, second.text].filter((t) => t.trim()).join(" "),
+      words: [...first.words, ...second.words], engine_text: [first.engine_text, second.engine_text].filter(Boolean).join(" "),
+      llm: null, source: first.source === "engine" && second.source === "engine" ? "engine" : "manual",
+      status: "pending", model_version: first.model_version, derived_from: [first.id, second.id],
+    };
+    change([...lines.filter((l) => l.id !== first.id && l.id !== second.id), merged]);
+    setActiveId(merged.id);
+    focusField();
+    toast.show("השורות אוחדו. בדוק את הטקסט ואשר. Ctrl+Z מחזיר אותן.", 6000);
+  }
+  function mergeNext() {
+    const next = lines[idx + 1];
+    if (!next) { toast.show("זו השורה האחרונה בעמוד."); return; }
+    mergeWith(next.id);
+  }
+  /** Cut the active line in two at the clicked point (image x). */
+  function splitAt(p: Point) {
+    setTool(null);
+    if (!active || !page) return;
+    const geo = splitGeometry(active, p[0]);
+    if (!geo) { toast.show("לחץ בתוך השורה המסומנת, לא קרוב מדי לקצה שלה."); return; }
+    const [rightText, leftText] = splitText(active, p[0]);
+    const piece = (g: { baseline: Point[]; boundary: Point[] }, text: string, order: number): Line => ({
+      id: newLineId(), order, region: active.region, baseline: g.baseline, boundary: g.boundary, text,
+      words: [], engine_text: "", llm: null, source: active.source, status: "pending",
+      model_version: active.model_version, derived_from: [active.id],
+    });
+    const right = piece(geo.right, rightText, active.order), left = piece(geo.left, leftText, active.order + 0.5);
+    change([...lines.filter((l) => l.id !== active.id), right, left]);
+    setActiveId(right.id);
+    focusField();
+    toast.show("השורה פוצלה לשתיים. בדוק את הטקסט של כל חלק. Ctrl+Z מבטל.", 6000);
+  }
+  function startTool(t: "merge" | "split") {
+    if (t === "split") setMode("side");
+    setDrawing(null);
+    setTool(t);
+  }
+  function setLayoutChecked(on: boolean) {
+    const p = pageRef.current;
+    if (!p) return;
+    const next = { ...p, layout_checked: on };
+    pageRef.current = next;
+    setPage(next);
+    dirty.current = true;
+    setSave({ kind: "pending" });
+    scheduleSave();
+  }
+  const pickLine = (id: string) => {
+    if (tool === "merge") { mergeWith(id); return; }
+    setActiveId(id); lastEdited.current = null; focusField();
+  };
+
   // ---------------------------------------------------------------- keyboard
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e: KeyboardEvent) => {
     if (trainOpen || searchOpen !== null) return;
     const inField = (e.target as HTMLElement)?.id === "line-field";
     if (e.key === "Escape" && drawing) { setDrawing(null); toast.show("ההוספה בוטלה."); return; }
+    if (e.key === "Escape" && tool) { setTool(null); return; }
     if (e.altKey && e.key === "ArrowDown") { e.preventDefault(); go(idx + 1); return; }
     if (e.altKey && e.key === "ArrowUp") { e.preventDefault(); go(idx - 1); return; }
     if (e.altKey && e.code === "Digit1") { e.preventDefault(); approve(); return; }
@@ -434,6 +503,14 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
               <span className="num eyebrow w-12 text-center">{Math.round(zoom * 100)}%</span>
               <button className="btn btn-icon" onClick={() => setZoom((z) => Math.min(3, z + 0.5))} aria-label="הגדל" disabled={zoom >= 3}><ZoomIn {...ICON} /></button>
             </div>
+            {tool && (
+              <div className="flex flex-wrap items-center gap-3 border border-accent bg-accent-tint px-3 py-2 text-[15px]" role="status">
+                <span>{tool === "merge"
+                  ? "לחץ על השורה שצריך לאחד עם השורה המסומנת, בסריקה או ברשימה."
+                  : "לחץ בסריקה על המקום בשורה המסומנת שבו צריך לחתוך אותה."}</span>
+                <button className="link" onClick={() => setTool(null)}>ביטול</button>
+              </div>
+            )}
             {drawing && (
               <div className="flex flex-wrap items-center gap-3 border border-accent bg-accent-tint px-3 py-2 text-[15px]">
                 <span>{drawing.length === 0 ? "לחץ על תחילת השורה החסרה, על קו הכתיבה." : "עכשיו לחץ על סוף השורה."}</span>
@@ -441,8 +518,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
               </div>
             )}
             <ScanView src={scanSrc} width={page.image.width} height={page.image.height} lines={lines}
-                      activeId={activeId} zoom={zoom} showOrder={showOrder} drawing={drawing} frameRef={scanBox}
-                      onPick={(id) => { setActiveId(id); lastEdited.current = null; focusField(); }} onPoint={addPoint} />
+                      activeId={activeId} zoom={zoom} showOrder={showOrder} drawing={drawing ?? (tool === "split" ? [] : null)} frameRef={scanBox}
+                      onPick={pickLine} onPoint={(pt) => (tool === "split" ? splitAt(pt) : addPoint(pt))} />
           </section>
 
           <section className="flex min-h-0 min-w-0 flex-col gap-3" aria-label="התעתוק">
@@ -457,13 +534,15 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             </div>
             <PageTools pending={pending.length} doubt={pendingDoubt} confirm={confirmPage}
                          onAsk={() => setConfirmPage(true)} onCancel={() => setConfirmPage(false)}
-                         onApprove={approvePage} onNextDoubt={nextDoubt} />
+                         onApprove={approvePage} onNextDoubt={nextDoubt}
+                         layoutChecked={!!page.layout_checked} onLayoutChecked={setLayoutChecked} />
             <LineList lines={lines} kinds={kinds} activeId={activeId} showModel={showModel} listRef={listBox}
-                      onPick={(id) => { setActiveId(id); lastEdited.current = null; focusField(); }}
+                      onPick={pickLine}
                       editor={active && (
                         <LineEditor line={active} index={idx} total={lines.length} fieldRef={field} size={22}
                                     onText={editText} onApprove={approve} onUnsure={leaveUnsure} onPrev={() => go(idx - 1)}
-                                    onMissing={startDrawing} onDelete={remove} onRegion={setRegion} onUndo={undo} />
+                                    onMissing={startDrawing} onDelete={remove} onRegion={setRegion} onUndo={undo}
+                                    onMergeNext={mergeNext} onMergePick={() => startTool("merge")} onSplit={() => startTool("split")} />
                       )} />
           </section>
         </main>
@@ -474,7 +553,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
           <div className="mx-auto mb-3 grid max-w-[1000px] gap-3">
             <PageTools pending={pending.length} doubt={pendingDoubt} confirm={confirmPage}
                          onAsk={() => setConfirmPage(true)} onCancel={() => setConfirmPage(false)}
-                         onApprove={approvePage} onNextDoubt={nextDoubt} />
+                         onApprove={approvePage} onNextDoubt={nextDoubt}
+                         layoutChecked={!!page.layout_checked} onLayoutChecked={setLayoutChecked} />
           </div>
           <div className="mx-auto mb-3 flex max-w-[1000px] justify-end">
             <label className="inline-flex items-center gap-2 text-[15px]" title="לקריאה בלבד. הזיהוי והאימון תמיד על הסריקה עצמה.">
@@ -486,11 +566,12 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             </label>
           </div>
           <LineCards src={scanSrc} page={page} kinds={kinds} activeId={activeId}
-                     onPick={(id) => { setActiveId(id); lastEdited.current = null; focusField(); }}
+                     onPick={pickLine}
                      editor={active && (
                        <LineEditor line={active} index={idx} total={lines.length} fieldRef={field} size={24} inCard
                                    onText={editText} onApprove={approve} onUnsure={leaveUnsure} onPrev={() => go(idx - 1)}
-                                   onMissing={startDrawing} onDelete={remove} onRegion={setRegion} onUndo={undo} />
+                                   onMissing={startDrawing} onDelete={remove} onRegion={setRegion} onUndo={undo}
+                                    onMergeNext={mergeNext} onMergePick={() => startTool("merge")} onSplit={() => startTool("split")} />
                      )} />
         </main>
       )}
@@ -566,10 +647,11 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef }
   );
 }
 
-export function LineEditor({ line, index, total, fieldRef, size, inCard = false, onText, onApprove, onUnsure, onPrev, onMissing, onDelete, onRegion, onUndo }: {
+export function LineEditor({ line, index, total, fieldRef, size, inCard = false, onText, onApprove, onUnsure, onPrev, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit }: {
   line: Line; index: number; total: number; fieldRef: React.RefObject<HTMLInputElement | null>; size: number; inCard?: boolean;
   onText: (t: string) => void; onApprove: () => void; onUnsure: () => void; onPrev: () => void;
   onMissing: () => void; onDelete: () => void; onRegion: (r: Region) => void; onUndo: () => void;
+  onMergeNext: () => void; onMergePick: () => void; onSplit: () => void;
 }) {
   const unsure = doubtfulWords(line);
   const next = Math.min(index + 2, total);
@@ -615,6 +697,14 @@ export function LineEditor({ line, index, total, fieldRef, size, inCard = false,
         <button className="btn btn-danger" onClick={onDelete}><Trash2 {...ICON} /> מחק שורה</button>
         <button className="btn btn-quiet" onClick={onUndo}><Undo2 {...ICON} /> בטל</button>
       </div>
+      <div className="flex flex-wrap items-center gap-1" role="group" aria-label="תיקון זיהוי השורה">
+        <span className="eyebrow me-1">השורה נחתכה לא נכון?</span>
+        <button className="btn btn-quiet" onClick={onMergeNext} disabled={index >= total - 1} title="אחד את השורה המסומנת עם השורה שאחריה ברשימה">
+          <Combine {...ICON} /> אחד עם הבאה
+        </button>
+        <button className="btn btn-quiet" onClick={onMergePick}><Combine {...ICON} /> אחד עם שורה שאבחר</button>
+        <button className="btn btn-quiet" onClick={onSplit}><Scissors {...ICON} /> פצל לשתיים</button>
+      </div>
       <p className="kbd eyebrow m-0 max-sm:hidden">
         <span dir="ltr"><kbd>Enter</kbd></span> מאשר ועובר · <span dir="ltr"><kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></span> בין שורות ·{" "}
         <span dir="ltr"><kbd>Alt</kbd>+<kbd>2</kbd></span> קריאה מסופקת · <span dir="ltr"><kbd>Alt</kbd>+<kbd>3</kbd></span> למילה המסופקת הבאה ·{" "}
@@ -625,9 +715,10 @@ export function LineEditor({ line, index, total, fieldRef, size, inCard = false,
 }
 
 /** Page-wide actions: jump between the words the engine was unsure of, and approve what is left. */
-function PageTools({ pending, doubt, confirm, onAsk, onCancel, onApprove, onNextDoubt }: {
+function PageTools({ pending, doubt, confirm, onAsk, onCancel, onApprove, onNextDoubt, layoutChecked, onLayoutChecked }: {
   pending: number; doubt: number; confirm: boolean;
   onAsk: () => void; onCancel: () => void; onApprove: () => void; onNextDoubt: () => void;
+  layoutChecked: boolean; onLayoutChecked: (on: boolean) => void;
 }) {
   if (confirm) {
     return (
@@ -650,6 +741,12 @@ function PageTools({ pending, doubt, confirm, onAsk, onCancel, onApprove, onNext
       <button className="btn" onClick={onAsk} disabled={pending === 0}>
         <CheckCheck {...ICON} /> אשר את כל העמוד
       </button>
+      <label className="inline-flex cursor-pointer items-center gap-2 text-[15px]"
+             title="סמן אחרי שתיקנת את השורות בעמוד: איחוד, פיצול, הוספה, מחיקה וסוגי שורות. עמודים כאלה ילמדו את מודל זיהוי השורות.">
+        <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={layoutChecked}
+               onChange={(e) => onLayoutChecked(e.target.checked)} />
+        השורות בעמוד מזוהות נכון
+      </label>
     </div>
   );
 }

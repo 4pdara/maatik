@@ -1124,6 +1124,7 @@ def api():
         """Save a page. The body's revision must equal the stored one (no lost updates)."""
         check(slug, page)
         body = await request.json()
+        body_in = body
         path = _page_dir(slug) / f"{page:04d}.json"
         fresh(0)
         current = _read_json(path)
@@ -1159,7 +1160,13 @@ def api():
                 o = known[l["id"]]
                 l = dict(l, text=pj._nfc(l["text"]), engine_text=o["engine_text"], words=o["words"],
                          llm=o["llm"], source=o["source"], model_version=o["model_version"])
-                l = {k: l[k] for k in o}
+                l = {k: l.get(k, o.get(k)) for k in o}
+            elif l.get("derived_from"):
+                # Merged or split in the editor: the engine's reading comes from the originals.
+                missing = [i for i in l["derived_from"] if i not in known]
+                if missing:
+                    raise HTTPException(status_code=422, detail=f"unknown line {missing[0]} in derived_from")
+                l = pj.derived_line(l, [known[i] for i in l["derived_from"]])
             else:
                 l = pj.manual_line(l)
             lines.append(l)
@@ -1171,6 +1178,16 @@ def api():
             log(request, "save", slug=slug, page=page, changes=changes)
         body = {"schema_version": 1, "revision": current["revision"] + 1, "image": current["image"], "lines": lines,
                 "removed_lines": [l for i, l in known.items() if i not in seen][-500:]}
+        # "The lines on this page are right": the person checked the line finding (for training
+        # the line model later). Kept until the person takes it back.
+        request_layout = body_in.get("layout_checked")
+        checked = current.get("layout_checked")
+        if request_layout is True and not checked:
+            checked = {"by": actor(request), "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        elif request_layout is False:
+            checked = None
+        if checked:
+            body["layout_checked"] = checked
         _write_json(path, body)
         volume.commit()
         return {"revision": body["revision"]}

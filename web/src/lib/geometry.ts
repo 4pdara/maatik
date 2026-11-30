@@ -46,3 +46,87 @@ export function drawnLine(a: Point, b: Point, lines: Line[]): { baseline: Point[
 export function clampPoint(p: Point, w: number, h: number): Point {
   return [Math.max(0, Math.min(w, Math.round(p[0]))), Math.max(0, Math.min(h, Math.round(p[1])))];
 }
+
+const ri = (v: number) => Math.round(v);
+
+/** Convex hull of points (monotone chain), counter-clockwise. */
+function hull(points: Point[]): Point[] {
+  const pts = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (pts.length < 3) return pts;
+  const cross = (o: Point, a: Point, b: Point) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: Point[] = [], upper: Point[] = [];
+  for (const p of pts) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop(); lower.push(p); }
+  for (const p of [...pts].reverse()) { while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop(); upper.push(p); }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
+/** Two pieces of one line in reading order: side by side, the right one first; otherwise by order. */
+export function readingPair(a: Line, b: Line): [Line, Line] {
+  // Same row when the baselines are at about the same height (outlines of neighbouring rows
+  // overlap, so they cannot tell).
+  const A = lineBox(a), B = lineBox(b);
+  const baseY = (l: Line) => l.baseline.reduce((s, p) => s + p[1], 0) / Math.max(l.baseline.length, 1);
+  if (Math.abs(baseY(a) - baseY(b)) < 0.4 * Math.min(A.h, B.h)) return A.x + A.w / 2 >= B.x + B.w / 2 ? [a, b] : [b, a];
+  return a.order <= b.order ? [a, b] : [b, a];
+}
+
+/** One line made of two that the engine cut apart: the outline around both, one baseline. */
+export function mergedGeometry(a: Line, b: Line): { baseline: Point[]; boundary: Point[] } {
+  const baseline = [...a.baseline, ...b.baseline].sort((p, q) => p[0] - q[0]).map(([x, y]) => [ri(x), ri(y)] as Point);
+  const boundary = hull([...(a.boundary.length ? a.boundary : a.baseline), ...(b.boundary.length ? b.boundary : b.baseline)])
+    .map(([x, y]) => [ri(x), ri(y)] as Point);
+  return { baseline, boundary };
+}
+
+/** Clip a polygon to one side of the vertical line x = X (Sutherland–Hodgman). */
+function clip(poly: Point[], X: number, keepRight: boolean): Point[] {
+  const inside = (p: Point) => (keepRight ? p[0] >= X : p[0] <= X);
+  const out: Point[] = [];
+  poly.forEach((cur, i) => {
+    const prev = poly[(i + poly.length - 1) % poly.length];
+    const cross = (): Point => { const t = (X - prev[0]) / (cur[0] - prev[0]); return [X, prev[1] + t * (cur[1] - prev[1])]; };
+    if (inside(cur)) { if (!inside(prev)) out.push(cross()); out.push(cur); }
+    else if (inside(prev)) out.push(cross());
+  });
+  return out.map(([x, y]) => [ri(x), ri(y)] as Point);
+}
+
+function baselineAt(baseline: Point[], X: number): number {
+  const pts = [...baseline].sort((a, b) => a[0] - b[0]);
+  for (let i = 1; i < pts.length; i++) {
+    const [p, q] = [pts[i - 1], pts[i]];
+    if (X >= p[0] && X <= q[0]) return p[1] + ((X - p[0]) / Math.max(q[0] - p[0], 1)) * (q[1] - p[1]);
+  }
+  return pts[X < pts[0][0] ? 0 : pts.length - 1][1];
+}
+
+/** A line cut in two at x = X: the right piece (read first) and the left piece, or null when
+ *  the cut is too near an end to leave two real pieces. */
+export function splitGeometry(l: Line, X: number): { right: { baseline: Point[]; boundary: Point[] }; left: { baseline: Point[]; boundary: Point[] } } | null {
+  const b = lineBox(l);
+  if (X <= b.x + 10 || X >= b.x + b.w - 10) return null;
+  const pts = [...l.baseline].sort((p, q) => p[0] - q[0]);
+  const y = ri(baselineAt(pts, X));
+  const left: Point[] = [...pts.filter((p) => p[0] < X), [ri(X), y]];
+  const right: Point[] = [[ri(X), y], ...pts.filter((p) => p[0] > X)];
+  const poly = l.boundary.length ? l.boundary : l.baseline;
+  const L = clip(poly, X, false), R = clip(poly, X, true);
+  if (left.length < 2 || right.length < 2 || L.length < 3 || R.length < 3) return null;
+  return { right: { baseline: right, boundary: R }, left: { baseline: left, boundary: L } };
+}
+
+/** The text of a line cut at x = X: by the engine's word boxes while the text is still the
+ *  engine's, otherwise at the space nearest the same share of the line. */
+export function splitText(l: Line, X: number): [string, string] {
+  if (l.text === l.engine_text && l.words.length && l.words.every((w) => w.box)) {
+    const right = l.words.filter((w) => w.box![0] + w.box![2] / 2 >= X).map((w) => w.text);
+    const left = l.words.filter((w) => w.box![0] + w.box![2] / 2 < X).map((w) => w.text);
+    return [right.join(" "), left.join(" ")];
+  }
+  const b = lineBox(l);
+  const share = (b.x + b.w - X) / Math.max(b.w, 1);
+  const words = l.text.split(/\s+/).filter(Boolean);
+  if (words.length < 2) return [l.text, ""];
+  const cut = Math.min(words.length - 1, Math.max(1, Math.round(words.length * share)));
+  return [words.slice(0, cut).join(" "), words.slice(cut).join(" ")];
+}
