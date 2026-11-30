@@ -1,0 +1,73 @@
+"use client";
+
+import { useEffect } from "react";
+import type { Line } from "./types";
+import { lineBox } from "./geometry";
+
+/** Scroll the transcription and the scan together: when the person scrolls one side, the
+ *  other follows so that the same line sits at the same height. Only the side the person is
+ *  touching (wheel, touch, scrollbar, keys) leads, so the two never chase each other, and the
+ *  editor's own scrolling to the active line does not start a loop. Off when the list is not a
+ *  scroll box of its own (narrow screens, where the page itself scrolls). */
+export function useScrollSync(
+  list: React.RefObject<HTMLElement | null>, scan: React.RefObject<HTMLElement | null>,
+  lines: Line[], imageWidth: number, enabled: boolean,
+) {
+  useEffect(() => {
+    const L = list.current, S = scan.current;
+    if (!enabled || !L || !S || !lines.length) return;
+    let lead: "list" | "scan" | null = null;
+    let leadAt = 0;
+    let frame = 0;
+    const touch = (side: "list" | "scan") => () => { lead = side; leadAt = performance.now(); };
+    const leading = (side: "list" | "scan") => lead === side && performance.now() - leadAt < 1200;
+    const scale = () => S.scrollWidth / imageWidth;
+    const byId = new Map(lines.map((l) => [l.id, l]));
+
+    function fromList() {
+      if (L!.scrollHeight <= L!.clientHeight) return;
+      const lt = L!.getBoundingClientRect();
+      const mid = lt.top + lt.height / 2;
+      let bestId = "", bestFrac = 0.5, bestD = Infinity;
+      L!.querySelectorAll<HTMLElement>("[data-id]").forEach((row) => {
+        const r = row.getBoundingClientRect();
+        const c = r.top + r.height / 2;
+        const d = Math.abs(c - mid);
+        if (d < bestD) { bestD = d; bestId = row.dataset.id ?? ""; bestFrac = (c - lt.top) / lt.height; }
+      });
+      const line = byId.get(bestId);
+      if (!line) return;
+      const b = lineBox(line);
+      S!.scrollTop = (b.y + b.h / 2) * scale() - bestFrac * S!.clientHeight;
+    }
+
+    function fromScan() {
+      if (L!.scrollHeight <= L!.clientHeight) return;
+      const yMid = (S!.scrollTop + S!.clientHeight / 2) / scale();
+      let best: Line | null = null, bd = Infinity;
+      for (const l of lines) {
+        const b = lineBox(l);
+        const d = Math.abs(b.y + b.h / 2 - yMid);
+        if (d < bd) { bd = d; best = l; }
+      }
+      const row = best && L!.querySelector<HTMLElement>(`[data-id="${best.id}"]`);
+      if (!row) return;
+      const lt = L!.getBoundingClientRect(), r = row.getBoundingClientRect();
+      L!.scrollTop += r.top + r.height / 2 - (lt.top + lt.height / 2);
+    }
+
+    const onList = () => { if (leading("list")) { cancelAnimationFrame(frame); frame = requestAnimationFrame(fromList); } };
+    const onScan = () => { if (leading("scan")) { cancelAnimationFrame(frame); frame = requestAnimationFrame(fromScan); } };
+    const evs = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    const tl = touch("list"), ts = touch("scan");
+    evs.forEach((e) => { L.addEventListener(e, tl, { passive: true }); S.addEventListener(e, ts, { passive: true }); });
+    L.addEventListener("scroll", onList, { passive: true });
+    S.addEventListener("scroll", onScan, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      evs.forEach((e) => { L.removeEventListener(e, tl); S.removeEventListener(e, ts); });
+      L.removeEventListener("scroll", onList);
+      S.removeEventListener("scroll", onScan);
+    };
+  }, [list, scan, lines, imageWidth, enabled]);
+}

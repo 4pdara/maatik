@@ -8,12 +8,14 @@ import { isDoubtful } from "./doubt";
 /** The whole scan with every line's shape on it. The active line is framed, and the
  *  view scrolls to it whenever it changes. In drawing mode clicks become points. */
 export function ScanView({
-  src, width, height, lines, activeId, zoom, showOrder, drawing, onPick, onPoint,
+  src, width, height, lines, activeId, zoom, showOrder, drawing, onPick, onPoint, frameRef,
 }: {
   src: string; width: number; height: number; lines: Line[]; activeId: string | null; zoom: number;
   showOrder: boolean; drawing: Point[] | null; onPick: (id: string) => void; onPoint: (p: Point) => void;
+  /** The scroll box, for scrolling it together with the transcription. */
+  frameRef?: React.MutableRefObject<HTMLDivElement | null>;
 }) {
-  const frame = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const active = lines.find((l) => l.id === activeId) ?? null;
 
@@ -37,7 +39,7 @@ export function ScanView({
 
   return (
     // The scan is a picture, not text: it is laid out left to right so scrolling maths is simple.
-    <div ref={frame} dir="ltr" className={`relative min-h-0 flex-1 overflow-auto border border-line bg-scan ${drawing ? "cursor-crosshair" : ""}`}>
+    <div ref={(el) => { frame.current = el; if (frameRef) frameRef.current = el; }} dir="ltr" className={`relative min-h-0 flex-1 overflow-auto border border-line bg-scan ${drawing ? "cursor-crosshair" : ""}`}>
       <div className="relative" style={{ width: `${zoom * 100}%` }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={src} alt="סריקת העמוד" className="block h-auto w-full max-w-none select-none" draggable={false} />

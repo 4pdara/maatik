@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, ImagePlus, RotateCw, Maximize, Check, SkipForward, FileUp } from "lucide-react";
-import { readyPages } from "@/lib/ready-pages";
+import { imageToJpeg, readyPages } from "@/lib/ready-pages";
 import { outputSize, warp, type Pt } from "@/lib/warp";
 
 const ICON = { size: 20, strokeWidth: 1.5 } as const;
@@ -27,7 +27,8 @@ export function Capture({ slug, name, firstPage, shared = 0 }: { slug: string; n
   const [readyNote, setReadyNote] = useState<string | null>(null);
   const [sharedLeft, setSharedLeft] = useState(shared);
 
-  /** Already-cropped pages (a DocScan PDF, or images): uploaded in order, without marking corners. */
+  /** Whole pages as they are (library scans, a PDF, DocScan pages): uploaded in the order of
+   *  their file names, without marking corners. */
   async function addReady(files: FileList | null) {
     if (!files?.length) return;
     setError(null);
@@ -72,6 +73,24 @@ export function Capture({ slug, name, firstPage, shared = 0 }: { slug: string; n
     if (!files?.length) return;
     setError(null);
     setQueue((q) => [...q, ...Array.from(files).filter((f) => f.type.startsWith("image/"))]);
+  }
+
+  /** The photo on screen, and with `all` every photo waiting after it, uploaded whole. */
+  async function uploadWhole(all: boolean) {
+    const files = all ? queue : queue.slice(0, 1);
+    setBusy(true); setError(null);
+    try {
+      setImg(null); setCorners([]);
+      setQueue((q) => q.slice(files.length));
+      for (const f of files) {
+        const blob = await imageToJpeg(f);
+        await upload(blob, URL.createObjectURL(blob), false);
+      }
+    } catch (e) {
+      setError(`לא הצלחתי להעלות: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
   }
 
   function nextPhoto() {
@@ -165,7 +184,7 @@ export function Capture({ slug, name, firstPage, shared = 0 }: { slug: string; n
   return (
     <div className="grid gap-5">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h1 className="title m-0">צילום עמודים</h1>
+        <h1 className="title m-0">הוספת עמודים</h1>
         <Link href={`/m/${slug}`} className="link">{name}</Link>
       </div>
 
@@ -188,21 +207,29 @@ export function Capture({ slug, name, firstPage, shared = 0 }: { slug: string; n
       )}
 
       {!img && (
-        <div className="grid gap-3 sm:flex sm:flex-wrap">
-          <button className="btn btn-primary btn-big" onClick={() => camera.current?.click()}><Camera {...ICON} /> צלם עמוד</button>
-          <button className="btn btn-big" onClick={() => gallery.current?.click()}><ImagePlus {...ICON} /> בחר תמונות מהגלריה</button>
-          <button className="btn btn-big" onClick={() => ready.current?.click()}
-                  title="עמודים שכבר נחתכו ויושרו, למשל PDF או תמונות מ-DocScan: עולים בלי סימון פינות">
-            <FileUp {...ICON} /> העלה PDF או תמונות מוכנים
-          </button>
-          {queue.length > 0 && <span className="eyebrow self-center">פותח את התמונה…</span>}
+        <div className="grid gap-5">
+          <section className="grid gap-2" aria-labelledby="whole">
+            <h2 id="whole" className="subtitle m-0">סריקות מוכנות: כל הדף, בלי חיתוך</h2>
+            <p className="eyebrow m-0 max-w-[70ch]">
+              סריקות מספרייה או מארכיון, PDF, או עמודים מ-DocScan. כל תמונה עולה כמו שהיא, בגודל המלא, בלי לסמן פינות.
+              אפשר לבחור הרבה קבצים בבת אחת. הם עולים לפי סדר שמות הקבצים (2 לפני 10), מעמוד <span className="num">{nextPage.current}</span>.
+            </p>
+            <button className="btn btn-primary btn-big justify-self-start max-sm:justify-self-stretch" onClick={() => ready.current?.click()}>
+              <FileUp {...ICON} /> העלה סריקות או PDF
+            </button>
+          </section>
+          <section className="grid gap-2 border-t border-line pt-4" aria-labelledby="photo">
+            <h2 id="photo" className="subtitle m-0">צילום בטלפון: עם חיתוך ויישור</h2>
+            <p className="eyebrow m-0 max-w-[70ch]">
+              לצילום עמוד בעצמך: מסמנים את ארבע פינות הדף, והעמוד מיושר. אפשר גם לדלג על החיתוך ולהעלות את כל התמונה.
+            </p>
+            <div className="grid gap-3 sm:flex sm:flex-wrap">
+              <button className="btn btn-big" onClick={() => camera.current?.click()}><Camera {...ICON} /> צלם עמוד</button>
+              <button className="btn btn-big" onClick={() => gallery.current?.click()}><ImagePlus {...ICON} /> בחר תמונות לחיתוך</button>
+              {queue.length > 0 && <span className="eyebrow self-center">פותח את התמונה…</span>}
+            </div>
+          </section>
         </div>
-      )}
-      {!img && done.length === 0 && (
-        <p className="eyebrow m-0 max-w-[60ch]">
-          צלם עמוד אחד בכל פעם, מלמעלה, באור טוב ובלי צל. אחר כך מסמנים את ארבע הפינות של הדף, והעמוד מיושר, עולה למנוע
-          ומזוהה. העמוד הבא יקבל את המספר <span className="num">{nextPage.current}</span>.
-        </p>
       )}
       {error && <p className="m-0 text-danger" role="alert">{error}</p>}
       {readyNote && <p className="m-0 text-muted" aria-live="polite">{readyNote}</p>}
@@ -218,7 +245,14 @@ export function Capture({ slug, name, firstPage, shared = 0 }: { slug: string; n
               <Check {...ICON} /> {busy ? "מיישר…" : `שמור והעלה כעמוד ${nextPage.current}`}
             </button>
             <button className="btn max-sm:flex-1" onClick={rotate} disabled={busy}><RotateCw {...ICON} /> סובב</button>
-            <button className="btn max-sm:flex-1" onClick={() => setCorners(full(img.width, img.height))} disabled={busy}><Maximize {...ICON} /> כל התמונה</button>
+            <button className="btn max-sm:flex-1" onClick={() => void uploadWhole(false)} disabled={busy} title="בלי חיתוך ובלי יישור: כל התמונה, בגודל המלא">
+              <Maximize {...ICON} /> העלה את כל התמונה
+            </button>
+            {queue.length > 1 && (
+              <button className="btn max-sm:basis-full" onClick={() => void uploadWhole(true)} disabled={busy}>
+                העלה את כל <span className="num">{queue.length}</span> התמונות בלי חיתוך
+              </button>
+            )}
             <button className="btn btn-quiet" onClick={nextPhoto} disabled={busy}><SkipForward {...ICON} /> דלג</button>
           </div>
         </div>
@@ -252,10 +286,6 @@ function inset(w: number, h: number): Pt[] {
   const dx = w * 0.06, dy = h * 0.06;
   return [{ x: w - dx, y: dy }, { x: dx, y: dy }, { x: dx, y: h - dy }, { x: w - dx, y: h - dy }];
 }
-function full(w: number, h: number): Pt[] {
-  return [{ x: w - 1, y: 0 }, { x: 0, y: 0 }, { x: 0, y: h - 1 }, { x: w - 1, y: h - 1 }];
-}
-
 /** The photo with four draggable corner handles (top-right, top-left, bottom-left, bottom-right). */
 function CornerEditor({ img, corners, onChange }: { img: ImageBitmap | HTMLCanvasElement; corners: Pt[]; onChange: (c: Pt[]) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);

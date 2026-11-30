@@ -6,6 +6,7 @@ import { Check, CheckCheck, ChevronLeft, ChevronRight, Plus, Search, SkipBack, T
 import { EngineError, exportUrl, getPage, imageUrl, newLineId, savePage } from "@/lib/api";
 import { clampPoint, columnKinds, drawnLine } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
+import { useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, Point, Region } from "@/lib/types";
 import { REGION_LABEL } from "@/lib/types";
 import { MarkedText, doubtfulWords, firstDoubtSpan } from "./doubt";
@@ -43,6 +44,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const [view, setView] = useState<ScanFilter>("original");
   // Show, under every line, what the model read on its own where it differs from the text.
   const [showModel, setShowModel] = useState(false);
+  // Scroll the transcription and the scan together (on by default).
+  const [together, setTogether] = useState(true);
+  const listBox = useRef<HTMLDivElement | null>(null);
+  const scanBox = useRef<HTMLDivElement | null>(null);
   const [drawing, setDrawing] = useState<Point[] | null>(null);
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
   const [trainOpen, setTrainOpen] = useState(false);
@@ -64,6 +69,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     try { const m = localStorage.getItem("maatik-mode"); if (m === "side" || m === "lines") setMode(m); } catch { /* no storage */ }
     try { const v = localStorage.getItem("maatik-view") as ScanFilter | null; if (v && v in VIEW_LABEL) setView(v); } catch { /* no storage */ }
     try { setShowModel(localStorage.getItem("maatik-show-model") === "1"); } catch { /* no storage */ }
+    try { setTogether(localStorage.getItem("maatik-scroll-together") !== "0"); } catch { /* no storage */ }
   }, []);
   function changeShowModel(on: boolean) {
     setShowModel(on);
@@ -348,6 +354,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const approved = lines.filter((l) => l.status === "approved").length;
   const pending = lines.filter((l) => l.status !== "approved" && !OUTSIDE_TEXT.includes(l.region));
   const pendingDoubt = pending.filter((l) => doubtfulWords(l).length > 0).length;
+  useScrollSync(listBox, scanBox, lines, page?.image.width ?? 1, together && mode === "side");
   const modelDiffers = lines.filter((l) => l.source === "engine" && l.engine_text && l.engine_text !== l.text).length;
   const pos = pages.indexOf(pageNo);
   const prevPage = pos > 0 ? pages[pos - 1] : null;
@@ -418,6 +425,11 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={showOrder} onChange={(e) => setShowOrder(e.target.checked)} />
                 סדר קריאה
               </label>
+              <label className="inline-flex cursor-pointer items-center gap-2 text-[15px] max-lg:hidden" title="גלילה בתעתוק מזיזה גם את הסריקה, ולהפך">
+                <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={together}
+                       onChange={(e) => { setTogether(e.target.checked); try { localStorage.setItem("maatik-scroll-together", e.target.checked ? "1" : "0"); } catch { /* */ } }} />
+                גלילה משותפת
+              </label>
               <button className="btn btn-icon" onClick={() => setZoom((z) => Math.max(1, z - 0.5))} aria-label="הקטן" disabled={zoom <= 1}><ZoomOut {...ICON} /></button>
               <span className="num eyebrow w-12 text-center">{Math.round(zoom * 100)}%</span>
               <button className="btn btn-icon" onClick={() => setZoom((z) => Math.min(3, z + 0.5))} aria-label="הגדל" disabled={zoom >= 3}><ZoomIn {...ICON} /></button>
@@ -429,7 +441,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
               </div>
             )}
             <ScanView src={scanSrc} width={page.image.width} height={page.image.height} lines={lines}
-                      activeId={activeId} zoom={zoom} showOrder={showOrder} drawing={drawing}
+                      activeId={activeId} zoom={zoom} showOrder={showOrder} drawing={drawing} frameRef={scanBox}
                       onPick={(id) => { setActiveId(id); lastEdited.current = null; focusField(); }} onPoint={addPoint} />
           </section>
 
@@ -446,7 +458,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             <PageTools pending={pending.length} doubt={pendingDoubt} confirm={confirmPage}
                          onAsk={() => setConfirmPage(true)} onCancel={() => setConfirmPage(false)}
                          onApprove={approvePage} onNextDoubt={nextDoubt} />
-            <LineList lines={lines} kinds={kinds} activeId={activeId} showModel={showModel}
+            <LineList lines={lines} kinds={kinds} activeId={activeId} showModel={showModel} listRef={listBox}
                       onPick={(id) => { setActiveId(id); lastEdited.current = null; focusField(); }}
                       editor={active && (
                         <LineEditor line={active} index={idx} total={lines.length} fieldRef={field} size={22}
@@ -501,11 +513,12 @@ function SaveBadge({ state, onRetry }: { state: SaveState; onRetry: () => void }
   return <span aria-live="polite" className="text-muted">{text}</span>;
 }
 
-function LineList({ lines, kinds, activeId, onPick, editor, showModel }: {
+function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef }: {
   lines: Line[]; kinds: Map<string, "full" | "R" | "L">; activeId: string | null; showModel: boolean;
+  listRef: React.MutableRefObject<HTMLDivElement | null>;
   onPick: (id: string) => void; editor: React.ReactNode;
 }) {
-  const list = useRef<HTMLDivElement>(null);
+  const list = listRef;
   useEffect(() => {
     const row = list.current?.querySelector<HTMLElement>(`[data-id="${activeId}"]`);
     if (!row || !list.current) return;

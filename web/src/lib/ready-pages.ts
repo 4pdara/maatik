@@ -1,5 +1,5 @@
-// Pages that are already cropped (a DocScan PDF or images): each becomes a JPEG to upload,
-// without the corner-marking step. Runs in the browser.
+// Pages uploaded as they are, the whole image (library scans, a PDF, DocScan pages): each becomes
+// a JPEG to upload, without the corner-marking step. Runs in the browser.
 
 const MAX_SIDE = 4000; // long side of an uploaded page
 
@@ -9,7 +9,7 @@ function canvasToJpeg(c: HTMLCanvasElement): Promise<Blob> {
 
 /** An image file, upright (EXIF applied), as a JPEG no larger than MAX_SIDE. A JPEG that already
  *  fits and needs no turning is sent as it is, so nothing is lost to re-encoding. */
-async function imageToJpeg(file: File): Promise<Blob> {
+export async function imageToJpeg(file: File): Promise<Blob> {
   const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
   const s = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
   if (file.type === "image/jpeg" && s === 1) {
@@ -52,10 +52,14 @@ async function pdfToJpegs(file: File, onPage?: (done: number, total: number) => 
   return out;
 }
 
-/** Files in the order given; a PDF expands into its pages. */
+/** File names in page order: "2.jpg" before "10.jpg", as libraries number their scans. */
+export const byName = (a: File, b: File) => a.name.localeCompare(b.name, "he", { numeric: true, sensitivity: "base" });
+
+/** Files in the order of their names; a PDF expands into its pages. */
 export async function readyPages(files: File[], onProgress?: (text: string) => void): Promise<Blob[]> {
   const pages: Blob[] = [];
-  for (const f of files) {
+  for (const [i, f] of [...files].sort(byName).entries()) {
+    if (files.length > 1) onProgress?.(`מכין קובץ ${i + 1} מתוך ${files.length}`);
     if (f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf")) {
       pages.push(...(await pdfToJpegs(f, (d, t) => onProgress?.(`פותח את ה-PDF: עמוד ${d} מתוך ${t}`))));
     } else if (f.type.startsWith("image/")) {
