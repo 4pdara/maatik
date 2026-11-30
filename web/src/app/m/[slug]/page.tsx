@@ -4,6 +4,7 @@ import { SignInAgain } from "@/components/SignInAgain";
 import { TopBar } from "@/components/TopBar";
 import { ManuscriptActions } from "@/components/ManuscriptActions";
 import { ManuscriptSettings } from "@/components/ManuscriptSettings";
+import { DoubtRun } from "@/components/DoubtRun";
 import { currentUser } from "@/lib/auth-server";
 import { engineFetch, engineJson } from "@/lib/engine-server";
 import type { Manuscript, Models, PageSummary } from "@/lib/types";
@@ -42,9 +43,10 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
       </>
     );
   }
-  const [imported, models] = await Promise.all([
+  const [imported, models, doubtStats] = await Promise.all([
     optional<ImportReport>(`/v1/manuscripts/${slug}/transcription`),
     optional<Models>(`/v1/manuscripts/${slug}/models`),
+    optional<{ words: number; wrong: number; wrong_marked: number; marked: number; high: number; high_wrong: number; pages_with_marks: number }>(`/v1/manuscripts/${slug}/doubt-stats`),
   ]);
   const active = models?.versions.find((v) => v.version === models.active_model) ?? null;
   const total = pages.reduce((a, p) => a + p.lines, 0);
@@ -63,6 +65,21 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
           <span className="eyebrow num">{pages.length} עמודים · אושרו {approved} מתוך {total} שורות</span>
           <span className="eyebrow">{ms.active_model ? `מזהה עם המודל המכויל של כתב היד (${ms.active_model})` : "מזהה עם המודל המשותף הטוב ביותר לסוג הכתב"}</span>
         </div>
+        <section className="mb-6 grid gap-1 border-b border-line pb-3" aria-label="סימון ספק">
+          <p className="m-0">
+            <b>סימון ספק:</b>{" "}
+            {doubtStats && doubtStats.pages_with_marks > 0
+              ? <>סומנו {doubtStats.pages_with_marks} מתוך {pages.filter((p) => p.recognized).length} עמודים.{" "}</>
+              : <>עוד לא סומנו מילים מסופקות בכתב היד הזה.{" "}</>}
+            <DoubtRun slug={slug} pages={pages.filter((p) => p.recognized).length} />
+          </p>
+          {doubtStats && doubtStats.wrong > 0 && (
+            <p className="num m-0">
+              בשורות שאישרת, המנוע טעה ב-{doubtStats.wrong} מילים, ו-{doubtStats.wrong_marked} מהן ({Math.round((100 * doubtStats.wrong_marked) / doubtStats.wrong)}%) היו מסומנות.
+              <span className="eyebrow"> · סומנו {Math.round((100 * doubtStats.marked) / Math.max(1, doubtStats.words))}% מהמילים · מהמילים באדום {Math.round((100 * doubtStats.high_wrong) / Math.max(1, doubtStats.high))}% אכן שגויות</span>
+            </p>
+          )}
+        </section>
         {(imported?.model_alone || active) && (
           <section className="mb-6 grid gap-1 border-y border-line py-3" aria-label="כמה המודל טועה">
             {imported?.model_alone && (

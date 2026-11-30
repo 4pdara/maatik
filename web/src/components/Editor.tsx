@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Check, CheckCheck, ChevronLeft, ChevronRight, Combine, Plus, Scissors, Search, SkipBack, Trash2, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { EngineError, exportUrl, getPage, imageUrl, newLineId, savePage } from "@/lib/api";
 import { clampPoint, columnKinds, drawnLine, mergedGeometry, readingPair, splitGeometry, splitText } from "@/lib/geometry";
@@ -9,7 +9,7 @@ import { diffSegments } from "@/lib/diff";
 import { useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, Point, Region } from "@/lib/types";
 import { REGION_LABEL } from "@/lib/types";
-import { MarkedText, doubtfulWords, firstDoubtSpan } from "./doubt";
+import { DoubtContext, MarkedText, firstDoubtSpan, wordMarks } from "./doubt";
 import { LineCards } from "./LineCards";
 import { ScanView } from "./ScanView";
 import { SearchDialog } from "./SearchDialog";
@@ -260,7 +260,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     if (!lines.length) return;
     for (let k = 1; k <= lines.length; k++) {
       const l = lines[(idx + k + lines.length) % lines.length];
-      const span = OUTSIDE_TEXT.includes(l.region) ? null : firstDoubtSpan(l);
+      const span = OUTSIDE_TEXT.includes(l.region) ? null : firstDoubtSpan(l, page?.doubt);
       if (span) {
         setActiveId(l.id);
         lastEdited.current = null;
@@ -422,7 +422,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // ---------------------------------------------------------------- render
   const approved = lines.filter((l) => l.status === "approved").length;
   const pending = lines.filter((l) => l.status !== "approved" && !OUTSIDE_TEXT.includes(l.region));
-  const pendingDoubt = pending.filter((l) => doubtfulWords(l).length > 0).length;
+  const pendingDoubt = pending.filter((l) => wordMarks(l, page?.doubt).length > 0).length;
   useScrollSync(listBox, scanBox, lines, page?.image.width ?? 1, together && mode === "side");
   const modelDiffers = lines.filter((l) => l.source === "engine" && l.engine_text && l.engine_text !== l.text).length;
   const pos = pages.indexOf(pageNo);
@@ -450,6 +450,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   );
 
   return (
+    <DoubtContext.Provider value={page?.doubt}>
     <div className={`flex min-h-dvh flex-col ${mode === "side" ? "lg:h-dvh" : ""}`}>
       <TopBar crumbs={crumbs} user={user}>
         <div className="flex" role="group" aria-label="תצוגה">
@@ -585,6 +586,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       {trainOpen && <TrainingDialog slug={slug} onClose={() => { setTrainOpen(false); focusField(); }} />}
       <Toast state={toast} />
     </div>
+    </DoubtContext.Provider>
   );
 }
 
@@ -653,7 +655,9 @@ export function LineEditor({ line, index, total, fieldRef, size, inCard = false,
   onMissing: () => void; onDelete: () => void; onRegion: (r: Region) => void; onUndo: () => void;
   onMergeNext: () => void; onMergePick: () => void; onSplit: () => void;
 }) {
-  const unsure = doubtfulWords(line);
+  const marks = wordMarks(line, useContext(DoubtContext));
+  const sure = marks.filter((m) => m.level === "high").map((m) => m.text);
+  const check = marks.filter((m) => m.level === "check").map((m) => m.text);
   const next = Math.min(index + 2, total);
   return (
     <>
@@ -676,13 +680,21 @@ export function LineEditor({ line, index, total, fieldRef, size, inCard = false,
              style={{ fontSize: size, lineHeight: `${Math.round(size * 1.5)}px` }}
              value={line.text} onChange={(e) => onText(e.target.value)} />
       <ModelReading line={line} />
-      {unsure.length > 0 && (
+      {marks.length > 0 && (
         <div className="grid gap-1 border border-line bg-surface px-4 py-3">
-          <p className="m-0">
-            המנוע לא בטוח {unsure.length === 1 ? "במילה" : "במילים"}{" "}
-            {unsure.map((w, i) => <span key={i}><span className="doubt-word font-text">{w}</span>{i < unsure.length - 1 ? ", " : ""}</span>)}.
-            {" "}בדוק {unsure.length === 1 ? "אותה" : "אותן"} בסריקה, במסגרת החומה.
-          </p>
+          {sure.length > 0 && (
+            <p className="m-0">
+              <b className="text-danger">כנראה שגוי:</b>{" "}
+              {sure.map((w, i) => <span key={i}><span className="doubt-high font-text">{w}</span>{i < sure.length - 1 ? ", " : ""}</span>)}
+            </p>
+          )}
+          {check.length > 0 && (
+            <p className="m-0">
+              <b>כדאי לבדוק:</b>{" "}
+              {check.map((w, i) => <span key={i}><span className="doubt-word font-text">{w}</span>{i < check.length - 1 ? ", " : ""}</span>)}
+            </p>
+          )}
+          <p className="eyebrow m-0">המילים מסומנות גם בסריקה, במסגרת.</p>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">

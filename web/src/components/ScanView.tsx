@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
 import type { Line, Point } from "@/lib/types";
 import { lineBox } from "@/lib/geometry";
-import { isDoubtful } from "./doubt";
+import { DoubtContext, wordMarks } from "./doubt";
 
 /** The whole scan with every line's shape on it. The active line is framed, and the
  *  view scrolls to it whenever it changes. In drawing mode clicks become points. */
@@ -35,7 +35,8 @@ export function ScanView({
     onPoint([pt.x, pt.y]);
   }
 
-  const doubt = active && isDoubtful(active) ? active.words.filter((w) => w.box && (w.confidence ?? 1) < 0.8) : [];
+  const doubtMap = useContext(DoubtContext);
+  const doubt = active ? wordMarks(active, doubtMap).filter((m) => m.box) : [];
 
   return (
     // The scan is a picture, not text: it is laid out left to right so scrolling maths is simple.
@@ -54,7 +55,7 @@ export function ScanView({
             </polygon>
           ))}
           {doubt.map((w, i) => (
-            <rect key={i} className="wbox" x={w.box![0] - 2} y={w.box![1]} width={w.box![2] + 4} height={w.box![3]} />
+            <rect key={i} className={w.level === "high" ? "wbox-high" : "wbox"} x={w.box![0] - 2} y={w.box![1]} width={w.box![2] + 4} height={w.box![3]} />
           ))}
           {showOrder && lines.map((l, i) => {
             const b = lineBox(l);

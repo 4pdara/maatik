@@ -1,0 +1,173 @@
+"""Which words the engine probably read wrong: one score per word, from four signals.
+
+Measured in docs/research/doubt-signals-2026-11.md. The signals:
+- the engine's own confidence for the word;
+- a lexicon of word forms counted in the Hebrew texts of Sefaria (a form no book has is suspect);
+- BEREL (dicta-il/BEREL_3.0, a BERT for rabbinic Hebrew): how likely the word is where it
+  stands, given the line before, its line and the line after, as the engine read them;
+- disagreement: a second model read the same line, and read this word differently.
+
+They are combined by a logistic regression fitted on Toledano and Maharhat (doubt_weights.py).
+Two levels: "high" (probably wrong) and "check" (worth a look). The engine's text is never
+changed: this only marks words (CLAUDE.md rule 3 is about changing text, which this never does).
+"""
+from __future__ import annotations
+
+import gzip
+import json
+import math
+import re
+import unicodedata
+from collections import Counter
+from pathlib import Path
+
+from .metrics import normalize
+
+from .doubt_weights import WEIGHTS
+BEREL = {"repo": "dicta-il/BEREL_3.0", "revision": "25dc07f2e622ba14eeea6c026eaa54f3586ceabf",
+         "files": ["config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json", "vocab.txt"]}
+
+# ---------------------------------------------------------------- the lexicon
+_TAG = re.compile(r"<[^>]+>")
+_MARKS = re.compile(r"[֑-ׇ]")  # niqqud and cantillation
+_WORD = re.compile(r"[א-ת][א-ת\"'״׳]*[א-ת'׳]|[א-ת]")
+_EDGE = re.compile(r"^[.,:;!?()\[\]]+|[.,:;!?()\[\]]+$")
+
+
+def form(word: str) -> str:
+    """The lexicon key of a word: no edge punctuation, plain quote signs."""
+    return _EDGE.sub("", unicodedata.normalize("NFC", word)).replace("״", '"').replace("׳", "'")
+
+
+def count_forms(text: str) -> Counter:
+    """Word forms in a text (HTML tags, niqqud and cantillation removed)."""
+    t = _MARKS.sub("", _TAG.sub(" ", unicodedata.normalize("NFC", text)))
+    return Counter(w.replace("״", '"').replace("׳", "'") for w in _WORD.findall(t))
+
+
+def save_lexicon(counts: Counter, path: Path) -> None:
+    with gzip.open(path, "wt", encoding="utf-8") as f:
+        for w, c in counts.most_common():
+            f.write(f"{w}\t{c}\n")
+
+
+def load_lexicon(path: Path) -> dict[str, int]:
+    out: dict[str, int] = {}
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        for line in f:
+            w, _, c = line.rstrip("\n").partition("\t")
+            out[w] = int(c)
+    return out
+
+
+# ---------------------------------------------------------------- words of a line
+def word_align(hyp: list[str], ref: list[str]) -> list[str | None]:
+    """For each word of hyp, the word of ref aligned with it (None if none)."""
+    n, m = len(ref), len(hyp)
+    d = [[0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n + 1):
+        d[i][0] = i
+    for j in range(m + 1):
+        d[0][j] = j
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (ref[i - 1] != hyp[j - 1]))
+    out: list[str | None] = [None] * m
+    i, j = n, m
+    while i and j:
+        if d[i][j] == d[i - 1][j - 1] + (ref[i - 1] != hyp[j - 1]):
+            out[j - 1] = ref[i - 1]
+            i, j = i - 1, j - 1
+        elif d[i][j] == d[i - 1][j] + 1:
+            i -= 1
+        else:
+            j -= 1
+    return out
+
+
+def _engine_words(line: dict) -> list[dict]:
+    return [w for w in line.get("words", []) if normalize(w.get("text", ""))]
+
+
+# ---------------------------------------------------------------- the score
+def score(conf: float, lm: float, lm_min: float, lexicon_count: int, pieces: int, length: int,
+          disagree: bool) -> float:
+    W = WEIGHTS
+    x = [1 - conf, -lm, -lm_min, -math.log1p(lexicon_count), float(lexicon_count == 0), pieces, length]
+    z = sum(c * (v - m) / s for c, v, m, s in zip(W["coef"], x, W["mean"], W["std"])) + W["intercept"]
+    return z + (W["disagree"] if disagree else 0.0)
+
+
+def level(s: float) -> str | None:
+    if s >= WEIGHTS["high"]:
+        return "high"
+    if s >= WEIGHTS["check"]:
+        return "check"
+    return None
+
+
+class LanguageModel:
+    """BEREL, scoring each word of a line in context (pseudo log-likelihood)."""
+
+    def __init__(self, path: str | Path, threads: int = 4):
+        import torch
+        from transformers import AutoModelForMaskedLM, AutoTokenizer
+
+        torch.set_num_threads(threads)
+        self.torch = torch
+        self.tok = AutoTokenizer.from_pretrained(str(path))
+        self.model = AutoModelForMaskedLM.from_pretrained(str(path)).eval()
+
+    def line(self, words: list[str], prev: str, nxt: str) -> list[tuple[float, float, int]]:
+        """(mean log-prob, min log-prob, sub-tokens) for every word of the line."""
+        tok, torch = self.tok, self.torch
+        before = tok.tokenize(prev)[-60:]
+        after = tok.tokenize(nxt)[:60]
+        pieces = [tok.tokenize(w) or [tok.unk_token] for w in words]
+        seq = [tok.cls_token] + before + [t for p in pieces for t in p] + after + [tok.sep_token]
+        ids = torch.tensor(tok.convert_tokens_to_ids(seq))
+        spans, pos = [], 1 + len(before)
+        for p in pieces:
+            spans.append((pos, pos + len(p)))
+            pos += len(p)
+        masked, where = [], []
+        for wi, (a, b) in enumerate(spans):
+            for t in range(a, b):
+                x = ids.clone()
+                x[t] = tok.mask_token_id
+                masked.append(x)
+                where.append((wi, t))
+        out: list[list[float]] = [[] for _ in pieces]
+        for k in range(0, len(masked), 64):
+            with torch.no_grad():
+                lp = torch.log_softmax(self.model(input_ids=torch.stack(masked[k:k + 64])).logits, -1)
+            for row, (wi, t) in enumerate(where[k:k + 64]):
+                out[wi].append(lp[row, t, ids[t]].item())
+        return [(sum(s) / len(s), min(s), len(s)) for s in out]
+
+
+def page_doubt(page: dict, lm: LanguageModel, lexicon: dict[str, int],
+               second: dict[str, str] | None = None) -> dict[str, list[dict]]:
+    """{line id: [{"s": score, "level": "high"|"check"|None}, ...]} for the engine's words of
+    every engine line. `second`: {line id: what a second model read on that line}."""
+    lines = sorted(page["lines"], key=lambda l: l["order"])
+    out: dict[str, list[dict]] = {}
+    for k, l in enumerate(lines):
+        if l["source"] != "engine" or l.get("region") == "decoration":
+            continue
+        words = _engine_words(l)
+        if not words:
+            continue
+        hw = [normalize(w["text"]) for w in words]
+        prev = normalize(lines[k - 1].get("engine_text") or "") if k > 0 else ""
+        nxt = normalize(lines[k + 1].get("engine_text") or "") if k + 1 < len(lines) else ""
+        lms = lm.line(hw, prev, nxt)
+        other = word_align(hw, normalize(second[l["id"]]).split(" ")) if second and l["id"] in second else None
+        marks = []
+        for i, (w, h, (m, mn, pieces)) in enumerate(zip(words, hw, lms)):
+            f = form(h)
+            s = score(w["confidence"] if w.get("confidence") is not None else 1.0, m, mn,
+                      lexicon.get(f, 0), pieces, len(f), bool(other) and other[i] != h)
+            marks.append({"s": round(s, 3), "level": level(s)})
+        out[l["id"]] = marks
+    return out

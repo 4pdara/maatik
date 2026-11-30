@@ -30,6 +30,7 @@ API_SECRET_NAME = "maatik-engine-api"
 # with .as_posix(): deploying from Windows would otherwise write them with backslashes.
 DATA = Path("/data")
 SHARED = DATA / "models"  # the general model and the script-type models
+LEXICON = DATA / "lexicon" / "sefaria-forms.tsv.gz"  # word forms counted in Sefaria's Hebrew texts
 MODELS = Path("/models")
 ASSETS = Path("/assets")
 
@@ -59,7 +60,7 @@ image = (
         index_url="https://download.pytorch.org/whl/cpu",
     )
     .uv_pip_install("kraken==7.2", "fastapi==0.165.0", "huggingface_hub==1.16.1", "opencv-python-headless==4.14.0.94",
-                    "python-docx==1.2.0", "rapidfuzz==3.14.6")
+                    "python-docx==1.2.0", "rapidfuzz==3.14.6", "transformers==4.57.1")
     .run_commands(
         *[
             cmd
@@ -72,6 +73,14 @@ image = (
                 f"echo '{m['sha256']}  {(MODELS / key / m['filename']).as_posix()}' | sha256sum -c -",
             )
         ]
+    )
+    # BEREL, the rabbinic-Hebrew language model behind the doubt marks (maatik_engine/doubt.py).
+    .run_commands(
+        "python -c \"from huggingface_hub import hf_hub_download; "
+        + "; ".join(f"hf_hub_download(repo_id='dicta-il/BEREL_3.0', filename='{f}', "
+                    f"revision='25dc07f2e622ba14eeea6c026eaa54f3586ceabf', local_dir='{(MODELS / 'berel').as_posix()}')"
+                    for f in ("config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json", "vocab.txt"))
+        + "\""
     )
     .apt_install("libfribidi0", "curl")
     .run_commands(
@@ -238,6 +247,8 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
                     new["revision"] = current["revision"] + 1
                 _write_json(page_json, new)
                 summary["page_json"] = "written"
+                if LEXICON.exists():
+                    summary["doubt_job"] = doubt_pages.spawn(slug, [page]).object_id
             else:
                 summary["page_json"] = "kept (page already proofread)"
         record.update(status="ok", summary=summary)
@@ -292,6 +303,114 @@ def feasibility_c(model: str, n_lines: int = 60, epochs: int = 2) -> dict:
         runs.parent.mkdir(parents=True, exist_ok=True)
         with runs.open("a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        volume.commit()
+    return record
+
+
+@app.function(volumes={DATA.as_posix(): volume}, cpu=4.0, memory=4096, timeout=3600)
+def build_lexicon(started_by: str | None = None) -> dict:
+    """Count the word forms of every Hebrew text in Sefaria-Export (one version per title), and
+    write LEXICON. The texts are read as a stream and not kept: only the counts are stored."""
+    import concurrent.futures as cf
+    import urllib.request
+    from collections import Counter
+
+    from maatik_engine import doubt
+
+    t0 = time.monotonic()
+    record = {"kind": "build_lexicon", "started_at": datetime.now(timezone.utc).isoformat(), "started_by": started_by}
+    books = json.loads(urllib.request.urlopen(
+        "https://raw.githubusercontent.com/Sefaria/Sefaria-Export/master/books.json", timeout=120).read())["books"]
+    seen, urls = set(), []
+    for b in books:
+        if b.get("language") == "Hebrew" and b.get("txt_url") and b["title"] not in seen:
+            seen.add(b["title"])
+            urls.append(b["txt_url"])
+
+    def one(url: str) -> tuple[Counter, int]:
+        for _ in range(3):
+            try:
+                raw = urllib.request.urlopen(url, timeout=120).read().decode("utf-8", "replace")
+                return doubt.count_forms(raw), len(raw)
+            except Exception:  # noqa: BLE001 - try again, then skip the book
+                time.sleep(2)
+        return Counter(), -1
+
+    total, size, failed = Counter(), 0, 0
+    with cf.ThreadPoolExecutor(16) as ex:
+        for c, n in ex.map(one, urls):
+            total.update(c)
+            size += max(n, 0)
+            failed += n < 0
+    LEXICON.parent.mkdir(parents=True, exist_ok=True)
+    tmp = LEXICON.with_suffix(".tmp")
+    doubt.save_lexicon(total, tmp)
+    tmp.replace(LEXICON)
+    meta = {"books": len(urls), "failed": failed, "forms": len(total), "tokens": sum(total.values()),
+            "megabytes_read": size // 1_000_000, "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    _write_json(LEXICON.with_name("sefaria-forms.meta.json"), meta)
+    seconds = round(time.monotonic() - t0, 2)
+    record.update(status="ok", summary=meta, seconds=seconds, estimated_usd=_estimate_usd(seconds, 4.0, 4096))
+    runs = DATA / "lexicon" / "runs.jsonl"
+    with runs.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    volume.commit()
+    return record
+
+
+@app.function(volumes={DATA.as_posix(): volume}, cpu=8.0, memory=8192, timeout=3600)
+def doubt_pages(slug: str, pages: list[int] | None = None, started_by: str | None = None) -> dict:
+    """Mark the words the engine probably read wrong (maatik_engine/doubt.py) on the given pages
+    (all recognised pages when None). Writes pages/NNNN.doubt.json next to each page; the page
+    JSON itself is not touched, so nobody's work in the editor can collide with it."""
+    import tempfile
+
+    from maatik_engine import doubt
+    from maatik_engine.calibrate import _write_alto, read_lines
+
+    t0 = time.monotonic()
+    volume.reload()
+    record = {"kind": "doubt", "slug": slug, "started_at": datetime.now(timezone.utc).isoformat(),
+              "worker": {"cpu": 8.0, "memory_mib": 8192}, "started_by": started_by}
+    _start_run(slug, record)
+    try:
+        lm = doubt.LanguageModel(MODELS / "berel", threads=8)
+        lexicon = doubt.load_lexicon(LEXICON)
+        files = sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))
+        if pages is not None:
+            files = [f for f in files if int(f.stem) in set(pages)]
+        done = []
+        for f in files:
+            page = _read_json(f)
+            if not page or not page["lines"]:
+                continue
+            versions = [l.get("model_version") for l in page["lines"] if l["source"] == "engine"]
+            primary = max(set(versions), key=versions.count) if versions else None
+            # A second reading of the same lines, by a different model: where it differs, doubt.
+            other = "ppocrv6-medium" if primary == f"base:{DEFAULT_MODEL}" else DEFAULT_MODEL
+            with tempfile.TemporaryDirectory() as tmp:
+                alto = _write_alto(page, _page_dir(slug) / page["image"]["file"], Path(tmp) / f"{f.stem}.xml")
+                second = {lid: hyp for _, lid, _, hyp in read_lines(
+                    MODELS / other / BASE_MODELS[other]["filename"], [alto], Path(tmp) / "out", threads=8)}
+            marks = doubt.page_doubt(page, lm, lexicon, second)
+            by_id = {l["id"]: l for l in page["lines"]}
+            _write_json(f.with_suffix(".doubt.json"), {
+                "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "primary": primary,
+                "second_model": f"base:{other}",
+                "lines": {lid: {"engine_text": by_id[lid].get("engine_text", ""), "marks": m} for lid, m in marks.items()},
+            })
+            volume.commit()
+            levels = [m["level"] for ms in marks.values() for m in ms]
+            done.append({"page": int(f.stem), "words": len(levels), "high": levels.count("high"),
+                         "check": levels.count("check")})
+        record.update(status="ok", summary={"pages": done})
+    except Exception as e:  # noqa: BLE001
+        record.update(status="failed", error=str(e)[:2000])
+        raise
+    finally:
+        seconds = round(time.monotonic() - t0, 2)
+        record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds, 8.0, 8192))
+        _log_run(slug, record)
         volume.commit()
     return record
 
@@ -948,6 +1067,67 @@ def api():
             raise HTTPException(status_code=404, detail="no transcription imported yet")
         return rep
 
+    @web.post("/v1/manuscripts/{slug}/doubt")
+    def start_doubt(slug: str, request: Request):
+        """Mark the doubtful words on every recognised page (a few cents for a manuscript)."""
+        check_slug(slug)
+        fresh()
+        if not LEXICON.exists():
+            raise HTTPException(status_code=409, detail="המילון עוד לא נבנה. מנהל בונה אותו פעם אחת.")
+        if not any(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json")):
+            raise HTTPException(status_code=409, detail="אין עמודים מזוהים")
+        return {"job_id": doubt_pages.spawn(slug, None, actor(request)).object_id}
+
+    @web.get("/v1/manuscripts/{slug}/doubt-stats")
+    def doubt_stats(slug: str):
+        """How well the marks did, on the lines the person approved: of the words the engine
+        read wrong, how many were marked. Only lines with marks for the same engine reading."""
+        from maatik_engine import doubt
+        from maatik_engine.metrics import normalize
+
+        check_slug(slug)
+        fresh()
+        pages_with = 0
+        t = {"words": 0, "wrong": 0, "wrong_marked": 0, "marked": 0, "high": 0, "high_wrong": 0}
+        for f in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].doubt.json")):
+            d = _read_json(f)
+            pg = _read_json(f.with_name(f.name.replace(".doubt", "")))
+            if not d or not pg:
+                continue
+            pages_with += 1
+            for l in pg["lines"]:
+                v = d["lines"].get(l["id"])
+                if (not v or l["status"] != "approved" or l["source"] != "engine"
+                        or l.get("engine_text", "") != v["engine_text"]):
+                    continue
+                words = [w for w in l["words"] if normalize(w.get("text", ""))]
+                hw = [normalize(w["text"]) for w in words]
+                ref = doubt.word_align(hw, normalize(l["text"]).split(" "))
+                for h, r, m in zip(hw, ref, v["marks"]):
+                    bad = r != h
+                    t["words"] += 1
+                    t["wrong"] += bad
+                    t["marked"] += m["level"] is not None
+                    t["wrong_marked"] += bad and m["level"] is not None
+                    t["high"] += m["level"] == "high"
+                    t["high_wrong"] += bad and m["level"] == "high"
+        return dict(t, pages_with_marks=pages_with)
+
+    @web.post("/v1/lexicon")
+    def start_build_lexicon(request: Request):
+        """Build (or rebuild) the word-form lexicon from Sefaria. Admin only; about 10 minutes."""
+        if actor(request):  # through the site: admins only; without a user: the engine token holder
+            require_admin(request, load_users())
+        return {"job_id": build_lexicon.spawn(actor(request)).object_id}
+
+    @web.get("/v1/lexicon")
+    def lexicon_info():
+        fresh()
+        meta = _read_json(LEXICON.with_name("sefaria-forms.meta.json"))
+        if meta is None:
+            raise HTTPException(status_code=404, detail="no lexicon yet")
+        return meta
+
     @web.get("/v1/manuscripts/{slug}/error-report")
     def get_error_report(slug: str):
         """The last report of where the model goes wrong (see error_report), or 404."""
@@ -1117,6 +1297,12 @@ def api():
         pg = _read_json(_page_dir(slug) / f"{page:04d}.json")
         if pg is None:
             raise HTTPException(status_code=404, detail="page not recognised yet")
+        # The doubt marks, for the lines that still hold what the engine read when they were made.
+        d = _read_json(_page_dir(slug) / f"{page:04d}.doubt.json")
+        if d:
+            by_id = {l["id"]: l for l in pg["lines"]}
+            pg["doubt"] = {lid: v["marks"] for lid, v in d["lines"].items()
+                           if lid in by_id and by_id[lid].get("engine_text", "") == v["engine_text"]}
         return pg
 
     @web.put("/v1/manuscripts/{slug}/pages/{page}")

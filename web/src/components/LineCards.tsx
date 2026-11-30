@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import type { Line, Page } from "@/lib/types";
-import { REGION_LABEL, UNSURE_BELOW } from "@/lib/types";
+import { REGION_LABEL } from "@/lib/types";
 import { lineBox } from "@/lib/geometry";
-import { MarkedText, doubtfulWords } from "./doubt";
+import { DoubtContext, MarkedText, wordMarks } from "./doubt";
 
 /** Line over line: every line cut from the scan, with its transcription right under it. */
 export function LineCards({ src, page, kinds, activeId, onPick, editor }: {
@@ -66,6 +66,8 @@ function useLoadedImage(src: string): HTMLImageElement | null {
 
 function LineCrop({ img, line }: { img: HTMLImageElement; line: Line }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const doubt = useContext(DoubtContext);
+  const marks = wordMarks(line, doubt);
   const [width, setWidth] = useState(0);
   useEffect(() => {
     const c = ref.current;
@@ -83,13 +85,13 @@ function LineCrop({ img, line }: { img: HTMLImageElement; line: Line }) {
     const g = c.getContext("2d")!;
     g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
     g.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
-    if (doubtfulWords(line).length) {
-      g.strokeStyle = getComputedStyle(c).getPropertyValue("--doubt-line") || "#8a5a00";
-      g.lineWidth = 2 / scale;
-      for (const w of line.words) {
-        if (w.box && (w.confidence ?? 1) < UNSURE_BELOW) g.strokeRect(w.box[0] - sx - 1, w.box[1] - sy, w.box[2] + 2, w.box[3]);
-      }
+    const css = getComputedStyle(c);
+    g.lineWidth = 2 / scale;
+    for (const m of marks) {
+      if (!m.box) continue;
+      g.strokeStyle = m.level === "high" ? (css.getPropertyValue("--danger") || "#9b2c1f") : (css.getPropertyValue("--doubt-line") || "#8a5a00");
+      g.strokeRect(m.box[0] - sx - 1, m.box[1] - sy, m.box[2] + 2, m.box[3]);
     }
-  }, [img, line]);
+  }, [img, line, marks]);
   return <canvas ref={ref} style={{ width: width || undefined, maxWidth: "100%", height: "auto" }} role="img" aria-label="השורה בסריקה" />;
 }

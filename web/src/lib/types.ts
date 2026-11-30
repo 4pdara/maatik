@@ -36,6 +36,8 @@ export interface Page {
   removed_lines?: Line[];
   /** The person checked that the lines on this page were found right (true/false to change it). */
   layout_checked?: { by: string | null; at: string } | boolean | null;
+  /** Doubt marks from the engine (maatik_engine/doubt.py), per line id, one per engine word. Read only. */
+  doubt?: Record<string, { s: number; level: "high" | "check" | null }[]>;
 }
 
 export interface Manuscript {

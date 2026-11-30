@@ -1,31 +1,61 @@
-import type { Line } from "@/lib/types";
+"use client";
+
+import { createContext, useContext } from "react";
+import type { Line, Page, Word } from "@/lib/types";
 import { UNSURE_BELOW } from "@/lib/types";
 
-/** Words the engine was unsure of, as long as the line still reads as the engine read it
- *  (after an edit the word boxes no longer match the text). */
-export function doubtfulWords(l: Line): string[] {
-  if (l.status === "approved" || l.source !== "engine" || l.text !== l.engine_text) return [];
-  return l.words.filter((w) => w.doubtful || (w.confidence ?? 1) < UNSURE_BELOW).map((w) => w.text)
-    .filter((t) => /[א-ת]/.test(t));
+export type Level = "high" | "check";
+/** The engine's doubt marks for a page: per line, one entry per word the engine read. */
+export type DoubtMap = Page["doubt"];
+export const DoubtContext = createContext<DoubtMap>(undefined);
+
+export interface Mark { text: string; level: Level; start: number; end: number; box: Word["box"] }
+
+/** The words of a line that the engine probably read wrong ("high") or that are worth a look
+ *  ("check"), with where they sit in the line's text. Only while the line still reads as the
+ *  engine read it and is not approved. Without marks from the engine (pages recognised before
+ *  doubt marks existed), the engine's low confidence is used, as before. */
+export function wordMarks(l: Line, doubt: DoubtMap): Mark[] {
+  if (l.status === "approved" || l.source !== "engine" || l.text !== l.engine_text || l.region === "decoration") return [];
+  const words = l.words.filter((w) => w.text.trim());
+  const marks = doubt?.[l.id];
+  const toks = [...l.text.matchAll(/\S+/g)];
+  const out: Mark[] = [];
+  words.forEach((w, i) => {
+    const level: Level | null = marks
+      ? (marks[i]?.level ?? null)
+      : (w.doubtful || (w.confidence ?? 1) < UNSURE_BELOW ? "check" : null);
+    if (!level || !/[א-ת]/.test(w.text)) return;
+    const t = toks.length === words.length ? toks[i] : toks.find((x) => x[0] === w.text.trim());
+    if (!t || t.index === undefined) return;
+    out.push({ text: t[0], level, start: t.index, end: t.index + t[0].length, box: w.box });
+  });
+  return out;
 }
 
-/** Where the first unsure word sits in the line's text, as [start, end), or null. */
-export function firstDoubtSpan(l: Line): [number, number] | null {
-  const unsure = new Set(doubtfulWords(l));
-  if (!unsure.size) return null;
-  const re = /\S+/g;
-  for (let m = re.exec(l.text); m; m = re.exec(l.text)) {
-    if (unsure.has(m[0])) return [m.index, m.index + m[0].length];
-  }
-  return null;
+export const doubtfulWords = (l: Line, doubt: DoubtMap) => wordMarks(l, doubt).map((m) => m.text);
+export const isDoubtful = (l: Line, doubt: DoubtMap) => wordMarks(l, doubt).length > 0;
+
+/** Where the first marked word sits in the line's text, as [start, end), or null. */
+export function firstDoubtSpan(l: Line, doubt: DoubtMap): [number, number] | null {
+  const m = wordMarks(l, doubt)[0];
+  return m ? [m.start, m.end] : null;
 }
 
-export const isDoubtful = (l: Line) => doubtfulWords(l).length > 0;
-
-/** The line text with the unsure words marked. */
+/** The line text with the marked words: red for "probably wrong", amber for "worth a look". */
 export function MarkedText({ line }: { line: Line }) {
-  const unsure = new Set(doubtfulWords(line));
-  if (!unsure.size) return <>{line.text || <span className="text-muted">(שורה ריקה)</span>}</>;
-  const parts = line.text.split(/(\s+)/);
-  return <>{parts.map((p, i) => (unsure.has(p) ? <span key={i} className="doubt-word">{p}</span> : <span key={i}>{p}</span>))}</>;
+  const doubt = useContext(DoubtContext);
+  const marks = wordMarks(line, doubt);
+  if (!line.text) return <span className="text-muted">(שורה ריקה)</span>;
+  if (!marks.length) return <>{line.text}</>;
+  const out: React.ReactNode[] = [];
+  let at = 0;
+  marks.forEach((m, i) => {
+    if (m.start > at) out.push(<span key={`t${i}`}>{line.text.slice(at, m.start)}</span>);
+    out.push(<span key={`m${i}`} className={m.level === "high" ? "doubt-high" : "doubt-word"}
+                   title={m.level === "high" ? "כנראה שגוי" : "כדאי לבדוק"}>{m.text}</span>);
+    at = m.end;
+  });
+  if (at < line.text.length) out.push(<span key="end">{line.text.slice(at)}</span>);
+  return <>{out}</>;
 }
