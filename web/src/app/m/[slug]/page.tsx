@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FreshOnReturn } from "@/components/FreshOnReturn";
 import { SignInAgain } from "@/components/SignInAgain";
 import { TopBar } from "@/components/TopBar";
 import { ManuscriptActions } from "@/components/ManuscriptActions";
@@ -43,6 +44,7 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
       <TopBar user={user} crumbs={<b className="text-[17px] font-medium text-ink">{ms.name ?? slug}</b>}>
         <ManuscriptActions slug={slug} unrecognized={unrecognized} />
       </TopBar>
+      <FreshOnReturn id={`ms:${slug}`} />
       <main className="gutter py-8">
         <div className="mb-6 flex flex-wrap items-baseline gap-x-6 gap-y-1">
           <h1 className="title m-0">עמודים</h1>

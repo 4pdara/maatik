@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FreshOnReturn } from "@/components/FreshOnReturn";
 import { SignInAgain } from "@/components/SignInAgain";
 import { NewManuscript } from "@/components/NewManuscript";
 import { TopBar } from "@/components/TopBar";
@@ -22,6 +23,7 @@ export default async function Home() {
   return (
     <>
       <TopBar user={user} />
+      <FreshOnReturn id="home" />
       <main className="gutter mx-auto max-w-[1100px] py-10">
         <div className="mb-6 flex flex-wrap items-center gap-4">
           <h1 className="title m-0 flex-1">כתבי היד</h1>
