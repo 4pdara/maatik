@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, CheckCheck, ChevronLeft, ChevronRight, Plus, Search, SkipBack, Trash2, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { EngineError, exportUrl, getPage, imageUrl, newLineId, savePage } from "@/lib/api";
 import { clampPoint, columnKinds, drawnLine } from "@/lib/geometry";
+import { diffSegments } from "@/lib/diff";
 import type { Line, Manuscript, Page, Point, Region } from "@/lib/types";
 import { REGION_LABEL } from "@/lib/types";
 import { MarkedText, doubtfulWords, firstDoubtSpan } from "./doubt";
@@ -25,6 +26,8 @@ const VIEW_LABEL: Record<ScanFilter, string> = {
 type SaveState = { kind: "saved" | "pending" | "saving" } | { kind: "error"; message: string; conflict: boolean };
 
 const ICON = { size: 18, strokeWidth: 1.5 } as const;
+// Headings, page numbers and catchwords: approved one by one, never by "approve the page".
+const OUTSIDE_TEXT: Region[] = ["heading", "folio", "catchword"];
 const sortLines = (ls: Line[]) => [...ls].sort((a, b) => a.order - b.order).map((l, i) => ({ ...l, order: i }));
 
 export function Editor({ slug, pageNo, manuscript, pages, user }: {
@@ -38,6 +41,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const [showOrder, setShowOrder] = useState(false);
   // How the scan is shown, for reading only. Recognition and training always use the scan itself.
   const [view, setView] = useState<ScanFilter>("original");
+  // Show, under every line, what the model read on its own where it differs from the text.
+  const [showModel, setShowModel] = useState(false);
   const [drawing, setDrawing] = useState<Point[] | null>(null);
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
   const [trainOpen, setTrainOpen] = useState(false);
@@ -58,7 +63,12 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   useEffect(() => {
     try { const m = localStorage.getItem("maatik-mode"); if (m === "side" || m === "lines") setMode(m); } catch { /* no storage */ }
     try { const v = localStorage.getItem("maatik-view") as ScanFilter | null; if (v && v in VIEW_LABEL) setView(v); } catch { /* no storage */ }
+    try { setShowModel(localStorage.getItem("maatik-show-model") === "1"); } catch { /* no storage */ }
   }, []);
+  function changeShowModel(on: boolean) {
+    setShowModel(on);
+    try { localStorage.setItem("maatik-show-model", on ? "1" : "0"); } catch { /* no storage */ }
+  }
   function changeView(v: ScanFilter) {
     setView(v);
     try { localStorage.setItem("maatik-view", v); } catch { /* no storage */ }
@@ -84,7 +94,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         pageRef.current = p;
         setPage(p);
         const asked = new URLSearchParams(location.search).get("line");
-        const first = p.lines.find((l) => l.id === asked) ?? p.lines.find((l) => l.status !== "approved") ?? p.lines[0];
+        const first = p.lines.find((l) => l.id === asked)
+          ?? p.lines.find((l) => l.status !== "approved" && !OUTSIDE_TEXT.includes(l.region))
+          ?? p.lines.find((l) => l.status !== "approved") ?? p.lines[0];
         setActiveId(first?.id ?? null);
         if (restored) { toast.show("שוחזרו שינויים שלא נשמרו בפעם הקודמת. שומר אותם עכשיו."); scheduleSave(0); }
       } catch (e) {
@@ -251,13 +263,13 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   }
 
   function approvePage() {
-    const ok = lines.map((l) => (l.status !== "approved" && l.text.trim()
+    const ok = lines.map((l) => (l.status !== "approved" && l.text.trim() && !OUTSIDE_TEXT.includes(l.region)
       ? { ...l, text: l.text.replace(/\s+/g, " ").trim(), status: "approved" as const } : l));
     const n = ok.filter((l, i) => l.status !== lines[i].status).length;
     setConfirmPage(false);
     if (!n) { toast.show("אין שורות לאשר."); return; }
     change(ok);
-    const empty = lines.filter((l) => l.status !== "approved" && !l.text.trim()).length;
+    const empty = lines.filter((l) => l.status !== "approved" && !l.text.trim() && !OUTSIDE_TEXT.includes(l.region)).length;
     toast.show(`אושרו ${n} שורות.${empty ? ` ${empty} שורות ריקות לא אושרו.` : ""} Ctrl+Z מבטל.`, 6000);
   }
 
@@ -334,8 +346,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
 
   // ---------------------------------------------------------------- render
   const approved = lines.filter((l) => l.status === "approved").length;
-  const pending = lines.filter((l) => l.status !== "approved");
+  const pending = lines.filter((l) => l.status !== "approved" && !OUTSIDE_TEXT.includes(l.region));
   const pendingDoubt = pending.filter((l) => doubtfulWords(l).length > 0).length;
+  const modelDiffers = lines.filter((l) => l.source === "engine" && l.engine_text && l.engine_text !== l.text).length;
   const pos = pages.indexOf(pageNo);
   const prevPage = pos > 0 ? pages[pos - 1] : null;
   const nextPage = pos >= 0 && pos < pages.length - 1 ? pages[pos + 1] : null;
@@ -424,11 +437,16 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             <div className="flex flex-wrap items-baseline gap-2">
               <span className="subtitle">התעתוק</span>
               {twoColumns && <span className="eyebrow">שני טורים: טור ימין נקרא לפני טור שמאל</span>}
+              <span className="flex-1" />
+              <label className="inline-flex cursor-pointer items-center gap-2 text-[15px]" title="מה המודל קרא בעצמו, לפני ההגהה והתעתוק">
+                <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={showModel} onChange={(e) => changeShowModel(e.target.checked)} />
+                הצג מה המודל קרא <span className="num eyebrow">({modelDiffers} שורות שונות)</span>
+              </label>
             </div>
             <PageTools pending={pending.length} doubt={pendingDoubt} confirm={confirmPage}
                          onAsk={() => setConfirmPage(true)} onCancel={() => setConfirmPage(false)}
                          onApprove={approvePage} onNextDoubt={nextDoubt} />
-            <LineList lines={lines} kinds={kinds} activeId={activeId}
+            <LineList lines={lines} kinds={kinds} activeId={activeId} showModel={showModel}
                       onPick={(id) => { setActiveId(id); lastEdited.current = null; focusField(); }}
                       editor={active && (
                         <LineEditor line={active} index={idx} total={lines.length} fieldRef={field} size={22}
@@ -483,8 +501,8 @@ function SaveBadge({ state, onRetry }: { state: SaveState; onRetry: () => void }
   return <span aria-live="polite" className="text-muted">{text}</span>;
 }
 
-function LineList({ lines, kinds, activeId, onPick, editor }: {
-  lines: Line[]; kinds: Map<string, "full" | "R" | "L">; activeId: string | null;
+function LineList({ lines, kinds, activeId, onPick, editor, showModel }: {
+  lines: Line[]; kinds: Map<string, "full" | "R" | "L">; activeId: string | null; showModel: boolean;
   onPick: (id: string) => void; editor: React.ReactNode;
 }) {
   const list = useRef<HTMLDivElement>(null);
@@ -523,6 +541,7 @@ function LineList({ lines, kinds, activeId, onPick, editor }: {
                 <span className="font-text text-[19px] leading-[33px] [overflow-wrap:anywhere]">
                   {l.region !== "main" && <span className="chip me-2 align-middle">{REGION_LABEL[l.region]}</span>}
                   <MarkedText line={l} />
+                  {showModel && <ModelReading line={l} compact />}
                 </span>
                 <span className="self-center text-accent">{l.status === "approved" && <Check {...ICON} aria-label="מאושרת" />}</span>
               </button>
@@ -550,8 +569,8 @@ export function LineEditor({ line, index, total, fieldRef, size, inCard = false,
           {line.status === "approved" ? " · מאושרת" : ""}
         </label>
         <span className="flex-1" />
-        <label className="eyebrow inline-flex items-center gap-2">
-          אזור
+        <label className="eyebrow inline-flex items-center gap-2" title="כותרת, מספר עמוד ומילת קישור לא נכנסים לתעתוק הרציף">
+          סוג השורה
           <select className="border border-line bg-surface px-2 py-0.5 text-[15px] text-ink" value={line.region}
                   onChange={(e) => onRegion(e.target.value as Region)}>
             {(Object.keys(REGION_LABEL) as Region[]).map((r) => <option key={r} value={r}>{REGION_LABEL[r]}</option>)}
@@ -561,9 +580,7 @@ export function LineEditor({ line, index, total, fieldRef, size, inCard = false,
       <input id="line-field" ref={fieldRef} className="field" dir="rtl" lang="he" autoComplete="off" spellCheck={false}
              style={{ fontSize: size, lineHeight: `${Math.round(size * 1.5)}px` }}
              value={line.text} onChange={(e) => onText(e.target.value)} />
-      {line.status !== "approved" && line.source === "engine" && line.text !== line.engine_text && (
-        <p className="eyebrow m-0">המנוע קרא: <span className="font-text text-[17px] text-ink">{line.engine_text}</span></p>
-      )}
+      <ModelReading line={line} />
       {unsure.length > 0 && (
         <div className="grid gap-1 border border-line bg-surface px-4 py-3">
           <p className="m-0">
@@ -605,7 +622,7 @@ function PageTools({ pending, doubt, confirm, onAsk, onCancel, onApprove, onNext
         <span className="min-w-0 flex-1 basis-[280px]">
           לאשר את <span className="num">{pending}</span> השורות שנותרו בעמוד?
           {doubt > 0 && <> ב-<span className="num">{doubt}</span> מהן יש מילים שהמנוע לא בטוח בהן.</>}
-          {" "}שורה מאושרת נכנסת לאימון, אז אשר רק אם קראת אותן מול הסריקה.
+          {" "}שורה מאושרת נכנסת לאימון, אז אשר רק אם קראת אותן מול הסריקה. כותרות, מספרי עמוד ומילות קישור לא נכללים.
         </span>
         <button className="btn btn-primary" onClick={onApprove} autoFocus>אשר <span className="num">{pending}</span> שורות</button>
         <button className="link" onClick={onCancel}>ביטול</button>
@@ -621,5 +638,22 @@ function PageTools({ pending, doubt, confirm, onAsk, onCancel, onApprove, onNext
         <CheckCheck {...ICON} /> אשר את כל העמוד
       </button>
     </div>
+  );
+}
+
+/** What the model read on its own, with the places where it differs from the line's text
+ *  marked. Nothing when they are the same, or when the line was drawn by hand. */
+function ModelReading({ line, compact = false }: { line: Line; compact?: boolean }) {
+  if (line.source !== "engine" || !line.engine_text || line.engine_text === line.text) return null;
+  const segs = diffSegments(line.engine_text, line.text);
+  return (
+    <span className={compact ? "block text-[16px] leading-7 text-muted" : "block text-[15px] leading-7 text-muted"}>
+      <span className="me-2 font-[family-name:var(--font-ui)] text-[14px]">המודל קרא{line.model_version ? ` (${line.model_version.replace(/^base:/, "בסיס ")})` : ""}:</span>
+      <span className="font-text text-[18px] text-ink">
+        {segs.map((sg, i) => sg.t === "same" ? <span key={i}>{sg.hyp}</span>
+          : sg.hyp ? <mark key={i} className="bg-transparent text-danger [border-block-end:2px_solid_var(--danger)]">{sg.hyp}</mark>
+          : <span key={i} className="mx-px inline-block w-[3px] bg-danger align-middle" style={{ height: "1em" }} title="כאן המודל השמיט" />)}
+      </span>
+    </span>
   );
 }

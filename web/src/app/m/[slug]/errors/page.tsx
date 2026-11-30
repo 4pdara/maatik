@@ -13,7 +13,7 @@ interface Score { cer: number | null; wer: number | null; lines: number; chars: 
 interface Segment { t: "same" | "diff"; ref: string; hyp: string }
 interface Report {
   model: string; created_at: string; test_pages: number[]; seconds: number;
-  score: Score; errors: { total: number; substituted: number; missed: number; added: number };
+  score: Score; original?: (Score & { models: string[] }) | null; errors: { total: number; substituted: number; missed: number; added: number };
   pages: (Score & { page: number })[];
   confusions: { ref: string; hyp: string; count: number; share: number; example: Where }[];
   missed: { char: string; count: number; share: number; example: Where }[];
@@ -97,7 +97,10 @@ export default async function ErrorsPage({ params }: { params: Promise<{ slug: s
                 המודל: {rep.model} · עמודי בדיקה {rep.test_pages.join(", ")} · {rep.score.lines} שורות, {rep.score.chars.toLocaleString("he-IL")} אותיות · הופק {when}
               </p>
               <dl className="num m-0 grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-x-8 gap-y-4 border-y border-line py-4">
-                <div><dt className="eyebrow">שגיאות באותיות</dt><dd className="m-0 font-text text-[30px] leading-10">{pct(rep.score.cer, 2)}</dd><dd className="eyebrow m-0">בערך אחת מכל {rep.score.cer ? Math.round(1 / rep.score.cer) : "—"} אותיות</dd></div>
+                <div><dt className="eyebrow">שגיאות באותיות ({rep.model})</dt><dd className="m-0 font-text text-[30px] leading-10">{pct(rep.score.cer, 2)}</dd><dd className="eyebrow m-0">בערך אחת מכל {rep.score.cer ? Math.round(1 / rep.score.cer) : "—"} אותיות</dd></div>
+                {rep.original && (
+                  <div><dt className="eyebrow">לפני האימון: מה שהמודל קרא כשזיהה את העמוד</dt><dd className="m-0 font-text text-[30px] leading-10 text-muted">{pct(rep.original.cer, 2)}</dd><dd className="eyebrow m-0">{rep.original.models.map((m) => m.replace(/^base:/, "בסיס ")).join(", ")} · אותן שורות</dd></div>
+                )}
                 <div><dt className="eyebrow">שגיאות במילים</dt><dd className="m-0 font-text text-[30px] leading-10">{pct(rep.score.wer, 1)}</dd><dd className="eyebrow m-0">בערך אחת מכל {rep.score.wer ? Math.round(1 / rep.score.wer) : "—"} מילים</dd></div>
                 <div><dt className="eyebrow">שורות בלי אף שגיאה</dt><dd className="m-0 font-text text-[30px] leading-10">{rep.lines_perfect} מתוך {rep.lines_total}</dd></div>
                 <div><dt className="eyebrow">סוגי השגיאות ({rep.errors.total})</dt>

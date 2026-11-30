@@ -5,8 +5,15 @@ import { TopBar } from "@/components/TopBar";
 import { ManuscriptActions } from "@/components/ManuscriptActions";
 import { ManuscriptSettings } from "@/components/ManuscriptSettings";
 import { currentUser } from "@/lib/auth-server";
-import { engineJson } from "@/lib/engine-server";
-import type { Manuscript, PageSummary } from "@/lib/types";
+import { engineFetch, engineJson } from "@/lib/engine-server";
+import type { Manuscript, Models, PageSummary } from "@/lib/types";
+import type { ImportReport } from "@/components/TranscriptionImport";
+
+const pct = (v: number | null | undefined) => (v == null ? "—" : `${(v * 100).toFixed(1)}%`);
+
+async function optional<T>(path: string): Promise<T | null> {
+  try { const r = await engineFetch(path, {}); return r.ok ? ((await r.json()) as T) : null; } catch { return null; }
+}
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +42,11 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
       </>
     );
   }
+  const [imported, models] = await Promise.all([
+    optional<ImportReport>(`/v1/manuscripts/${slug}/transcription`),
+    optional<Models>(`/v1/manuscripts/${slug}/models`),
+  ]);
+  const active = models?.versions.find((v) => v.version === models.active_model) ?? null;
   const total = pages.reduce((a, p) => a + p.lines, 0);
   const approved = pages.reduce((a, p) => a + p.approved, 0);
   const unrecognized = pages.filter((p) => !p.recognized).length;
@@ -51,6 +63,23 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
           <span className="eyebrow num">{pages.length} עמודים · אושרו {approved} מתוך {total} שורות</span>
           <span className="eyebrow">{ms.active_model ? `מזהה עם המודל המכויל של כתב היד (${ms.active_model})` : "מזהה עם המודל המשותף הטוב ביותר לסוג הכתב"}</span>
         </div>
+        {(imported?.model_alone || active) && (
+          <section className="mb-6 grid gap-1 border-y border-line py-3" aria-label="כמה המודל טועה">
+            {imported?.model_alone && (
+              <p className="num m-0">
+                <b>המודל לבד, לפני התעתוק שהעלית:</b> {pct(imported.model_alone.cer)} שגיאות באותיות, {pct(imported.model_alone.wer)} במילים
+                <span className="eyebrow"> · {imported.model_alone.lines} שורות · {imported.model_alone.models.join(", ")}</span>
+              </p>
+            )}
+            {active?.after && (
+              <p className="num m-0">
+                <b>אחרי האימון ({active.version}):</b> {pct(active.after.cer)} שגיאות באותיות, {pct(active.after.wer)} במילים
+                <span className="eyebrow"> · בעמודי הבדיקה, שהמודל לא ראה באימון · לפני האימון באותם עמודים: {pct(active.before.cer)}</span>
+              </p>
+            )}
+            <p className="m-0"><a className="link" href={`/m/${slug}/errors`}>איפה המודל טועה, אות אחרי אות</a></p>
+          </section>
+        )}
         <ManuscriptSettings slug={slug} scriptType={ms.script_type ?? null} permission={ms.training_permission ?? "none"}
                             isAdmin={user.role === "admin"} />
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-5 max-sm:grid-cols-2 max-sm:gap-3">

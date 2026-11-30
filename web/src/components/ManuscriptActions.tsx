@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { exportUrl, recognizeAll } from "@/lib/api";
 import { TrainingDialog } from "./TrainingDialog";
+import { TranscriptionImport } from "./TranscriptionImport";
 import { Toast, useToast } from "./Toast";
 
 export function ManuscriptActions({ slug, unrecognized }: { slug: string; unrecognized: number }) {
@@ -33,6 +34,7 @@ export function ManuscriptActions({ slug, unrecognized }: { slug: string; unreco
       <a className="link" href={exportUrl(slug, "docx")} title="כל כתב היד, עם כותרת לכל דף">ייצוא ל-Word</a>
       <a className="link" href={exportUrl(slug, "txt")} target="_blank" rel="noreferrer">ייצוא לטקסט</a>
       <a className="btn" href={`/m/${slug}/capture`}>צלם עמודים</a>
+      <TranscriptionImport slug={slug} />
       <button className="btn" onClick={recognize} disabled={busy}
               title="מזהה עם המודל הפעיל את כל העמודים שאין בהם עדיין עבודה שלך">
         {unrecognized ? `זהה ${unrecognized} עמודים שלא זוהו` : "זהה עמודים שלא הוגהו"}
