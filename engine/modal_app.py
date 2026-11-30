@@ -296,6 +296,48 @@ def feasibility_c(model: str, n_lines: int = 60, epochs: int = 2) -> dict:
     return record
 
 
+@app.function(volumes={DATA.as_posix(): volume}, cpu=4.0, memory=WORKER_MEMORY_MIB, timeout=3600)
+def error_report(slug: str, started_by: str | None = None) -> dict:
+    """Where the active model goes wrong: it reads the approved lines of the test pages again,
+    and the readings are compared with the approved text (maatik_engine/error_report.py).
+    Writes reports/errors.json. Nothing else changes."""
+    import tempfile
+
+    from maatik_engine import error_report as er
+    from maatik_engine import shared
+    from maatik_engine.calibrate import active_model_path, error_rows
+
+    t0 = time.monotonic()
+    volume.reload()
+    record = {"kind": "error_report", "slug": slug, "started_at": datetime.now(timezone.utc).isoformat(),
+              "worker": {"cpu": 4.0, "memory_mib": WORKER_MEMORY_MIB}, "started_by": started_by}
+    _start_run(slug, record)
+    try:
+        manuscript = _read_json(_ms_dir(slug) / "manuscript.json", {})
+        start, start_label = shared.fallback(SHARED, manuscript, MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"],
+                                             f"base:{DEFAULT_MODEL}")
+        weights, name = active_model_path(_ms_dir(slug), manuscript, start)
+        with tempfile.TemporaryDirectory() as tmp:
+            rows = error_rows(_ms_dir(slug), weights, Path(tmp), threads=4)
+        rep = er.build(rows)
+        rep.update(model=name if name != "base" else start_label, test_pages=sorted({r["page"] for r in rows}),
+                   created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"), started_by=started_by,
+                   seconds=round(time.monotonic() - t0, 1))
+        out = _ms_dir(slug) / "reports" / "errors.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        _write_json(out, rep)
+        record.update(status="ok", summary={"model": rep["model"], "score": rep["score"], "errors": rep["errors"]})
+    except Exception as e:  # noqa: BLE001
+        record.update(status="failed", error=str(e)[:2000])
+        raise
+    finally:
+        seconds = round(time.monotonic() - t0, 2)
+        record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds, 4.0, WORKER_MEMORY_MIB))
+        _log_run(slug, record)
+        volume.commit()
+    return record
+
+
 @app.function(volumes={DATA.as_posix(): volume}, cpu=TRAIN_CPU, memory=TRAIN_MEMORY_MIB, timeout=3 * 3600)
 def calibrate_manuscript(slug: str, epochs: int = 6, n_test: int = 3, started_by: str | None = None) -> dict:
     """"Improve the model": train a new version from this manuscript's approved lines."""
@@ -845,6 +887,28 @@ def api():
         disp = f"attachment; filename=\"{slug}.docx\"; filename*=UTF-8''{quote(name + '.docx')}"
         return Response(data, headers={"Content-Disposition": disp},
                         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+    @web.get("/v1/manuscripts/{slug}/error-report")
+    def get_error_report(slug: str):
+        """The last report of where the model goes wrong (see error_report), or 404."""
+        check_slug(slug)
+        fresh()
+        rep = _read_json(_ms_dir(slug) / "reports" / "errors.json")
+        if rep is None:
+            raise HTTPException(status_code=404, detail="no report yet")
+        return rep
+
+    @web.post("/v1/manuscripts/{slug}/error-report")
+    def start_error_report(slug: str, request: Request):
+        """Make a new report with the active model. A few minutes, a few cents."""
+        check_slug(slug)
+        fresh()
+        m = _read_json(_ms_dir(slug) / "manuscript.json")
+        if m is None:
+            raise HTTPException(status_code=404, detail="no such manuscript")
+        if not (m.get("split") or {}).get("test"):
+            raise HTTPException(status_code=409, detail="אין עדיין עמודי בדיקה. הם נקבעים באימון הראשון.")
+        return {"job_id": error_report.spawn(slug, actor(request)).object_id}
 
     @web.get("/v1/manuscripts/{slug}/search")
     def search(slug: str, q: str, whole: bool = True):

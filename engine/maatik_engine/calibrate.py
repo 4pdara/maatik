@@ -59,11 +59,40 @@ def _write_alto(page: dict, image: Path, dest: Path) -> Path:
     return dest
 
 
+def error_rows(ms_dir: Path, model: Path, work: Path, threads: int = 2) -> list[dict]:
+    """The approved lines of the test pages, as the model reads them now (for error_report)."""
+    manuscript = load_json(ms_dir / "manuscript.json", {})
+    test = (manuscript.get("split") or {}).get("test") or []
+    if not test:
+        raise ValueError("no test pages yet: train once first, so the split is made")
+    altos, order = [], {}
+    (work / "in").mkdir(parents=True, exist_ok=True)
+    for n in test:
+        page = load_json(ms_dir / "pages" / f"{n:04d}.json")
+        if not page:
+            continue
+        tp = pj.training_page(page)
+        if not tp["lines"]:
+            continue
+        order.update({l["id"]: l["order"] for l in page["lines"]})
+        altos.append(_write_alto(tp, ms_dir / "pages" / page["image"]["file"], work / "in" / f"{n:04d}.xml"))
+    if not altos:
+        raise ValueError("no approved lines on the test pages")
+    return [{"page": int(stem), "line_id": lid, "order": order.get(lid, 0), "ref": ref, "hyp": hyp}
+            for stem, lid, ref, hyp in read_lines(model, altos, work / "out", threads)]
+
+
 def evaluate(model: Path, test_altos: list[Path], work: Path, threads: int = 2) -> dict:
     """Recognise the approved test lines (their own geometry) and score against their text."""
-    pairs = []
+    return score([(hyp, ref) for _, _, ref, hyp in read_lines(model, test_altos, work, threads)])
+
+
+def read_lines(model: Path, altos: list[Path], work: Path, threads: int = 2) -> list[tuple[str, str, str, str]]:
+    """Recognise the lines of ALTO files inside their own outlines.
+    Returns (file stem, line id, approved text, what the model read) per line, in file order."""
+    rows = []
     work.mkdir(parents=True, exist_ok=True)
-    for src in test_altos:
+    for src in altos:
         out = work / src.name
         cmd = ["kraken", "-r", "-d", "cpu", "--threads", str(threads), "-f", "alto", "-a",
                "-i", str(src), str(out), "ocr", "-m", str(model), "--base-dir", "R"]
@@ -73,8 +102,8 @@ def evaluate(model: Path, test_altos: list[Path], work: Path, threads: int = 2) 
         truth = {l["id"]: l["text"] for l in pj.from_alto(src.read_text(encoding="utf-8"))["lines"]}
         got = _texts_by_line_id(out.read_text(encoding="utf-8"))
         for lid, ref in truth.items():
-            pairs.append((got.get(lid, ""), ref))
-    return score(pairs)
+            rows.append((src.stem, lid, ref, got.get(lid, "")))
+    return rows
 
 
 def _texts_by_line_id(alto_xml: str) -> dict[str, str]:
