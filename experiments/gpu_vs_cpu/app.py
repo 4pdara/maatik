@@ -37,7 +37,8 @@ USD_PER_GPU_SEC = {"T4": 0.000164}
 CPU_ARM = {"cpu": 8.0, "memory_mib": 8192}  # the calibration worker the engine uses today
 GPU_ARM = {"cpu": 4.0, "memory_mib": 8192, "gpu": "T4"}
 
-TRAIN_TIMEOUT = 2400  # seconds per arm's training: caps the cost of a run that goes wrong
+TRAIN_TIMEOUT = 2400  # seconds of training on the GPU: caps the cost of a run that goes wrong
+CPU_TRAIN_TIMEOUT = 9000  # 6 CPU epochs took 5,787 s for v2; at most ~1.10$ on 8 cores
 
 
 def _download_models() -> list[str]:
@@ -84,7 +85,7 @@ def _usd(seconds: float, arm: dict) -> float:
 
 
 def _arm(name: str, arm: dict, device: str, slug: str, stamp: str, epochs: int, threads: int, workers: int,
-         references: bool = False) -> dict:
+         references: bool = False, train_timeout: int = TRAIN_TIMEOUT) -> dict:
     import tempfile
 
     from maatik_engine.calibrate import (active_model_path, build_sets, evaluate, load_json, page_numbers,
@@ -135,7 +136,7 @@ def _arm(name: str, arm: dict, device: str, slug: str, stamp: str, epochs: int, 
                                                                 for k, v in record["references"].items()}}), flush=True)
             training = finetune(base, fit_files, out, fmt="alto", eval_files=val_files, epochs=epochs,
                                 lrate=0.0001, threads=threads, workers=workers, device=device,
-                                timeout=TRAIN_TIMEOUT)
+                                timeout=train_timeout)
             record["training"] = {k: v for k, v in training.items() if k != "log_tail"}
             print(json.dumps({"arm": name, "training_seconds": training["seconds"], "exit_code": training["exit_code"],
                               "timed_out": training["timed_out"], "epochs": training["epochs"]}), flush=True)
@@ -163,16 +164,17 @@ def _arm(name: str, arm: dict, device: str, slug: str, stamp: str, epochs: int, 
 
 
 @app.function(image=cpu_image, volumes={DATA.as_posix(): volume}, cpu=CPU_ARM["cpu"],
-              memory=CPU_ARM["memory_mib"], timeout=3600)
+              memory=CPU_ARM["memory_mib"], timeout=3 * 3600)
 def cpu_arm(slug: str, stamp: str, epochs: int) -> dict:
     # threads/workers as calibrate_manuscript uses them on 8 cores.
-    return _arm("cpu-8", CPU_ARM, "cpu", slug, stamp, epochs, threads=6, workers=2)
+    return _arm("cpu-8", CPU_ARM, "cpu", slug, stamp, epochs, threads=6, workers=2,
+                train_timeout=CPU_TRAIN_TIMEOUT)
 
 
 @app.function(image=gpu_image, volumes={DATA.as_posix(): volume}, cpu=GPU_ARM["cpu"],
               memory=GPU_ARM["memory_mib"], gpu=GPU_ARM["gpu"], timeout=3600)
-def gpu_arm(slug: str, stamp: str, epochs: int, references: bool = False) -> dict:
-    return _arm("gpu-t4", GPU_ARM, "cuda:0", slug, stamp, epochs, threads=2, workers=2, references=references)
+def gpu_arm(slug: str, stamp: str, epochs: int, references: bool = False, name: str = "gpu-t4") -> dict:
+    return _arm(name, GPU_ARM, "cuda:0", slug, stamp, epochs, threads=2, workers=2, references=references)
 
 
 @app.function(image=cpu_image, volumes={DATA.as_posix(): volume}, cpu=0.25, memory=512, timeout=120)
@@ -219,7 +221,7 @@ def _summary(r: dict) -> dict:
 
 @app.local_entrypoint()
 def main(slug: str = "toledano-rh", epochs: int = 2, arms: str = "cpu,gpu", references: bool = False,
-         collect_stamp: str = ""):
+         gpu_repeats: int = 1, collect_stamp: str = ""):
     if collect_stamp:
         results = collect.remote(collect_stamp)
         print("SUMMARY " + json.dumps([_summary(r) for r in results]), flush=True)
@@ -232,7 +234,10 @@ def main(slug: str = "toledano-rh", epochs: int = 2, arms: str = "cpu,gpu", refe
     if "cpu" in wanted:
         calls.append(cpu_arm.spawn(slug, stamp, epochs))
     if "gpu" in wanted:
-        calls.append(gpu_arm.spawn(slug, stamp, epochs, references))
+        # Repeats: the same GPU calibration again, to see how much runs differ by chance.
+        for i in range(max(1, gpu_repeats)):
+            name = "gpu-t4" if gpu_repeats <= 1 else f"gpu-t4-r{i + 1}"
+            calls.append(gpu_arm.spawn(slug, stamp, epochs, references and i == 0, name))
     results = [c.get() for c in calls]
     log_runs.remote(results)
     print("SUMMARY " + json.dumps([_summary(r) for r in results]), flush=True)

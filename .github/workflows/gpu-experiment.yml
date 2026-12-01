@@ -21,7 +21,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 240
     env:
       MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
       MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
@@ -34,6 +34,6 @@ jobs:
       - name: Install Modal client
         run: pip install modal==1.6.4
       - name: Run experiment
-        # Full calibration (6 epochs, as "improve the model") on the T4 only, compared on the
-        # same test lines with the base model and the manuscript's active model (v2).
-        run: modal run experiments/gpu_vs_cpu/app.py --slug toledano-rh --epochs 6 --arms gpu --references
+        # Full calibration (6 epochs) on 8 CPU cores and twice on a T4, on the same data, with the
+        # base model and the active model (v2) read on the same test lines.
+        run: modal run experiments/gpu_vs_cpu/app.py --slug toledano-rh --epochs 6 --arms cpu,gpu --gpu-repeats 2 --references
