@@ -36,4 +36,15 @@ for rnd in range(3):
     for p in paths:
         ms, code, size = get(p)
         out.setdefault(p.replace(SLUG, "<ms>"), []).append([ms, code, size])
+# The website (Next.js on Modal): its login page needs no session. The first request may
+# include starting the container if it was idle.
+WEB = "https://pdara--maatik-web.us-east.modal.run"
+for rnd in range(3):
+    t = time.monotonic()
+    try:
+        with urllib.request.urlopen(WEB + "/login", timeout=120) as r:
+            r.read(); code = r.status
+    except urllib.error.HTTPError as e:
+        code = e.code
+    out.setdefault("WEB /login", []).append([round((time.monotonic() - t) * 1000), code, 0])
 print("PROBE " + json.dumps(out))
