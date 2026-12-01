@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, CheckCheck, ChevronLeft, ChevronRight, Combine, Crop, Plus, Scissors, Search, SkipBack, Trash2, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
+import { Check, CheckCheck, ChevronLeft, ChevronRight, Combine, Crop, Keyboard, Plus, Scissors, Search, SkipBack, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { EngineError, exportUrl, getPage, imageUrl, newLineId, rereadLineBox, savePage, waitForJob } from "@/lib/api";
-import { clampPoint, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText } from "@/lib/geometry";
+import { clampPoint, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, Point, Region } from "@/lib/types";
@@ -55,6 +55,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // Changing the active line's box on the scan; the engine then reads that line again.
   const [boxEdit, setBoxEdit] = useState<{ id: string; box: Box4 } | null>(null);
   const [boxBusy, setBoxBusy] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
   const [trainOpen, setTrainOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState<string | null>(null);
@@ -326,24 +327,41 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // ---------------------------------------------------------------- fixing the lines
   /** Two lines the engine cut apart become one. What the engine read is kept (the engine
    *  takes it from the two originals); an undo brings the two back. */
+  /** Pieces of one line (in reading order) as one line. */
+  function joined(pieces: Line[]): Line {
+    const geo = pieces.slice(1).reduce((g, p) => mergedGeometry({ ...pieces[0], ...g }, p),
+                                       { baseline: pieces[0].baseline, boundary: pieces[0].boundary });
+    return {
+      id: newLineId(), order: Math.min(...pieces.map((p) => p.order)), region: pieces[0].region,
+      baseline: geo.baseline, boundary: geo.boundary, text: pieces.map((p) => p.text).filter((t) => t.trim()).join(" "),
+      words: pieces.flatMap((p) => p.words), engine_text: pieces.map((p) => p.engine_text).filter(Boolean).join(" "),
+      llm: null, source: pieces.every((p) => p.source === "engine") ? "engine" : "manual",
+      status: "pending", model_version: pieces[0].model_version, derived_from: pieces.map((p) => p.id),
+    };
+  }
   function mergeWith(otherId: string) {
     setTool(null);
     if (!active || otherId === active.id) return;
     const other = lines.find((l) => l.id === otherId);
     if (!other) return;
-    const [first, second] = readingPair(active, other);
-    const geo = mergedGeometry(first, second);
-    const merged: Line = {
-      id: newLineId(), order: Math.min(first.order, second.order), region: first.region,
-      baseline: geo.baseline, boundary: geo.boundary, text: [first.text, second.text].filter((t) => t.trim()).join(" "),
-      words: [...first.words, ...second.words], engine_text: [first.engine_text, second.engine_text].filter(Boolean).join(" "),
-      llm: null, source: first.source === "engine" && second.source === "engine" ? "engine" : "manual",
-      status: "pending", model_version: first.model_version, derived_from: [first.id, second.id],
-    };
-    change([...lines.filter((l) => l.id !== first.id && l.id !== second.id), merged]);
+    const pair = readingPair(active, other);
+    const merged = joined(pair);
+    change([...lines.filter((l) => l.id !== pair[0].id && l.id !== pair[1].id), merged]);
     setActiveId(merged.id);
     focusField();
     toast.show("השורות אוחדו. בדוק את הטקסט ואשר. Ctrl+Z מחזיר אותן.", 6000);
+  }
+  /** Lines cut by a window in the writing: join every such group into one line (one undo). */
+  function mergeWindows(groups: string[][]) {
+    if (!groups.length) return;
+    const byId = new Map(lines.map((l) => [l.id, l]));
+    const gone = new Set(groups.flat());
+    const made = groups.map((g) => joined(g.map((id) => byId.get(id)!).filter(Boolean)));
+    change([...lines.filter((l) => !gone.has(l.id)), ...made]);
+    const keep = made.find((m) => m.derived_from!.includes(activeId ?? "")) ?? made[0];
+    setActiveId(keep.id);
+    focusField();
+    toast.show(groups.length === 1 ? "השורה אוחדה לשורה אחת. Ctrl+Z מחזיר את החלקים." : `${groups.length} שורות אוחדו, כל אחת לשורה אחת. Ctrl+Z מחזיר את החלקים.`, 6000);
   }
   function mergeNext() {
     const next = lines[idx + 1];
@@ -428,6 +446,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e: KeyboardEvent) => {
     if (trainOpen || searchOpen !== null) return;
+    if (keysOpen) { if (e.key === "Escape") setKeysOpen(false); return; }
     const inField = (e.target as HTMLElement)?.id === "line-field";
     if (e.key === "Escape" && drawing) { setDrawing(null); toast.show("ההוספה בוטלה."); return; }
     if (e.key === "Escape" && tool) { setTool(null); return; }
@@ -440,6 +459,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     if (e.altKey && e.code === "KeyF") { e.preventDefault(); openSearch(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey && !inField) { e.preventDefault(); undo(); return; }
     if (e.key === "Enter" && inField && !e.isComposing) { e.preventDefault(); approve(); }
+    if (e.key === "?" && !inField && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement)) { e.preventDefault(); setKeysOpen(true); }
   };
   useEffect(() => {
     const h = (e: KeyboardEvent) => keys.current(e);
@@ -472,6 +492,23 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const isTest = manuscript.split?.test.includes(pageNo) ?? false;
   const kinds = useMemo(() => columnKinds(lines), [lines]);
   const twoColumns = [...kinds.values()].includes("L") && [...kinds.values()].includes("R");
+  // Lines cut in pieces by a window in the writing (a gap inside the line).
+  const windows = useMemo(() => (page ? windowGroups(lines, page.image.width) : []), [lines, page]);
+  const activeWindow = windows.find((g) => g.includes(activeId ?? "")) ?? null;
+  const windowHint = activeWindow && {
+    numbers: activeWindow.map((id) => lines.findIndex((l) => l.id === id) + 1),
+    onMerge: () => mergeWindows([activeWindow]),
+  };
+  const windowsBanner = windows.length > 0 && (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border border-accent bg-accent-tint px-3 py-2 text-[15px]" role="status">
+      <span className="min-w-0 flex-[1_1_260px]">
+        {windows.length === 1 ? "שורה אחת בעמוד הזה נחתכה לחלקים" : <><span className="num">{windows.length}</span> שורות בעמוד הזה נחתכו לחלקים</>}
+        {" "}בגלל חלון בכתב (רווח באמצע השורה): שורות{" "}
+        <span className="num">{windows.map((g) => g.map((id) => lines.findIndex((l) => l.id === id) + 1).join("+")).join(", ")}</span>.
+      </span>
+      <button className="btn" onClick={() => mergeWindows(windows)}><Combine {...ICON} /> {windows.length === 1 ? "אחד לשורה אחת" : "אחד כל אחת לשורה אחת"}</button>
+    </div>
+  );
 
   const crumbs = (
     <>
@@ -502,6 +539,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
           ))}
         </div>
         <button className="btn" onClick={openSearch} title="Alt+F"><Search {...ICON} /> חיפוש והחלפה</button>
+        <button className="btn" onClick={() => setKeysOpen(true)} title="?"><Keyboard {...ICON} /> קיצורי מקלדת</button>
         <a className="link" href={exportUrl(slug, "docx")} title="כל כתב היד, עם כותרת לכל דף">ייצוא ל-Word</a>
         <button className="btn btn-primary" onClick={() => setTrainOpen(true)}>שפר את המודל</button>
       </TopBar>
@@ -585,6 +623,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 הצג מה המודל קרא <span className="num eyebrow">({modelDiffers} שורות שונות)</span>
               </label>
             </div>
+            {windowsBanner}
             <PageTools pending={pending.length} doubt={pendingDoubt} confirm={confirmPage}
                          onAsk={() => setConfirmPage(true)} onCancel={() => setConfirmPage(false)}
                          onApprove={approvePage} onNextDoubt={nextDoubt}
@@ -595,7 +634,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                         <LineEditor line={active} index={idx} total={lines.length} fieldRef={field} size={22}
                                     onText={editText} onApprove={approve} onUnsure={leaveUnsure} onPrev={() => go(idx - 1)}
                                     onMissing={startDrawing} onDelete={remove} onRegion={setRegion} onUndo={undo}
-                                    onMergeNext={mergeNext} onMergePick={() => startTool("merge")} onSplit={() => startTool("split")} onBox={startBox} />
+                                    onMergeNext={mergeNext} onMergePick={() => startTool("merge")} onSplit={() => startTool("split")} onBox={startBox} windowHint={windowHint} />
                       )} />
           </section>
         </main>
@@ -609,6 +648,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                          onApprove={approvePage} onNextDoubt={nextDoubt}
                          layoutChecked={!!page.layout_checked} onLayoutChecked={setLayoutChecked} />
           </div>
+          {windowsBanner && <div className="mx-auto mb-3 max-w-[1000px]">{windowsBanner}</div>}
           <div className="mx-auto mb-3 flex max-w-[1000px] justify-end">
             <label className="inline-flex items-center gap-2 text-[15px]" title="לקריאה בלבד. הזיהוי והאימון תמיד על הסריקה עצמה.">
               תצוגת הסריקה
@@ -624,7 +664,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                        <LineEditor line={active} index={idx} total={lines.length} fieldRef={field} size={24} inCard
                                    onText={editText} onApprove={approve} onUnsure={leaveUnsure} onPrev={() => go(idx - 1)}
                                    onMissing={startDrawing} onDelete={remove} onRegion={setRegion} onUndo={undo}
-                                    onMergeNext={mergeNext} onMergePick={() => startTool("merge")} onSplit={() => startTool("split")} onBox={startBox} />
+                                    onMergeNext={mergeNext} onMergePick={() => startTool("merge")} onSplit={() => startTool("split")} onBox={startBox} windowHint={windowHint} />
                      )} />
         </main>
       )}
@@ -636,6 +676,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                       onPickHere={(id) => { setSearchOpen(null); setActiveId(id); lastEdited.current = null; focusField(); }} />
       )}
       {trainOpen && <TrainingDialog slug={slug} onClose={() => { setTrainOpen(false); focusField(); }} />}
+      {keysOpen && <KeysDialog onClose={() => { setKeysOpen(false); focusField(); }} />}
       <Toast state={toast} />
     </div>
     </DoubtContext.Provider>
@@ -684,14 +725,18 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef }
               </div>
             ) : (
               <button onClick={() => onPick(l.id)}
-                      className={`grid w-full cursor-pointer grid-cols-[36px_minmax(0,1fr)_24px] items-baseline gap-3 border-b border-line px-2 py-1.5 text-start hover:bg-surface max-sm:grid-cols-[24px_minmax(0,1fr)_20px] max-sm:gap-2 ${l.status === "approved" ? "text-ink" : "text-muted"}`}>
+                      className={`grid w-full cursor-pointer grid-cols-[36px_minmax(0,1fr)_28px] items-baseline gap-3 border-b border-line px-2 py-1.5 text-start hover:bg-surface max-sm:grid-cols-[24px_minmax(0,1fr)_24px] max-sm:gap-2 ${l.status === "approved" ? "bg-[var(--approved-bg)] text-ink" : "text-muted"}`}>
                 <span className="num text-end text-[15px] text-muted">{i + 1}</span>
                 <span className="font-text text-[19px] leading-[33px] [overflow-wrap:anywhere]">
                   {l.region !== "main" && <span className="chip me-2 align-middle">{REGION_LABEL[l.region]}</span>}
                   <MarkedText line={l} />
                   {showModel && <ModelReading line={l} compact />}
                 </span>
-                <span className="self-center text-accent">{l.status === "approved" && <Check {...ICON} aria-label="מאושרת" />}</span>
+                <span className="self-center">
+                  {l.status === "approved"
+                    ? <span className="grid h-6 w-6 place-items-center rounded-full bg-accent text-accent-ink" title="מאושרת"><Check size={15} strokeWidth={2.5} aria-label="מאושרת" /></span>
+                    : <span className="block h-6 w-6 rounded-full border-[1.5px] border-line-strong" title="עוד לא אושרה" aria-label="עוד לא אושרה" />}
+                </span>
               </button>
             )}
           </div>
@@ -701,11 +746,13 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef }
   );
 }
 
-export function LineEditor({ line, index, total, fieldRef, size, inCard = false, onText, onApprove, onUnsure, onPrev, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox }: {
+export function LineEditor({ line, index, total, fieldRef, size, inCard = false, onText, onApprove, onUnsure, onPrev, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, windowHint }: {
   line: Line; index: number; total: number; fieldRef: React.RefObject<HTMLTextAreaElement | null>; size: number; inCard?: boolean;
   onText: (t: string) => void; onApprove: () => void; onUnsure: () => void; onPrev: () => void;
   onMissing: () => void; onDelete: () => void; onRegion: (r: Region) => void; onUndo: () => void;
   onMergeNext: () => void; onMergePick: () => void; onSplit: () => void; onBox?: () => void;
+  /** This line is one piece of a line cut by a window in the writing. */
+  windowHint?: { numbers: number[]; onMerge: () => void } | null;
 }) {
   // Grow the field to fit the whole line (also when the width changes).
   useLayoutEffect(() => {
@@ -728,8 +775,8 @@ export function LineEditor({ line, index, total, fieldRef, size, inCard = false,
         <label htmlFor="line-field" className="eyebrow">
           {inCard ? "התעתוק" : <>שורה <span className="num">{index + 1}</span></>}
           {line.source === "manual" ? " · נוספה ידנית" : ""}
-          {line.status === "approved" ? " · מאושרת" : ""}
         </label>
+        {line.status === "approved" && <span className="chip chip-ok inline-flex items-center gap-1"><Check size={14} strokeWidth={2} aria-hidden="true" /> מאושרת</span>}
         <span className="flex-1" />
         <label className="eyebrow inline-flex items-center gap-2" title="כותרת, מספר עמוד ומילת קישור לא נכנסים לתעתוק הרציף">
           סוג השורה
@@ -746,6 +793,14 @@ export function LineEditor({ line, index, total, fieldRef, size, inCard = false,
                 style={{ fontSize: size, lineHeight: `${Math.round(size * 1.5)}px` }}
                 value={line.text} onChange={(e) => onText(e.target.value.replace(/\s*[\r\n]+\s*/g, " "))} />
       <ModelReading line={line} />
+      {windowHint && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-line bg-surface px-3 py-2 text-[15px]">
+          <span className="min-w-0 flex-[1_1_240px]">
+            שורות <span className="num">{windowHint.numbers.join(" ו-")}</span> נראות כמו שורה אחת עם חלון באמצע (רווח בכתב).
+          </span>
+          <button className="btn" onClick={windowHint.onMerge}><Combine {...ICON} /> אחד לשורה אחת</button>
+        </div>
+      )}
       {marks.length > 0 && (
         <div className="grid gap-1 border border-line bg-surface px-4 py-3">
           {sure.length > 0 && (
@@ -788,11 +843,6 @@ export function LineEditor({ line, index, total, fieldRef, size, inCard = false,
           </button>
         )}
       </div>
-      <p className="kbd eyebrow m-0 max-sm:hidden">
-        <span dir="ltr"><kbd>Enter</kbd></span> מאשר ועובר · <span dir="ltr"><kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></span> בין שורות ·{" "}
-        <span dir="ltr"><kbd>Alt</kbd>+<kbd>2</kbd></span> קריאה מסופקת · <span dir="ltr"><kbd>Alt</kbd>+<kbd>3</kbd></span> למילה המסופקת הבאה ·{" "}
-        <span dir="ltr"><kbd>Alt</kbd>+<kbd>F</kbd></span> חיפוש · <span dir="ltr"><kbd>Ctrl</kbd>+<kbd>Z</kbd></span> מבטל (מחוץ לשדה)
-      </p>
     </>
   );
 }
@@ -848,5 +898,48 @@ function ModelReading({ line, compact = false }: { line: Line; compact?: boolean
           : <span key={i} className="mx-px inline-block w-[3px] bg-danger align-middle" style={{ height: "1em" }} title="כאן המודל השמיט" />)}
       </span>
     </span>
+  );
+}
+
+const KEYS: [string[][], string][] = [
+  [[["Enter"]], "אשר את השורה ועבור לבאה"],
+  [[["Alt", "↓"], ["Alt", "↑"]], "לשורה הבאה / הקודמת"],
+  [[["Alt", "1"]], "אשר את השורה"],
+  [[["Alt", "2"]], "קריאה מסופקת (השורה נשארת לא מאושרת)"],
+  [[["Alt", "3"]], "למילה המסופקת הבאה"],
+  [[["Alt", "F"]], "חיפוש והחלפה בכל כתב היד"],
+  [[["Ctrl", "Z"]], "בטל את הפעולה האחרונה (מחוץ לשדה העריכה)"],
+  [[["Esc"]], "בטל כלי פתוח (איחוד, פיצול, גבולות שורה, הוספת שורה)"],
+  [[["←"], ["→"], ["↑"], ["↓"]], "בגבולות שורה: הזז את הידית שנבחרה (עם Shift: צעד גדול)"],
+  [[["?"]], "החלון הזה"],
+];
+
+/** Every keyboard shortcut of the editor, in one place (opened from the top bar or with ?). */
+function KeysDialog({ onClose }: { onClose: () => void }) {
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => { close.current?.focus(); }, []);
+  return (
+    <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="dialog max-w-[620px]" role="dialog" aria-modal="true" aria-labelledby="keys-title">
+        <header className="flex items-center gap-3 border-b border-line px-7 pb-3 pt-5 max-sm:px-4">
+          <h2 id="keys-title" className="title m-0 flex-1">קיצורי מקלדת</h2>
+          <button ref={close} className="btn btn-icon" onClick={onClose} aria-label="סגור"><X {...ICON} /></button>
+        </header>
+        <table className="kbd m-0 w-full border-collapse px-7 text-[16px]">
+          <tbody>
+            {KEYS.map(([combos, what]) => (
+              <tr key={what} className="border-b border-line last:border-0">
+                <td className="whitespace-nowrap py-2.5 pe-4 ps-7 align-top max-sm:ps-4">
+                  {combos.map((keys, i) => (
+                    <span key={i}>{i > 0 && " / "}<span dir="ltr">{keys.map((k, j) => <span key={j}>{j > 0 && "+"}<kbd>{k}</kbd></span>)}</span></span>
+                  ))}
+                </td>
+                <td className="py-2.5 pe-7 max-sm:pe-4">{what}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }

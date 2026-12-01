@@ -72,7 +72,7 @@ body {
   /* scan with line shapes */
   .ln { fill: transparent; stroke: transparent; stroke-width: 2; cursor: pointer; vector-effect: non-scaling-stroke; }
   .ln:hover { fill: rgba(30, 53, 87, 0.08); stroke: rgba(30, 53, 87, 0.45); }
-  .ln-done { fill: rgba(30, 53, 87, 0.05); }
+  .ln-done { fill: rgba(30, 53, 87, 0.13); stroke: rgba(30, 53, 87, 0.35); }
   /* editing a line's box in the scan */
   .box-edit { fill: rgba(30, 53, 87, 0.08); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
   .box-handle { fill: var(--surface); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }

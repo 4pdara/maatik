@@ -1,6 +1,7 @@
 "use client";
 
 import { useContext, useEffect, useRef, useState } from "react";
+import { Check } from "lucide-react";
 import type { Line, Page } from "@/lib/types";
 import { REGION_LABEL } from "@/lib/types";
 import { lineBox } from "@/lib/geometry";
@@ -31,12 +32,14 @@ export function LineCards({ src, page, kinds, activeId, onPick, editor }: {
           <div key={l.id} className="grid gap-3">
             {head && <div className="mt-2 border-t border-line pt-3 text-[15px] text-muted">{head}</div>}
             <article data-card={l.id} onClick={() => !on && onPick(l.id)}
-                     className={`grid gap-2 border bg-surface px-3.5 py-2.5 ${on ? "border-2 border-accent bg-white" : "cursor-pointer border-line"}`}>
+                     className={`grid gap-2 border px-3.5 py-2.5 ${on ? "border-2 border-accent bg-white" : `cursor-pointer border-line ${l.status === "approved" ? "bg-[var(--approved-bg)]" : "bg-surface"}`}`}>
               <div className="flex flex-wrap items-baseline gap-3">
                 <span className="num text-[15px] text-muted">שורה {i + 1}</span>
                 {l.region !== "main" && <span className="chip">{REGION_LABEL[l.region]}</span>}
                 <span className="flex-1" />
-                <span className={l.status === "approved" ? "chip chip-ok" : "chip"}>{l.status === "approved" ? "מאושרת" : "טרם הוגהה"}</span>
+                {l.status === "approved"
+                  ? <span className="chip chip-ok inline-flex items-center gap-1"><Check size={14} strokeWidth={2.5} aria-hidden="true" /> מאושרת</span>
+                  : <span className="chip">טרם הוגהה</span>}
               </div>
               <div className="flex justify-center bg-scan p-1.5">
                 {img ? <LineCrop img={img} line={l} /> : <div className="h-12" />}
