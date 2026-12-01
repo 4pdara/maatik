@@ -52,7 +52,14 @@ def test_plan_needs_a_holdout_and_something_to_train_on():
 
 def test_estimate_grows_with_lines_and_epochs():
     small, big = shared.estimate(100, 6), shared.estimate(1000, 6)
-    assert big["usd"] > small["usd"] > 0 and big["seconds"] == 10 * small["seconds"]
+    assert big["usd"] > small["usd"] > 0 and abs(big["seconds"] - 10 * small["seconds"]) <= 10
+    assert shared.estimate(1000, 12)["seconds"] > big["seconds"]
+
+
+def test_estimate_covers_the_measured_t4_run():
+    # toledano-rh on a T4, 264 lines x 6 epochs: about 308 s of training (01.12.2026).
+    est = shared.estimate(264, 6)
+    assert 308 <= est["seconds"] <= 2 * 308 and est["usd"] < 0.2
 
 
 def test_may_borrow_only_a_copy_or_a_permitted_source():

@@ -46,11 +46,32 @@ FONT_SHA256 = "89478e290c257456eb61d846bea77ab06d944f09c7f84000c4fd8cdedde6845a"
 # CPU $0.0000131 per physical core per second, memory $0.00000222 per GiB per second.
 WORKER_CPU = 2.0
 WORKER_MEMORY_MIB = 4096
-# Calibration (training) worker.
+# Calibration (training) worker for the experiments that still train on CPU.
 TRAIN_CPU = 8.0
 TRAIN_MEMORY_MIB = 8192
 USD_PER_CORE_SEC = 0.0000131
 USD_PER_GIB_SEC = 0.00000222
+# "Improve the model" and the shared models train on a T4 (measured 01.12.2026 on toledano-rh,
+# experiments/gpu_vs_cpu: the same CER as 8 CPU cores, about 17 s per epoch every run, while
+# the CPU took between 140 and 965 s per epoch from run to run). Reading the test lines
+# before and after stays on the CPU cores beside it.
+GPU_TYPE = "T4"
+GPU_TRAIN_CPU = 4.0
+GPU_TRAIN_MEMORY_MIB = 8192
+USD_PER_GPU_SEC = {"T4": 0.000164}  # modal.com/pricing, read 01.12.2026
+GPU_DEVICE = "cuda:0"
+
+BASE_MODEL_DOWNLOADS = [
+    cmd
+    for key, m in BASE_MODELS.items()
+    for cmd in (
+        # Python API, not the `hf` CLI: the CLI crashes on exit with kraken's pinned click.
+        "python -c \"from huggingface_hub import hf_hub_download; "
+        f"hf_hub_download(repo_id='{m['repo']}', filename='{m['filename']}', "
+        f"revision='{m['revision']}', local_dir='{(MODELS / key).as_posix()}')\"",
+        f"echo '{m['sha256']}  {(MODELS / key / m['filename']).as_posix()}' | sha256sum -c -",
+    )
+]
 
 image = (
     modal.Image.debian_slim(python_version="3.12")
@@ -61,19 +82,7 @@ image = (
     )
     .uv_pip_install("kraken==7.2", "fastapi==0.165.0", "huggingface_hub==0.36.2", "opencv-python-headless==4.14.0.94",
                     "python-docx==1.2.0", "rapidfuzz==3.14.6", "transformers==4.57.1")
-    .run_commands(
-        *[
-            cmd
-            for key, m in BASE_MODELS.items()
-            for cmd in (
-                # Python API, not the `hf` CLI: the CLI crashes on exit with kraken's pinned click.
-                "python -c \"from huggingface_hub import hf_hub_download; "
-                f"hf_hub_download(repo_id='{m['repo']}', filename='{m['filename']}', "
-                f"revision='{m['revision']}', local_dir='{(MODELS / key).as_posix()}')\"",
-                f"echo '{m['sha256']}  {(MODELS / key / m['filename']).as_posix()}' | sha256sum -c -",
-            )
-        ]
-    )
+    .run_commands(*BASE_MODEL_DOWNLOADS)
     # BEREL, the rabbinic-Hebrew language model behind the doubt marks (maatik_engine/doubt.py).
     .run_commands(
         "python -c \"from huggingface_hub import hf_hub_download; "
@@ -93,6 +102,17 @@ image = (
     .add_local_python_source("maatik_engine")
 )
 
+# The training image: the same pins, but torch 2.14.0 from PyPI, which is the CUDA 13.0 build
+# (it has kernels for the T4, sm_75). Only what training and measuring need.
+gpu_train_image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .uv_pip_install("torch==2.14.0", "torchvision==0.29.1")
+    .uv_pip_install("kraken==7.2", "huggingface_hub==0.36.2")
+    .run_commands(*BASE_MODEL_DOWNLOADS)
+    .apt_install("libfribidi0")
+    .add_local_python_source("maatik_engine")
+)
+
 app = modal.App(APP_NAME, image=image)
 volume = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)
 
@@ -104,8 +124,9 @@ def _page_dir(slug: str) -> Path:
     return DATA / "manuscripts" / slug / "pages"
 
 
-def _estimate_usd(seconds: float, cpu: float = WORKER_CPU, memory_mib: int = WORKER_MEMORY_MIB) -> float:
-    per_sec = cpu * USD_PER_CORE_SEC + (memory_mib / 1024) * USD_PER_GIB_SEC
+def _estimate_usd(seconds: float, cpu: float = WORKER_CPU, memory_mib: int = WORKER_MEMORY_MIB,
+                  gpu: str | None = None) -> float:
+    per_sec = cpu * USD_PER_CORE_SEC + (memory_mib / 1024) * USD_PER_GIB_SEC + USD_PER_GPU_SEC.get(gpu or "", 0.0)
     return round(seconds * per_sec, 6)
 
 
@@ -457,7 +478,8 @@ def error_report(slug: str, started_by: str | None = None) -> dict:
     return record
 
 
-@app.function(volumes={DATA.as_posix(): volume}, cpu=TRAIN_CPU, memory=TRAIN_MEMORY_MIB, timeout=3 * 3600)
+@app.function(image=gpu_train_image, volumes={DATA.as_posix(): volume}, gpu=GPU_TYPE, cpu=GPU_TRAIN_CPU,
+              memory=GPU_TRAIN_MEMORY_MIB, timeout=3 * 3600)
 def calibrate_manuscript(slug: str, epochs: int = 6, n_test: int = 3, started_by: str | None = None) -> dict:
     """"Improve the model": train a new version from this manuscript's approved lines."""
     from maatik_engine.calibrate import calibrate
@@ -465,7 +487,7 @@ def calibrate_manuscript(slug: str, epochs: int = 6, n_test: int = 3, started_by
     t0 = time.monotonic()
     volume.reload()
     record = {"kind": "calibrate", "slug": slug, "started_at": datetime.now(timezone.utc).isoformat(),
-              "worker": {"cpu": TRAIN_CPU, "memory_mib": TRAIN_MEMORY_MIB}, "max_epochs": epochs,
+              "worker": {"cpu": GPU_TRAIN_CPU, "memory_mib": GPU_TRAIN_MEMORY_MIB, "gpu": GPU_TYPE}, "max_epochs": epochs,
               "started_by": started_by}
     _start_run(slug, record)
     try:
@@ -475,7 +497,7 @@ def calibrate_manuscript(slug: str, epochs: int = 6, n_test: int = 3, started_by
         start, _ = shared.fallback(SHARED, manuscript, MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"],
                                    f"base:{DEFAULT_MODEL}")
         metrics = calibrate(_ms_dir(slug), start, n_test=n_test, epochs=epochs,
-                            threads=int(TRAIN_CPU) - 2, workers=2)
+                            threads=int(GPU_TRAIN_CPU) - 2, workers=2, device=GPU_DEVICE)
         if started_by:
             # Who started it, kept with the version for the statistics.
             mpath = _ms_dir(slug) / "models" / metrics["version"] / "metrics.json"
@@ -494,13 +516,14 @@ def calibrate_manuscript(slug: str, epochs: int = 6, n_test: int = 3, started_by
         raise
     finally:
         seconds = round(time.monotonic() - t0, 2)
-        record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds, TRAIN_CPU, TRAIN_MEMORY_MIB))
+        record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds, GPU_TRAIN_CPU, GPU_TRAIN_MEMORY_MIB, GPU_TYPE))
         _log_run(slug, record)
         volume.commit()
     return record
 
 
-@app.function(volumes={DATA.as_posix(): volume}, cpu=TRAIN_CPU, memory=TRAIN_MEMORY_MIB, timeout=12 * 3600)
+@app.function(image=gpu_train_image, volumes={DATA.as_posix(): volume}, gpu=GPU_TYPE, cpu=GPU_TRAIN_CPU,
+              memory=GPU_TRAIN_MEMORY_MIB, timeout=12 * 3600)
 def train_shared_model(layer: str, holdout: list[str], epochs: int = 6, started_by: str | None = None) -> dict:
     """A new version of the general model or of a script-type model, measured on whole
     manuscripts set aside (holdout). Active only if it reads them better."""
@@ -510,19 +533,21 @@ def train_shared_model(layer: str, holdout: list[str], epochs: int = 6, started_
     volume.reload()
     runs = SHARED / "runs.jsonl"
     record = {"kind": "train-shared", "layer": layer, "holdout": holdout, "epochs": epochs, "started_by": started_by,
-              "started_at": datetime.now(timezone.utc).isoformat(), "worker": {"cpu": TRAIN_CPU, "memory_mib": TRAIN_MEMORY_MIB}}
+              "started_at": datetime.now(timezone.utc).isoformat(),
+              "worker": {"cpu": GPU_TRAIN_CPU, "memory_mib": GPU_TRAIN_MEMORY_MIB, "gpu": GPU_TYPE}}
     _start_run("", record, path=runs)
     try:
         metrics = shared.train(DATA / "manuscripts", SHARED, layer, holdout,
                                MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"], f"base:{DEFAULT_MODEL}",
-                               epochs=epochs, threads=int(TRAIN_CPU) - 2, workers=2, started_by=started_by)
+                               epochs=epochs, threads=int(GPU_TRAIN_CPU) - 2, workers=2, device=GPU_DEVICE,
+                               started_by=started_by)
         record.update(status="ok", metrics=metrics)
     except Exception as e:  # noqa: BLE001
         record.update(status="failed", error=str(e)[:2000])
         raise
     finally:
         seconds = round(time.monotonic() - t0, 2)
-        record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds, TRAIN_CPU, TRAIN_MEMORY_MIB))
+        record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds, GPU_TRAIN_CPU, GPU_TRAIN_MEMORY_MIB, GPU_TYPE))
         _log_run("", record, path=runs)
         volume.commit()
     return record

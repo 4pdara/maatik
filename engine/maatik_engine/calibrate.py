@@ -166,7 +166,9 @@ def calibrate(
     augment: bool = False,
     threads: int = 2,
     workers: int = 0,
+    device: str = "cpu",
 ) -> dict:
+    """device: where ketos trains ("cpu" or "cuda:0"); reading the test lines stays on the CPU."""
     t0 = time.monotonic()
     mpath = ms_dir / "manuscript.json"
     manuscript = load_json(mpath, {})
@@ -186,7 +188,7 @@ def calibrate(
         fit_files, val_files = split_validation(train_files)
         result = finetune(current_model, fit_files, out, fmt="alto", eval_files=val_files,
                           epochs=epochs, min_epochs=min_epochs, lag=lag, lrate=lrate,
-                          augment=augment, threads=threads, workers=workers)
+                          augment=augment, threads=threads, workers=workers, device=device)
         result["validation_pages"] = [int(p.stem) for p in (val_files or [])]
         new_model = best_weights(out)
         after = evaluate(new_model, test_files, tmp / "eval-after", threads) if new_model else None
@@ -205,7 +207,7 @@ def calibrate(
         "after": after,
         "promoted": promoted,
         "settings": {"lrate": lrate, "augment": augment, "max_epochs": epochs, "frozen_batchnorm": True,
-                     "min_epochs": min_epochs, "lag": lag},
+                     "min_epochs": min_epochs, "lag": lag, "device": device},
         "training": result,
         "seconds": round(time.monotonic() - t0, 2),
     }

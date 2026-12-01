@@ -38,9 +38,15 @@ SCRIPT_TYPES = {
 PERMISSIONS = ("none", "owner", "public")
 ALLOWED = ("owner", "public")
 
-# Measured on Toledano v2: 5,787 s for 248 lines x 6 epochs on 8 cores -> about 3.9 s per line-epoch.
-SECONDS_PER_LINE_EPOCH = 3.9
-USD_PER_SECOND_8_CORES = 8 * 0.0000131 + 8 * 0.00000222
+# Training runs on a T4 with 4 cores (modal_app.py). Measured on toledano-rh, 01.12.2026, three
+# runs of 264 lines x 6 epochs (experiments/gpu_vs_cpu): the first epoch, which also prepares
+# the lines, took about 215 s (about 0.75 s per line), each further epoch about 17.4 s (about
+# 0.066 s per line). Reading the held-out lines is not counted. The estimate adds half again
+# on top, since one manuscript is a small sample.
+SECONDS_PER_LINE_PREP = 0.75
+SECONDS_PER_LINE_EPOCH = 0.066
+ESTIMATE_MARGIN = 1.5
+USD_PER_SECOND_TRAIN = 0.000164 + 4 * 0.0000131 + 8 * 0.00000222  # T4 + 4 cores + 8 GiB
 
 
 def layer_name(script_type: str | None) -> str:
@@ -125,14 +131,14 @@ def collect(ms_root: Path, slugs: list[str], *, skip_test_pages: bool) -> list[t
 
 
 def estimate(lines: int, epochs: int) -> dict:
-    seconds = lines * epochs * SECONDS_PER_LINE_EPOCH
+    seconds = lines * (SECONDS_PER_LINE_PREP + epochs * SECONDS_PER_LINE_EPOCH) * ESTIMATE_MARGIN
     return {"lines": lines, "epochs": epochs, "seconds": round(seconds),
-            "usd": round(seconds * USD_PER_SECOND_8_CORES, 2)}
+            "usd": round(seconds * USD_PER_SECOND_TRAIN, 2)}
 
 
 def train(ms_root: Path, models_root: Path, layer: str, holdout: list[str], base: Path, base_label: str, *,
           epochs: int = 6, lrate: float = 0.0001, threads: int = 6, workers: int = 2,
-          started_by: str | None = None) -> dict:
+          device: str = "cpu", started_by: str | None = None) -> dict:
     t0 = time.monotonic()
     manuscripts = {d.name: load_json(d / "manuscript.json", {}) or {} for d in sorted(ms_root.iterdir())
                    if d.is_dir() and (d / "manuscript.json").exists()}
@@ -169,7 +175,7 @@ def train(ms_root: Path, models_root: Path, layer: str, holdout: list[str], base
         before_each = {h: evaluate(start, fs, tmp / f"eval-before-{h}", threads) for h, fs in held_files.items() if fs}
 
         result = finetune(start, fit, out, fmt="alto", eval_files=val, epochs=epochs, lrate=lrate,
-                          threads=threads, workers=workers)
+                          threads=threads, workers=workers, device=device)
         weights = best_weights(out)
         after = evaluate(weights, all_held, tmp / "eval-after", threads) if weights else None
         after_each = ({h: evaluate(weights, fs, tmp / f"eval-after-{h}", threads) for h, fs in held_files.items() if fs}
@@ -183,7 +189,7 @@ def train(ms_root: Path, models_root: Path, layer: str, holdout: list[str], base
         "train_pages": len(train_pages), "before": before, "after": after,
         "before_by_manuscript": before_each, "after_by_manuscript": after_each,
         "promoted": promoted,
-        "settings": {"epochs": epochs, "lrate": lrate, "frozen_batchnorm": True},
+        "settings": {"epochs": epochs, "lrate": lrate, "frozen_batchnorm": True, "device": device},
         "training": result, "seconds": round(time.monotonic() - t0, 2),
     }
     save_json(out / "metrics.json", metrics)
