@@ -101,7 +101,8 @@ def _arm(name: str, arm: dict, device: str, slug: str, stamp: str, epochs: int, 
 
             if not torch.cuda.is_available():
                 raise RuntimeError("CUDA is not available in the GPU container")
-            record["cuda"] = {"torch": torch.__version__, "cuda": torch.version.cuda,
+            record["cuda"] = {"torch": str(torch.__version__),  # TorchVersion would need torch to unpickle
+                              "cuda": torch.version.cuda,
                               "device": torch.cuda.get_device_name(0),
                               "capability": list(torch.cuda.get_device_capability(0)),
                               "arch_list": torch.cuda.get_arch_list()}
@@ -175,6 +176,23 @@ def log_runs(records: list[dict]) -> None:
     volume.commit()
 
 
+@app.function(image=cpu_image, volumes={DATA.as_posix(): volume}, cpu=0.25, memory=512, timeout=120)
+def collect(stamp: str) -> list[dict]:
+    """The arms' reports of an earlier run, read back from the Volume and logged in runs.jsonl
+    (for a run whose summary step failed after the arms had finished)."""
+    volume.reload()
+    records = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((OUT_ROOT / stamp).glob("*/report.json"))]
+    logged = OUT_ROOT / "runs.jsonl"
+    seen = {(r.get("arm"), r.get("out")) for r in map(json.loads, logged.read_text().splitlines())} if logged.exists() else set()
+    new = [r for r in records if (r.get("arm"), r.get("out")) not in seen]
+    if new:
+        with logged.open("a", encoding="utf-8") as f:
+            for r in new:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        volume.commit()
+    return records
+
+
 def _summary(r: dict) -> dict:
     ep = r.get("training", {}).get("epochs") or []
     per_epoch = [round(b["seconds"] - a["seconds"], 1) for a, b in zip([{"seconds": 0}] + ep, ep)]
@@ -188,7 +206,12 @@ def _summary(r: dict) -> dict:
 
 
 @app.local_entrypoint()
-def main(slug: str = "toledano-rh", epochs: int = 2):
+def main(slug: str = "toledano-rh", epochs: int = 2, collect_stamp: str = ""):
+    if collect_stamp:
+        results = collect.remote(collect_stamp)
+        print("SUMMARY " + json.dumps([_summary(r) for r in results]), flush=True)
+        print("TOTAL_ESTIMATED_USD " + str(round(sum(r["estimated_usd"] for r in results), 4)), flush=True)
+        return
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     print(f"gpu-vs-cpu {slug} epochs={epochs} stamp={stamp}", flush=True)
     calls = [cpu_arm.spawn(slug, stamp, epochs), gpu_arm.spawn(slug, stamp, epochs)]

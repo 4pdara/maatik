@@ -34,4 +34,5 @@ jobs:
       - name: Install Modal client
         run: pip install modal==1.6.4
       - name: Run experiment
-        run: modal run experiments/gpu_vs_cpu/app.py --slug toledano-rh --epochs 2
+        # Reads back run 20261201T010335Z (its summary step failed after both arms finished).
+        run: modal run experiments/gpu_vs_cpu/app.py --collect-stamp 20261201T010335Z
