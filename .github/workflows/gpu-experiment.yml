@@ -34,5 +34,6 @@ jobs:
       - name: Install Modal client
         run: pip install modal==1.6.4
       - name: Run experiment
-        # Reads back run 20261201T010335Z (its summary step failed after both arms finished).
-        run: modal run experiments/gpu_vs_cpu/app.py --collect-stamp 20261201T010335Z
+        # Full calibration (6 epochs, as "improve the model") on the T4 only, compared on the
+        # same test lines with the base model and the manuscript's active model (v2).
+        run: modal run experiments/gpu_vs_cpu/app.py --slug toledano-rh --epochs 6 --arms gpu --references

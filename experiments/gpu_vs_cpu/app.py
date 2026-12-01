@@ -83,10 +83,12 @@ def _usd(seconds: float, arm: dict) -> float:
     return round(seconds * per_sec, 4)
 
 
-def _arm(name: str, arm: dict, device: str, slug: str, stamp: str, epochs: int, threads: int, workers: int) -> dict:
+def _arm(name: str, arm: dict, device: str, slug: str, stamp: str, epochs: int, threads: int, workers: int,
+         references: bool = False) -> dict:
     import tempfile
 
-    from maatik_engine.calibrate import build_sets, evaluate, load_json, page_numbers, save_json, split_validation
+    from maatik_engine.calibrate import (active_model_path, build_sets, evaluate, load_json, page_numbers,
+                                         split_validation)
     from maatik_engine.train import best_weights, finetune
 
     t0 = time.monotonic()
@@ -122,6 +124,15 @@ def _arm(name: str, arm: dict, device: str, slug: str, stamp: str, epochs: int, 
             fit_files, val_files = split_validation(train_files)
             record.update(train_lines=train_lines, test_lines=test_lines, test_pages=split["test"],
                           validation_pages=[int(p.stem) for p in (val_files or [])])
+            if references:
+                # The base model and the manuscript's active model, read the same way on the
+                # same test lines, so the new result is compared with what exists today.
+                active, active_name = active_model_path(ms_dir, manuscript, base)
+                record["references"] = {"base": evaluate(base, test_files, tmp / "ref-base", threads=threads)}
+                if active != base:
+                    record["references"][active_name] = evaluate(active, test_files, tmp / "ref-active", threads=threads)
+                print(json.dumps({"arm": name, "references": {k: {f: v.get(f) for f in ("cer", "wer", "lines", "chars")}
+                                                                for k, v in record["references"].items()}}), flush=True)
             training = finetune(base, fit_files, out, fmt="alto", eval_files=val_files, epochs=epochs,
                                 lrate=0.0001, threads=threads, workers=workers, device=device,
                                 timeout=TRAIN_TIMEOUT)
@@ -160,8 +171,8 @@ def cpu_arm(slug: str, stamp: str, epochs: int) -> dict:
 
 @app.function(image=gpu_image, volumes={DATA.as_posix(): volume}, cpu=GPU_ARM["cpu"],
               memory=GPU_ARM["memory_mib"], gpu=GPU_ARM["gpu"], timeout=3600)
-def gpu_arm(slug: str, stamp: str, epochs: int) -> dict:
-    return _arm("gpu-t4", GPU_ARM, "cuda:0", slug, stamp, epochs, threads=2, workers=2)
+def gpu_arm(slug: str, stamp: str, epochs: int, references: bool = False) -> dict:
+    return _arm("gpu-t4", GPU_ARM, "cuda:0", slug, stamp, epochs, threads=2, workers=2, references=references)
 
 
 @app.function(image=cpu_image, volumes={DATA.as_posix(): volume}, cpu=0.25, memory=512, timeout=120)
@@ -202,19 +213,26 @@ def _summary(r: dict) -> dict:
             "training_seconds": r.get("training", {}).get("seconds"), "epoch_seconds": per_epoch,
             "val_accuracy": [e["val_accuracy"] for e in ep],
             "cer": after.get("cer"), "wer": after.get("wer"), "chars": after.get("chars"),
+            "references": {k: {f: v.get(f) for f in ("cer", "wer", "chars")} for k, v in (r.get("references") or {}).items()},
             "seconds": r["seconds"], "estimated_usd": r["estimated_usd"]}
 
 
 @app.local_entrypoint()
-def main(slug: str = "toledano-rh", epochs: int = 2, collect_stamp: str = ""):
+def main(slug: str = "toledano-rh", epochs: int = 2, arms: str = "cpu,gpu", references: bool = False,
+         collect_stamp: str = ""):
     if collect_stamp:
         results = collect.remote(collect_stamp)
         print("SUMMARY " + json.dumps([_summary(r) for r in results]), flush=True)
         print("TOTAL_ESTIMATED_USD " + str(round(sum(r["estimated_usd"] for r in results), 4)), flush=True)
         return
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    print(f"gpu-vs-cpu {slug} epochs={epochs} stamp={stamp}", flush=True)
-    calls = [cpu_arm.spawn(slug, stamp, epochs), gpu_arm.spawn(slug, stamp, epochs)]
+    print(f"gpu-vs-cpu {slug} epochs={epochs} arms={arms} stamp={stamp}", flush=True)
+    wanted = {a.strip() for a in arms.split(",")}
+    calls = []
+    if "cpu" in wanted:
+        calls.append(cpu_arm.spawn(slug, stamp, epochs))
+    if "gpu" in wanted:
+        calls.append(gpu_arm.spawn(slug, stamp, epochs, references))
     results = [c.get() for c in calls]
     log_runs.remote(results)
     print("SUMMARY " + json.dumps([_summary(r) for r in results]), flush=True)
