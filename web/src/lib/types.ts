@@ -48,6 +48,13 @@ export interface Manuscript {
   page_labels: Record<string, string>;
   script_type?: string | null;
   training_permission?: string;
+  /** Pages moved aside (maatik_engine/pagestore.py); they can be restored. */
+  deleted_pages?: DeletedPage[];
+}
+
+export interface DeletedPage {
+  page: number; label: string | null; deleted_at: string; by: string | null;
+  test_page: boolean; lines: number; approved: number;
 }
 
 export interface PageSummary {

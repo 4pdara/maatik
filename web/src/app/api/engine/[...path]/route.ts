@@ -26,8 +26,9 @@ const ALLOWED: Record<string, RegExp[]> = {
     /^v1\/(users|activity|manuscripts|lexicon)$/,
     /^v1\/shared-models\/(general|script-[a-z_]+)\/train$/,
     new RegExp(`^v1/manuscripts/${SLUG}/(calibrate|recognize-all|replace|error-report|transcription|doubt)$`),
-    new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/(recognize|reading-order)$`),
+    new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/(recognize|reading-order|restore)$`),
   ],
+  DELETE: [new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}$`)],
 };
 
 async function pass(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
@@ -69,3 +70,4 @@ async function pass(req: NextRequest, ctx: { params: Promise<{ path: string[] }>
 export const GET = pass;
 export const PUT = pass;
 export const POST = pass;
+export const DELETE = pass;

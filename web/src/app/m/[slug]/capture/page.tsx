@@ -19,7 +19,8 @@ export default async function CapturePage({ params, searchParams }: {
       engineJson<Manuscript>(`/v1/manuscripts/${slug}`),
       engineJson<PageSummary[]>(`/v1/manuscripts/${slug}/pages`),
     ]);
-    const next = pages.reduce((m, p) => Math.max(m, p.page), 0) + 1;
+    // A deleted page keeps its number (it can be restored), so new pages come after it too.
+    const next = [...pages.map((p) => p.page), ...(ms.deleted_pages ?? []).map((d) => d.page)].reduce((m, n) => Math.max(m, n), 0) + 1;
     return (
       <>
         <TopBar user={user} />

@@ -5,6 +5,7 @@ import { TopBar } from "@/components/TopBar";
 import { ManuscriptActions } from "@/components/ManuscriptActions";
 import { ManuscriptSettings } from "@/components/ManuscriptSettings";
 import { DoubtRun } from "@/components/DoubtRun";
+import { DeletedPages, PageDelete } from "@/components/PageDelete";
 import { currentUser } from "@/lib/auth-server";
 import { engineFetch, engineJson } from "@/lib/engine-server";
 import type { Manuscript, Models, PageSummary } from "@/lib/types";
@@ -121,16 +122,18 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
               </>
             );
             return (
-              <li key={p.page}>
+              <li key={p.page} className="grid content-start gap-1">
                 {p.recognized ? (
                   <Link href={`/m/${slug}/p/${p.page}`} className="grid gap-2 text-ink no-underline hover:[&_div:first-child]:border-accent">{inner}</Link>
                 ) : (
                   <div className="grid gap-2 opacity-70">{inner}</div>
                 )}
+                {user.role === "admin" && <PageDelete slug={slug} page={p.page} label={p.label} approved={p.approved} test={p.test} />}
               </li>
             );
           })}
         </ul>
+        {user.role === "admin" && <DeletedPages slug={slug} pages={ms.deleted_pages ?? []} />}
       </main>
     </>
   );

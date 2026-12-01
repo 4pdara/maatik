@@ -714,6 +714,11 @@ def api():
         fresh()
         if dest.exists():
             raise HTTPException(status_code=409, detail="page exists; originals are never replaced")
+        from maatik_engine.pagestore import deleted_numbers
+
+        if page in deleted_numbers(_read_json(_ms_dir(slug) / "manuscript.json", {})):
+            # A deleted page keeps its number, so it can be restored (the uploader takes the next one).
+            raise HTTPException(status_code=409, detail="page number belongs to a deleted page")
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(body)
         log(request, "upload", slug=slug, page=page)
@@ -918,7 +923,8 @@ def api():
         return {"slug": slug, "name": m.get("name"), "source": m.get("source"),
                 "active_model": m.get("active_model"), "split": m.get("split"),
                 "page_labels": m.get("page_labels", {}), "script_type": m.get("script_type"),
-                "training_permission": m.get("training_permission", "none")}
+                "training_permission": m.get("training_permission", "none"),
+                "deleted_pages": [d for d in m.get("deleted_pages", []) if not d.get("restored_at")]}
 
     @web.put("/v1/manuscripts/{slug}/meta")
     async def put_meta(slug: str, request: Request):
@@ -1296,6 +1302,39 @@ def api():
                             "script_type": m.get("script_type"), "training_permission": m.get("training_permission", "none"),
                             "pages": len(list((d / "pages").glob("[0-9][0-9][0-9][0-9].jpg")))})
         return out
+
+    @web.delete("/v1/manuscripts/{slug}/pages/{page}")
+    def delete_page(slug: str, page: int, request: Request):
+        """Move a page aside (admin only). Nothing is erased; it can be restored."""
+        from maatik_engine import pagestore
+
+        check(slug, page)
+        fresh(0)
+        who = require_admin(request, load_users())
+        try:
+            entry = pagestore.delete_page(_ms_dir(slug), page, by=who)
+        except FileNotFoundError:
+            raise HTTPException(status_code=404, detail="אין עמוד כזה")
+        log(request, "page_delete", slug=slug, page=page)
+        volume.commit()
+        return entry
+
+    @web.post("/v1/manuscripts/{slug}/pages/{page}/restore")
+    def restore_page(slug: str, page: int, request: Request):
+        from maatik_engine import pagestore
+
+        check(slug, page)
+        fresh(0)
+        who = require_admin(request, load_users())
+        try:
+            entry = pagestore.restore_page(_ms_dir(slug), page, by=who)
+        except FileNotFoundError:
+            raise HTTPException(status_code=404, detail="העמוד הזה לא נמצא בין העמודים שנמחקו")
+        except FileExistsError:
+            raise HTTPException(status_code=409, detail="כבר יש עמוד במספר הזה, ולכן לא שוחזר")
+        log(request, "page_restore", slug=slug, page=page)
+        volume.commit()
+        return entry
 
     @web.get("/v1/manuscripts/{slug}/pages")
     def list_pages(slug: str):
