@@ -1,0 +1,37 @@
+name: gpu-experiment
+
+# Runs experiments/gpu_vs_cpu/app.py on Modal with `modal run` (a temporary app;
+# the deployed engine is not touched). Needs MODAL_TOKEN_ID and MODAL_TOKEN_SECRET.
+# The log is public: the experiment prints only numbers.
+
+on:
+  push:
+    paths:
+      - "experiments/gpu_vs_cpu/**"
+      - ".github/workflows/gpu-experiment.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gpu-experiment
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install Modal client
+        run: pip install modal==1.6.4
+      - name: Run experiment
+        run: modal run experiments/gpu_vs_cpu/app.py --slug toledano-rh --epochs 2
