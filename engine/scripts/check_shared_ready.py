@@ -41,10 +41,32 @@ def check() -> dict:
                      "approved": approved, "approved_test_pages": approved_test,
                      "approved_train_pages": approved - approved_test, "test_pages": sorted(test),
                      "active_model": m.get("active_model")})
+    # Per page of every manuscript with an imported transcription: may a new upload rewrite it?
+    from maatik_engine.transcription import writable
+    imports = {}
+    for slug in mss:
+        rep = load_json(root / slug / "reports" / "transcription.json")
+        if not rep:
+            continue
+        per = []
+        for n in page_numbers(root / slug):
+            page = load_json(root / slug / "pages" / f"{n:04d}.json") or {}
+            if not page:
+                continue
+            ls = page.get("lines", [])
+            per.append({"page": n, "writable": writable(page), "revision": page.get("revision"),
+                        "imported_revision": (page.get("imported") or {}).get("revision"),
+                        "lines": len(ls), "approved": sum(l.get("status") == "approved" for l in ls),
+                        "manual": sum(l.get("source") == "manual" for l in ls),
+                        "removed": len(page.get("removed_lines") or [])})
+        imports[slug] = {"file": rep.get("file"), "at": rep.get("at"), "totals": rep.get("totals"),
+                         "transcription": {k: v for k, v in (rep.get("transcription") or {}).items()
+                                           if k != "unused_tail_start"},
+                         "pages": per}
     layers = ["general"] + [shared.layer_name(t) for t in shared.SCRIPT_TYPES]
     return {"manuscripts": rows,
             "eligible": {l: shared.eligible(mss, l) for l in layers if shared.eligible(mss, l)},
-            "registry": shared.registry(DATA / "models"),
+            "registry": shared.registry(DATA / "models"), "imports": imports,
             "meta_keys": sorted({k for m in mss.values() for k in m})}
 
 
