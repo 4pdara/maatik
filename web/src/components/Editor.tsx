@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, CheckCheck, ChevronLeft, ChevronRight, Combine, Plus, Scissors, Search, SkipBack, Trash2, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { EngineError, exportUrl, getPage, imageUrl, newLineId, savePage } from "@/lib/api";
 import { clampPoint, columnKinds, drawnLine, mergedGeometry, readingPair, splitGeometry, splitText } from "@/lib/geometry";
@@ -64,7 +64,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef(false);
   const dirty = useRef(false);
-  const field = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const draftKey = `maatik-draft-${slug}-${pageNo}`;
 
   // ---------------------------------------------------------------- load
@@ -650,11 +650,22 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef }
 }
 
 export function LineEditor({ line, index, total, fieldRef, size, inCard = false, onText, onApprove, onUnsure, onPrev, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit }: {
-  line: Line; index: number; total: number; fieldRef: React.RefObject<HTMLInputElement | null>; size: number; inCard?: boolean;
+  line: Line; index: number; total: number; fieldRef: React.RefObject<HTMLTextAreaElement | null>; size: number; inCard?: boolean;
   onText: (t: string) => void; onApprove: () => void; onUnsure: () => void; onPrev: () => void;
   onMissing: () => void; onDelete: () => void; onRegion: (r: Region) => void; onUndo: () => void;
   onMergeNext: () => void; onMergePick: () => void; onSplit: () => void;
 }) {
+  // Grow the field to fit the whole line (also when the width changes).
+  useLayoutEffect(() => {
+    const el = fieldRef.current;
+    if (!el) return;
+    // scrollHeight leaves out the border (the 3px underline), so add it back.
+    const fit = () => { el.style.height = "auto"; el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`; };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fieldRef, line.text, size]);
   const marks = wordMarks(line, useContext(DoubtContext));
   const sure = marks.filter((m) => m.level === "high").map((m) => m.text);
   const check = marks.filter((m) => m.level === "check").map((m) => m.text);
@@ -676,9 +687,12 @@ export function LineEditor({ line, index, total, fieldRef, size, inCard = false,
           </select>
         </label>
       </div>
-      <input id="line-field" ref={fieldRef} className="field" dir="rtl" lang="he" autoComplete="off" spellCheck={false}
-             style={{ fontSize: size, lineHeight: `${Math.round(size * 1.5)}px` }}
-             value={line.text} onChange={(e) => onText(e.target.value)} />
+      {/* A text area that wraps and grows, so the whole line is always in view. A line has
+          no line breaks: Enter approves (see the keyboard handler) and pasted breaks become spaces. */}
+      <textarea id="line-field" ref={fieldRef} className="field field-wrap" dir="rtl" lang="he" autoComplete="off"
+                spellCheck={false} rows={1}
+                style={{ fontSize: size, lineHeight: `${Math.round(size * 1.5)}px` }}
+                value={line.text} onChange={(e) => onText(e.target.value.replace(/\s*[\r\n]+\s*/g, " "))} />
       <ModelReading line={line} />
       {marks.length > 0 && (
         <div className="grid gap-1 border border-line bg-surface px-4 py-3">

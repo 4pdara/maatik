@@ -59,6 +59,8 @@ body {
     font-family: var(--font-text); color: var(--ink); padding: 8px 12px; border-radius: 0;
   }
   .field:focus { outline: none; background: #fff; }
+  /* the line editor: wraps instead of scrolling sideways; its height follows the text */
+  .field-wrap { display: block; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
   .doubt-word { background: var(--doubt-bg); border-block-end: 2px solid var(--doubt-line); padding-inline: 2px; }
   .doubt-high { background: rgba(155, 44, 31, 0.12); border-block-end: 2px solid var(--danger); color: var(--ink); padding-inline: 2px; }
   .gutter { padding-inline: max(var(--gutter), env(safe-area-inset-right, 0px)) max(var(--gutter), env(safe-area-inset-left, 0px)); }
