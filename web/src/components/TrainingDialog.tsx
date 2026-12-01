@@ -112,6 +112,7 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
               <span className="eyebrow">
                 הדיוק בעמוד האימות אחרי כל סבב (מתוך {job.epochs}). מתעדכן כל 20 שניות.
               </span>
+              <span>אפשר לסגור את החלון ולהמשיך לעבוד: האימון ממשיך ברקע. נקודה צהובה על "שפר את המודל" אומרת שהוא רץ, וירוקה שהסתיים.</span>
               <div className="num flex flex-wrap gap-2 text-[15px]">
                 {(job.epochs_done ?? []).length === 0 && <span className="eyebrow">הסבב הראשון עוד לא הסתיים.</span>}
                 {(job.epochs_done ?? []).map((e) => (

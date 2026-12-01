@@ -3,12 +3,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { exportUrl, recognizeAll } from "@/lib/api";
-import { TrainingDialog } from "./TrainingDialog";
+import { TrainButton } from "./TrainButton";
 import { TranscriptionImport } from "./TranscriptionImport";
 import { Toast, useToast } from "./Toast";
 
 export function ManuscriptActions({ slug, unrecognized }: { slug: string; unrecognized: number }) {
-  const [train, setTrain] = useState(false);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const router = useRouter();
@@ -39,8 +38,8 @@ export function ManuscriptActions({ slug, unrecognized }: { slug: string; unreco
               title="מזהה עם המודל הפעיל את כל העמודים שאין בהם עדיין עבודה שלך">
         {unrecognized ? `זהה ${unrecognized} עמודים שלא זוהו` : "זהה עמודים שלא הוגהו"}
       </button>
-      <button className="btn btn-primary" onClick={() => setTrain(true)}>שפר את המודל</button>
-      {train && <TrainingDialog slug={slug} onClose={() => { setTrain(false); router.refresh(); }} />}
+      <TrainButton slug={slug} onOpenChange={(o) => { if (!o) router.refresh(); }}
+                   onFinished={() => router.refresh()} />
       <Toast state={toast} />
     </>
   );

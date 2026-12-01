@@ -14,7 +14,7 @@ import { LineCards } from "./LineCards";
 import { ScanView, type Box4 } from "./ScanView";
 import { SearchDialog } from "./SearchDialog";
 import { TopBar, type BarUser } from "./TopBar";
-import { TrainingDialog } from "./TrainingDialog";
+import { TrainButton } from "./TrainButton";
 import { Toast, useToast } from "./Toast";
 
 type Mode = "side" | "lines";
@@ -541,7 +541,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         <button className="btn" onClick={openSearch} title="Alt+F"><Search {...ICON} /> חיפוש והחלפה</button>
         <button className="btn" onClick={() => setKeysOpen(true)} title="?"><Keyboard {...ICON} /> קיצורי מקלדת</button>
         <a className="link" href={exportUrl(slug, "docx")} title="כל כתב היד, עם כותרת לכל דף">ייצוא ל-Word</a>
-        <button className="btn btn-primary" onClick={() => setTrainOpen(true)}>שפר את המודל</button>
+        <TrainButton slug={slug} onOpenChange={(o) => { setTrainOpen(o); if (!o) focusField(); }}
+                     onFinished={(t) => toast.show(t.job?.status === "done"
+                       ? (t.job.result?.metrics?.promoted ? `האימון הסתיים: ${t.job.result.metrics.version} טועה פחות והוחלפה לפעילה.` : "האימון הסתיים. הגרסה החדשה לא שיפרה, והקודמת נשארה.")
+                       : "האימון נכשל. פתח את \"שפר את המודל\" לפרטים.", 8000)} />
       </TopBar>
 
       {save.kind === "error" && (
@@ -675,7 +678,6 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                       afterReplace={async (revs) => { if (String(pageNo) in revs) await reload(); }}
                       onPickHere={(id) => { setSearchOpen(null); setActiveId(id); lastEdited.current = null; focusField(); }} />
       )}
-      {trainOpen && <TrainingDialog slug={slug} onClose={() => { setTrainOpen(false); focusField(); }} />}
       {keysOpen && <KeysDialog onClose={() => { setKeysOpen(false); focusField(); }} />}
       <Toast state={toast} />
     </div>

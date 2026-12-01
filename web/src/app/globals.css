@@ -74,6 +74,13 @@ body {
   .ln:hover { fill: rgba(30, 53, 87, 0.08); stroke: rgba(30, 53, 87, 0.45); }
   .ln-done { fill: rgba(30, 53, 87, 0.13); stroke: rgba(30, 53, 87, 0.35); }
   /* editing a line's box in the scan */
+  /* the training state on "improve the model" (TrainButton) */
+  .train-dot { position: absolute; inset-block-start: -5px; inset-inline-end: -5px; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 2px var(--paper); }
+  .train-dot-running { background: var(--status-running); animation: train-pulse 1.6s ease-in-out infinite; }
+  .train-dot-done { background: var(--status-done); }
+  .train-dot-failed { background: var(--danger); }
+  @keyframes train-pulse { 50% { opacity: .45; } }
+  @media (prefers-reduced-motion: reduce) { .train-dot-running { animation: none; } }
   .box-edit { fill: rgba(30, 53, 87, 0.08); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
   .box-handle { fill: var(--surface); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
   .box-handle:focus { outline: none; fill: var(--accent); }
