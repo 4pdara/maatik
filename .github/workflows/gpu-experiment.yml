@@ -4,11 +4,8 @@ name: gpu-experiment
 # the deployed engine is not touched). Needs MODAL_TOKEN_ID and MODAL_TOKEN_SECRET.
 # The log is public: the experiment prints only numbers.
 
+# Only by hand (Actions > gpu-experiment > Run workflow): every run spends Modal credit.
 on:
-  push:
-    paths:
-      - "experiments/gpu_vs_cpu/**"
-      - ".github/workflows/gpu-experiment.yml"
   workflow_dispatch:
 
 permissions:
