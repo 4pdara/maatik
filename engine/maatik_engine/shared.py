@@ -38,12 +38,14 @@ SCRIPT_TYPES = {
 PERMISSIONS = ("none", "owner", "public")
 ALLOWED = ("owner", "public")
 
-# Training runs on a T4 with 4 cores (modal_app.py). Measured on toledano-rh, 01.12.2026, three
-# runs of 264 lines x 6 epochs (experiments/gpu_vs_cpu): the first epoch, which also prepares
-# the lines, took about 215 s (about 0.75 s per line), each further epoch about 17.4 s (about
-# 0.066 s per line). Reading the held-out lines is not counted. The estimate adds half again
-# on top, since one manuscript is a small sample.
-SECONDS_PER_LINE_PREP = 0.75
+# Training runs on a T4 with 4 cores (modal_app.py). Measured 01.12.2026 (experiments/gpu_vs_cpu):
+# the first epoch, which also starts up and prepares the lines, took about 215 s for 264 lines
+# (toledano-rh, three runs) and 139 s for 36 lines (a synthetic manuscript): about 127 s fixed
+# plus 0.33 s per line. Each further epoch took about 17.4 s for 264 lines (0.066 s per line).
+# Reading the held-out lines is not counted. The estimate adds half again on top, since two
+# manuscripts are a small sample.
+SECONDS_FIXED = 127
+SECONDS_PER_LINE_PREP = 0.33
 SECONDS_PER_LINE_EPOCH = 0.066
 ESTIMATE_MARGIN = 1.5
 USD_PER_SECOND_TRAIN = 0.000164 + 4 * 0.0000131 + 8 * 0.00000222  # T4 + 4 cores + 8 GiB
@@ -131,7 +133,7 @@ def collect(ms_root: Path, slugs: list[str], *, skip_test_pages: bool) -> list[t
 
 
 def estimate(lines: int, epochs: int) -> dict:
-    seconds = lines * (SECONDS_PER_LINE_PREP + epochs * SECONDS_PER_LINE_EPOCH) * ESTIMATE_MARGIN
+    seconds = (SECONDS_FIXED + lines * (SECONDS_PER_LINE_PREP + (epochs - 1) * SECONDS_PER_LINE_EPOCH)) * ESTIMATE_MARGIN
     return {"lines": lines, "epochs": epochs, "seconds": round(seconds),
             "usd": round(seconds * USD_PER_SECOND_TRAIN, 2)}
 

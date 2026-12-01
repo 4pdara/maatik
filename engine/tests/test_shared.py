@@ -52,7 +52,7 @@ def test_plan_needs_a_holdout_and_something_to_train_on():
 
 def test_estimate_grows_with_lines_and_epochs():
     small, big = shared.estimate(100, 6), shared.estimate(1000, 6)
-    assert big["usd"] > small["usd"] > 0 and abs(big["seconds"] - 10 * small["seconds"]) <= 10
+    assert big["usd"] > small["usd"] > 0 and big["seconds"] > small["seconds"]
     assert shared.estimate(1000, 12)["seconds"] > big["seconds"]
 
 
