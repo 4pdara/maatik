@@ -30,7 +30,7 @@ export function NewManuscript({ sharedCount = 0 }: { sharedCount?: number }) {
     }
   }
 
-  if (!open) return <button className="btn btn-primary" onClick={() => setOpen(true)}><Plus size={18} strokeWidth={1.5} /> כתב יד חדש</button>;
+  if (!open) return <button className="btn" onClick={() => setOpen(true)}><Plus size={18} strokeWidth={1.5} /> כתב יד חדש</button>;
   return (
     <form onSubmit={create} className="grid w-full max-w-[560px] gap-3 border border-line bg-surface p-5">
       <label className="grid gap-1"><span>שם כתב היד</span><input name="name" required maxLength={200} autoFocus className="field text-[19px]" /></label>
