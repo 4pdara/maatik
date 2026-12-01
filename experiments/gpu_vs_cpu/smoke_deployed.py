@@ -16,9 +16,14 @@ slugs = sorted(e.path.rsplit("/", 1)[-1] for e in vol.listdir("manuscripts")
                if e.path.rsplit("/", 1)[-1].startswith("synthetic-"))
 print("synthetic manuscripts:", slugs, flush=True)
 if not slugs:
-    print("SMOKE no synthetic manuscript on the volume; nothing run", flush=True)
-    sys.exit(0)
-slug = slugs[-1]
+    # A small one first: 4 pages, 1 test page, 1 epoch on CPU (e2e_synthetic of the deployed engine).
+    e2e = modal.Function.from_name("maatik-engine", "e2e_synthetic").remote(4, 1, 1)
+    print("E2E " + json.dumps({k: e2e.get(k) for k in ("slug", "status", "seconds", "estimated_usd")}), flush=True)
+    if e2e.get("status") != "ok":
+        sys.exit(1)
+    slug = e2e["slug"]
+else:
+    slug = slugs[-1]
 fn = modal.Function.from_name("maatik-engine", "calibrate_manuscript")
 r = fn.remote(slug, 2, 2, "smoke-test")
 m = r.get("metrics") or {}
