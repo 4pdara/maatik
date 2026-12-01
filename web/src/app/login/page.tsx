@@ -58,7 +58,7 @@ export default async function Login({ searchParams }: {
             </p>
             <PasswordField name="site_password" label="סיסמת האתר" autoComplete="off" autoFocus />
             <label className="grid gap-2">
-              <span>שם משתמש (באנגלית, למשל uriel)</span>
+              <span>שם משתמש (באנגלית, למשל yosef)</span>
               <input name="username" required pattern="[a-z0-9][a-z0-9._\-]{1,31}" autoComplete="username"
                      autoCapitalize="off" autoCorrect="off" spellCheck={false} dir="ltr" className="field text-[20px]" />
             </label>

@@ -44,14 +44,14 @@ def test_furniture_kinds_head_folio_catchword():
 
 def test_apply_approves_solid_lines_marks_furniture_and_keeps_engine_reading():
     p = furnished_page()
-    rep = tr.apply([(1, p)], " ".join(TRUTH), file_name="t.docx", by="uri")
+    rep = tr.apply([(1, p)], " ".join(TRUTH), file_name="t.docx", by="yosef")
     body = [l for l in p["lines"] if l["region"] == "main"]
     assert [l["text"] for l in body] == TRUTH
     assert all(l["status"] == "approved" for l in body)
     assert body[3]["engine_text"] == BODY[3]
     regions = {l["text"]: l["region"] for l in p["lines"]}
     assert regions["שחרית של ר״ה"] == "heading" and regions["רמא"] == "folio" and regions["בשמים"] == "catchword"
-    assert p["revision"] == 2 and p["imported"]["revision"] == 2 and p["imported"]["by"] == "uri"
+    assert p["revision"] == 2 and p["imported"]["revision"] == 2 and p["imported"]["by"] == "yosef"
     assert rep["totals"]["approved"] == 4 and rep["totals"]["heading"] == 1
     assert rep["model_alone"]["lines"] == 4 and rep["model_alone"]["cer"] > 0
     assert rep["pages_written"] == 1 and rep["pages_protected"] == []
