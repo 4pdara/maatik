@@ -10,7 +10,8 @@ import modal
 
 DATA = Path("/data")
 app = modal.App("maatik-check-shared")
-image = modal.Image.debian_slim(python_version="3.12").add_local_python_source("maatik_engine")
+image = (modal.Image.debian_slim(python_version="3.12").uv_pip_install("rapidfuzz==3.14.6")
+         .add_local_python_source("maatik_engine"))
 volume = modal.Volume.from_name("maatik-data")
 
 
