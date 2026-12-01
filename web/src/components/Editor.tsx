@@ -39,7 +39,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("side");
   const [zoom, setZoom] = useState(1);
-  const [showOrder, setShowOrder] = useState(false);
+  // Line numbers on the scan: on unless the person turned them off (remembered).
+  const [showOrder, setShowOrder] = useState(true);
   // How the scan is shown, for reading only. Recognition and training always use the scan itself.
   const [view, setView] = useState<ScanFilter>("original");
   // Show, under every line, what the model read on its own where it differs from the text.
@@ -77,6 +78,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     try { const v = localStorage.getItem("maatik-view") as ScanFilter | null; if (v && v in VIEW_LABEL) setView(v); } catch { /* no storage */ }
     try { setShowModel(localStorage.getItem("maatik-show-model") === "1"); } catch { /* no storage */ }
     try { setTogether(localStorage.getItem("maatik-scroll-together") !== "0"); } catch { /* no storage */ }
+    try { setShowOrder(localStorage.getItem("maatik-show-order") !== "0"); } catch { /* no storage */ }
   }, []);
   function changeShowModel(on: boolean) {
     setShowModel(on);
@@ -573,8 +575,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 </select>
               </label>
               <label className="inline-flex cursor-pointer items-center gap-2 text-[15px]">
-                <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={showOrder} onChange={(e) => setShowOrder(e.target.checked)} />
-                סדר קריאה
+                <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={showOrder} onChange={(e) => { setShowOrder(e.target.checked); try { localStorage.setItem("maatik-show-order", e.target.checked ? "1" : "0"); } catch { /* no storage */ } }} />
+                מספרי שורות (סדר קריאה)
               </label>
               <label className="inline-flex cursor-pointer items-center gap-2 text-[15px] max-lg:hidden" title="גלילה בתעתוק מזיזה גם את הסריקה, ולהפך">
                 <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={together}

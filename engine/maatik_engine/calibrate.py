@@ -138,9 +138,9 @@ def build_sets(ms_dir: Path, pages: list[int], split: dict, tmp: Path) -> tuple[
             train_files.append(_write_alto(tp, img, tmp / "train" / f"{n:04d}.xml"))
             train_lines += len(tp["lines"])
     if not train_files:
-        raise ValueError("no approved lines on training pages yet")
+        raise ValueError("עוד אין שורות מאושרות בעמודי האימון. אשר שורות בעמודים שאינם עמודי בדיקה.")
     if not test_files:
-        raise ValueError("no approved lines on test pages yet; approve test pages first")
+        raise ValueError(f"עוד אין שורות מאושרות בעמודי הבדיקה (עמודים {', '.join(map(str, split['test']))}). צריך לאשר בהם שורות כדי למדוד את המודל.")
     return train_files, test_files, train_lines, test_lines
 
 

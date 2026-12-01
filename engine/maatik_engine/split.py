@@ -7,11 +7,18 @@ pages added later are training pages.
 from __future__ import annotations
 
 
+def test_count(n_pages: int, n_test: int = 3) -> int:
+    """How many test pages a manuscript of n_pages gets: n_test (3) from 9 pages on, fewer
+    for a short manuscript, so most of it is left to learn from (1 up to 5 pages, 2 up to 8)."""
+    return min(n_test, max(1, n_pages // 3))
+
+
 def make_split(pages: list[int], n_test: int = 3) -> dict:
     """Spread test pages evenly through the manuscript (not just the first ones)."""
     pages = sorted(set(pages))
-    if len(pages) < n_test + 1:
-        raise ValueError(f"need at least {n_test + 1} pages to split, have {len(pages)}")
+    if len(pages) < 2:
+        raise ValueError("כדי לאמן צריך לפחות 2 עמודים מזוהים: אחד ללמוד ממנו ואחד לבדיקה.")
+    n_test = test_count(len(pages), n_test)
     step = len(pages) / n_test
     test = sorted({pages[int(step * i + step / 2)] for i in range(n_test)})
     return {"test": test, "train": [p for p in pages if p not in test]}

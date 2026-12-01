@@ -49,4 +49,12 @@ def test_split_never_reshuffles():
 
 def test_split_needs_enough_pages():
     with pytest.raises(ValueError):
-        make_split([1, 2, 3], n_test=3)
+        make_split([1], n_test=3)
+
+
+def test_short_manuscripts_get_fewer_test_pages():
+    from maatik_engine.split import test_count
+
+    assert [test_count(n) for n in (2, 3, 5, 6, 8, 9, 30)] == [1, 1, 1, 2, 2, 3, 3]
+    sp = make_split([1, 2, 3])
+    assert len(sp["test"]) == 1 and len(sp["train"]) == 2
