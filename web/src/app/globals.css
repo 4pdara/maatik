@@ -73,6 +73,10 @@ body {
   .ln { fill: transparent; stroke: transparent; stroke-width: 2; cursor: pointer; vector-effect: non-scaling-stroke; }
   .ln:hover { fill: rgba(30, 53, 87, 0.08); stroke: rgba(30, 53, 87, 0.45); }
   .ln-done { fill: rgba(30, 53, 87, 0.05); }
+  /* editing a line's box in the scan */
+  .box-edit { fill: rgba(30, 53, 87, 0.08); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+  .box-handle { fill: var(--surface); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .box-handle:focus { outline: none; fill: var(--accent); }
   .ln-on { fill: rgba(223, 230, 240, 0.55); stroke: var(--accent); stroke-width: 2.5; }
   .ln-manual { stroke-dasharray: 6 4; stroke: rgba(30, 53, 87, 0.5); }
   .ln-deco { stroke-dasharray: 2 4; stroke: rgba(106, 96, 84, 0.6); fill: rgba(106, 96, 84, 0.08); }

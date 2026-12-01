@@ -21,7 +21,7 @@ from pathlib import Path
 
 # transcription_import is recorded but not counted as proofreading: the approvals are the file's.
 KINDS = ("login", "active", "save", "train_start", "recognize_all", "upload", "create_manuscript", "transcription_import",
-         "page_delete", "page_restore")
+         "page_delete", "page_restore", "reread_line")
 
 
 def save_diff(old_lines: list[dict], new_lines: list[dict]) -> dict:

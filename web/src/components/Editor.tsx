@@ -2,16 +2,16 @@
 
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, CheckCheck, ChevronLeft, ChevronRight, Combine, Plus, Scissors, Search, SkipBack, Trash2, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
-import { EngineError, exportUrl, getPage, imageUrl, newLineId, savePage } from "@/lib/api";
-import { clampPoint, columnKinds, drawnLine, mergedGeometry, readingPair, splitGeometry, splitText } from "@/lib/geometry";
+import { Check, CheckCheck, ChevronLeft, ChevronRight, Combine, Crop, Plus, Scissors, Search, SkipBack, Trash2, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
+import { EngineError, exportUrl, getPage, imageUrl, newLineId, rereadLineBox, savePage, waitForJob } from "@/lib/api";
+import { clampPoint, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, Point, Region } from "@/lib/types";
 import { REGION_LABEL } from "@/lib/types";
 import { DoubtContext, MarkedText, firstDoubtSpan, wordMarks } from "./doubt";
 import { LineCards } from "./LineCards";
-import { ScanView } from "./ScanView";
+import { ScanView, type Box4 } from "./ScanView";
 import { SearchDialog } from "./SearchDialog";
 import { TopBar, type BarUser } from "./TopBar";
 import { TrainingDialog } from "./TrainingDialog";
@@ -52,6 +52,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // Fixing the lines the engine found: merge the active line with one the person picks,
   // or cut it in two where the person clicks on the scan.
   const [tool, setTool] = useState<"merge" | "split" | null>(null);
+  // Changing the active line's box on the scan; the engine then reads that line again.
+  const [boxEdit, setBoxEdit] = useState<{ id: string; box: Box4 } | null>(null);
+  const [boxBusy, setBoxBusy] = useState(false);
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
   const [trainOpen, setTrainOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState<string | null>(null);
@@ -368,7 +371,43 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   function startTool(t: "merge" | "split") {
     if (t === "split") setMode("side");
     setDrawing(null);
+    setBoxEdit(null);
     setTool(t);
+  }
+  function startBox() {
+    if (!active) return;
+    setMode("side");
+    setDrawing(null);
+    setTool(null);
+    const b = lineBox(active);
+    setBoxEdit({ id: active.id, box: [Math.round(b.x), Math.round(b.y), Math.round(b.x + b.w), Math.round(b.y + b.h)] });
+  }
+  async function saveBox() {
+    if (!boxEdit || boxBusy) return;
+    setBoxBusy(true);
+    try {
+      if (!(await flush())) { toast.show("לא הצלחתי לשמור קודם את השינויים בעמוד. נסה שוב."); return; }
+      const rev = pageRef.current!.revision;
+      const { job_id } = await rereadLineBox(slug, pageNo, boxEdit.id, rev, boxEdit.box);
+      const r = await waitForJob<{ status: string; revision: number; line?: Line }>(job_id);
+      if (r.status === "conflict" || !r.line) {
+        toast.show("העמוד השתנה בינתיים ממקום אחר. טוען אותו מחדש; נסה שוב.", 6000);
+        await reload();
+        return;
+      }
+      const p = pageRef.current!;
+      const next = { ...p, revision: r.revision, lines: p.lines.map((l) => (l.id === r.line!.id ? r.line! : l)) };
+      pageRef.current = next;
+      setPage(next);
+      history.current = []; // the new box is stored in the engine; an undo could not bring the old one back
+      setBoxEdit(null);
+      toast.show(r.line.engine_text ? `השורה נקראה מחדש: ${r.line.engine_text}` : "השורה נשמרה, אבל המנוע לא קרא בה מילים.", 7000);
+      focusField();
+    } catch (e) {
+      toast.show(`הקריאה מחדש נכשלה: ${(e as Error).message}`, 7000);
+    } finally {
+      setBoxBusy(false);
+    }
   }
   function setLayoutChecked(on: boolean) {
     const p = pageRef.current;
@@ -392,6 +431,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     const inField = (e.target as HTMLElement)?.id === "line-field";
     if (e.key === "Escape" && drawing) { setDrawing(null); toast.show("ההוספה בוטלה."); return; }
     if (e.key === "Escape" && tool) { setTool(null); return; }
+    if (e.key === "Escape" && boxEdit && !boxBusy) { setBoxEdit(null); return; }
     if (e.altKey && e.key === "ArrowDown") { e.preventDefault(); go(idx + 1); return; }
     if (e.altKey && e.key === "ArrowUp") { e.preventDefault(); go(idx - 1); return; }
     if (e.altKey && e.code === "Digit1") { e.preventDefault(); approve(); return; }
@@ -512,6 +552,16 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 <button className="link" onClick={() => setTool(null)}>ביטול</button>
               </div>
             )}
+            {boxEdit && (
+              <div className="flex flex-wrap items-center gap-3 border border-accent bg-accent-tint px-3 py-2 text-[15px]" role="status">
+                <span className="min-w-0 flex-[1_1_260px]">
+                  {boxBusy ? "קורא את השורה מחדש עם המודל של כתב היד…"
+                    : "גרור את הקצוות או הפינות של המסגרת כך שכל השורה בתוכה, ורק היא. הגדלה עוזרת לדייק; החצים מזיזים קצה שנבחר."}
+                </span>
+                <button className="btn btn-primary" onClick={saveBox} disabled={boxBusy}><Check {...ICON} /> {boxBusy ? "קורא…" : "שמור וקרא את השורה מחדש"}</button>
+                <button className="link" onClick={() => setBoxEdit(null)} disabled={boxBusy}>ביטול</button>
+              </div>
+            )}
             {drawing && (
               <div className="flex flex-wrap items-center gap-3 border border-accent bg-accent-tint px-3 py-2 text-[15px]">
                 <span>{drawing.length === 0 ? "לחץ על תחילת השורה החסרה, על קו הכתיבה." : "עכשיו לחץ על סוף השורה."}</span>
@@ -520,7 +570,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             )}
             <ScanView src={scanSrc} width={page.image.width} height={page.image.height} lines={lines}
                       activeId={activeId} zoom={zoom} showOrder={showOrder} drawing={drawing ?? (tool === "split" ? [] : null)} frameRef={scanBox}
-                      onPick={pickLine} onPoint={(pt) => (tool === "split" ? splitAt(pt) : addPoint(pt))} />
+                      onPick={pickLine} onPoint={(pt) => (tool === "split" ? splitAt(pt) : addPoint(pt))}
+                      box={boxEdit && boxEdit.id === activeId ? boxEdit.box : null}
+                      onBox={(b) => setBoxEdit((x) => (x ? { ...x, box: b } : x))} />
           </section>
 
           <section className="flex min-h-0 min-w-0 flex-col gap-3" aria-label="התעתוק">
@@ -543,7 +595,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                         <LineEditor line={active} index={idx} total={lines.length} fieldRef={field} size={22}
                                     onText={editText} onApprove={approve} onUnsure={leaveUnsure} onPrev={() => go(idx - 1)}
                                     onMissing={startDrawing} onDelete={remove} onRegion={setRegion} onUndo={undo}
-                                    onMergeNext={mergeNext} onMergePick={() => startTool("merge")} onSplit={() => startTool("split")} />
+                                    onMergeNext={mergeNext} onMergePick={() => startTool("merge")} onSplit={() => startTool("split")} onBox={startBox} />
                       )} />
           </section>
         </main>
@@ -572,7 +624,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                        <LineEditor line={active} index={idx} total={lines.length} fieldRef={field} size={24} inCard
                                    onText={editText} onApprove={approve} onUnsure={leaveUnsure} onPrev={() => go(idx - 1)}
                                    onMissing={startDrawing} onDelete={remove} onRegion={setRegion} onUndo={undo}
-                                    onMergeNext={mergeNext} onMergePick={() => startTool("merge")} onSplit={() => startTool("split")} />
+                                    onMergeNext={mergeNext} onMergePick={() => startTool("merge")} onSplit={() => startTool("split")} onBox={startBox} />
                      )} />
         </main>
       )}
@@ -649,11 +701,11 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef }
   );
 }
 
-export function LineEditor({ line, index, total, fieldRef, size, inCard = false, onText, onApprove, onUnsure, onPrev, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit }: {
+export function LineEditor({ line, index, total, fieldRef, size, inCard = false, onText, onApprove, onUnsure, onPrev, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox }: {
   line: Line; index: number; total: number; fieldRef: React.RefObject<HTMLTextAreaElement | null>; size: number; inCard?: boolean;
   onText: (t: string) => void; onApprove: () => void; onUnsure: () => void; onPrev: () => void;
   onMissing: () => void; onDelete: () => void; onRegion: (r: Region) => void; onUndo: () => void;
-  onMergeNext: () => void; onMergePick: () => void; onSplit: () => void;
+  onMergeNext: () => void; onMergePick: () => void; onSplit: () => void; onBox?: () => void;
 }) {
   // Grow the field to fit the whole line (also when the width changes).
   useLayoutEffect(() => {
@@ -730,6 +782,11 @@ export function LineEditor({ line, index, total, fieldRef, size, inCard = false,
         </button>
         <button className="btn btn-quiet" onClick={onMergePick}><Combine {...ICON} /> אחד עם שורה שאבחר</button>
         <button className="btn btn-quiet" onClick={onSplit}><Scissors {...ICON} /> פצל לשתיים</button>
+        {onBox && (
+          <button className="btn btn-quiet" onClick={onBox} title="מילה בתחילת השורה או בסופה נשארה מחוץ לשורה? גרור את הקצוות בסריקה, והמנוע יקרא את השורה מחדש">
+            <Crop {...ICON} /> התאם את גבולות השורה
+          </button>
+        )}
       </div>
       <p className="kbd eyebrow m-0 max-sm:hidden">
         <span dir="ltr"><kbd>Enter</kbd></span> מאשר ועובר · <span dir="ltr"><kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></span> בין שורות ·{" "}

@@ -61,6 +61,79 @@ def _nfc(s: str) -> str:
 # ---------------------------------------------------------------- from Kraken
 
 
+def _kraken_words(tl) -> list[dict]:
+    """The words Kraken read on one ALTO TextLine, with confidences and boxes."""
+    words = []
+    for s in tl.findall(f"{_N}String"):
+        wc = s.get("WC")
+        box = None
+        if s.get("HPOS") is not None:
+            box = [int(float(s.get(k))) for k in ("HPOS", "VPOS", "WIDTH", "HEIGHT")]
+        words.append({
+            "text": _nfc(s.get("CONTENT", "")),
+            "confidence": round(float(wc), 4) if wc is not None else None,
+            "box": box,
+            "alternatives": [],
+            "doubtful": wc is not None and float(wc) < UNSURE_BELOW,
+        })
+    return words
+
+
+def kraken_words_by_line_id(alto_xml: str | bytes) -> dict[str, list[dict]]:
+    """Kraken's words per line id, from an ALTO it wrote for lines we gave it (ids kept)."""
+    root = ET.fromstring(alto_xml)
+    return {tl.get("ID"): _kraken_words(tl) for tl in root.iter(f"{_N}TextLine")}
+
+
+def rect_geometry(line: dict, x0: float, y0: float, x1: float, y1: float, width: int, height: int) -> dict:
+    """New geometry for a line whose box the person dragged in the editor: the boundary is the
+    box, and the baseline keeps its shape inside the box, stretched or cut to the box's sides,
+    in the same writing direction as before. The box is clamped to the image."""
+    c = lambda v, hi: int(round(max(0, min(hi, v))))
+    x0, x1 = sorted((c(x0, width), c(x1, width)))
+    y0, y1 = sorted((c(y0, height), c(y1, height)))
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        raise ValueError("the box is too small")
+    old = [list(p) for p in line.get("baseline") or []]
+    rtl = len(old) >= 2 and old[0][0] > old[-1][0]
+    pts = sorted(old, key=lambda p: p[0])
+    default_y = y0 + 0.8 * (y1 - y0)
+
+    def y_at(x: float) -> float:
+        if not pts:
+            return default_y
+        if x <= pts[0][0]:
+            return pts[0][1]
+        if x >= pts[-1][0]:
+            return pts[-1][1]
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            if ax <= x <= bx:
+                return ay if bx == ax else ay + (by - ay) * (x - ax) / (bx - ax)
+        return default_y
+
+    inside = [p for p in pts if x0 < p[0] < x1]
+    base = [[x0, y_at(x0)], *inside, [x1, y_at(x1)]]
+    base = [[int(x), c(y, height)] for x, y in base]
+    # A baseline outside the box (the box was moved up or down) is put back inside it.
+    base = [[x, min(max(y, y0 + (y1 - y0) // 2), y1)] for x, y in base]
+    if rtl:
+        base.reverse()
+    boundary = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+    return {"baseline": base, "boundary": boundary}
+
+
+def apply_reread(line: dict, words: list[dict], model_version: str | None) -> dict:
+    """A line read again by the engine (after its box was changed). What the engine read is
+    replaced; the line's own text too, but only while it is still the engine's earlier reading
+    and not approved: text a person typed or approved, or a transcription, is kept."""
+    new_text = " ".join(w["text"] for w in words)
+    untouched = line.get("status") != "approved" and (line.get("text") or "") == (line.get("engine_text") or "")
+    out = dict(line, words=words, engine_text=new_text, model_version=model_version)
+    if untouched:
+        out["text"] = new_text
+    return out
+
+
 def from_kraken_alto(alto_xml: str | bytes, image_file: str, model_version: str) -> dict:
     """Build a fresh page from Kraken's recognition ALTO. Every line is pending."""
     root = ET.fromstring(alto_xml)
@@ -68,19 +141,7 @@ def from_kraken_alto(alto_xml: str | bytes, image_file: str, model_version: str)
     lines = []
     for order, tl in enumerate(root.iter(f"{_N}TextLine")):
         poly = tl.find(f"./{_N}Shape/{_N}Polygon")
-        words = []
-        for s in tl.findall(f"{_N}String"):
-            wc = s.get("WC")
-            box = None
-            if s.get("HPOS") is not None:
-                box = [int(float(s.get(k))) for k in ("HPOS", "VPOS", "WIDTH", "HEIGHT")]
-            words.append({
-                "text": _nfc(s.get("CONTENT", "")),
-                "confidence": round(float(wc), 4) if wc is not None else None,
-                "box": box,
-                "alternatives": [],
-                "doubtful": wc is not None and float(wc) < UNSURE_BELOW,
-            })
+        words = _kraken_words(tl)
         text = " ".join(w["text"] for w in words)
         lines.append({
             "id": new_line_id(),

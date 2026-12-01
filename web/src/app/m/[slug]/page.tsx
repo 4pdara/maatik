@@ -1,11 +1,11 @@
-import Link from "next/link";
 import { FreshOnReturn } from "@/components/FreshOnReturn";
 import { SignInAgain } from "@/components/SignInAgain";
 import { TopBar } from "@/components/TopBar";
 import { ManuscriptActions } from "@/components/ManuscriptActions";
 import { ManuscriptSettings } from "@/components/ManuscriptSettings";
 import { DoubtRun } from "@/components/DoubtRun";
-import { DeletedPages, PageDelete } from "@/components/PageDelete";
+import { DeletedPages } from "@/components/PageDelete";
+import { PageGrid } from "@/components/PageGrid";
 import { currentUser } from "@/lib/auth-server";
 import { engineFetch, engineJson } from "@/lib/engine-server";
 import type { Manuscript, Models, PageSummary } from "@/lib/types";
@@ -19,12 +19,6 @@ async function optional<T>(path: string): Promise<T | null> {
 
 export const dynamic = "force-dynamic";
 
-function pageState(p: PageSummary): { text: string; cls: string } {
-  if (!p.recognized) return { text: "לא זוהה", cls: "chip" };
-  if (p.lines > 0 && p.approved === p.lines) return { text: "הוגה", cls: "chip chip-ok" };
-  if (p.approved > 0) return { text: "בהגהה", cls: "chip" };
-  return { text: "טרם הוגה", cls: "chip" };
-}
 
 export default async function ManuscriptPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -100,39 +94,7 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
         )}
         <ManuscriptSettings slug={slug} scriptType={ms.script_type ?? null} permission={ms.training_permission ?? "none"}
                             isAdmin={user.role === "admin"} />
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-5 max-sm:grid-cols-2 max-sm:gap-3">
-          {pages.map((p) => {
-            const st = pageState(p);
-            const inner = (
-              <>
-                <div className="aspect-[2/3] overflow-hidden border border-line bg-scan">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/api/engine/v1/manuscripts/${slug}/pages/${p.page}/thumb`} alt={`סריקת עמוד ${p.page}`}
-                       loading="lazy" className="h-full w-full object-cover" />
-                </div>
-                <div className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="font-text text-[19px] font-medium">עמוד {p.page}</span>
-                  {p.label && <span className="eyebrow">{p.label}</span>}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <span className={st.cls}>{st.text}</span>
-                  {p.test && <span className="chip chip-test" title="לא נכנס לאימון. משמש למדידה.">עמוד בדיקה</span>}
-                </div>
-                {p.recognized && <span className="eyebrow num">אושרו {p.approved} מתוך {p.lines}</span>}
-              </>
-            );
-            return (
-              <li key={p.page} className="grid content-start gap-1">
-                {p.recognized ? (
-                  <Link href={`/m/${slug}/p/${p.page}`} className="grid gap-2 text-ink no-underline hover:[&_div:first-child]:border-accent">{inner}</Link>
-                ) : (
-                  <div className="grid gap-2 opacity-70">{inner}</div>
-                )}
-                {user.role === "admin" && <PageDelete slug={slug} page={p.page} label={p.label} approved={p.approved} test={p.test} />}
-              </li>
-            );
-          })}
-        </ul>
+        <PageGrid slug={slug} pages={pages} isAdmin={user.role === "admin"} />
         {user.role === "admin" && <DeletedPages slug={slug} pages={ms.deleted_pages ?? []} />}
       </main>
     </>

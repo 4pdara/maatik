@@ -43,6 +43,24 @@ export const recognizeAll = (slug: string) =>
 export const recognizePage = (slug: string, page: number) =>
   call<{ job_id: string }>(`v1/manuscripts/${slug}/pages/${page}/recognize`, { method: "POST" });
 
+/** A line's new box (image pixels), after which the engine reads that line again (a job). */
+export const rereadLineBox = (slug: string, page: number, lineId: string, revision: number, box: [number, number, number, number]) =>
+  call<{ job_id: string }>(`v1/manuscripts/${slug}/pages/${page}/lines/${lineId}/box`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision, box }),
+  });
+
+/** Ask about a job until it is done (about every second, at most `limitMs`). */
+export async function waitForJob<T>(jobId: string, limitMs = 5 * 60_000): Promise<T> {
+  const until = Date.now() + limitMs;
+  for (let wait = 700; Date.now() < until; wait = Math.min(2000, wait + 200)) {
+    await new Promise((ok) => setTimeout(ok, wait));
+    const j = await call<{ status: string; result?: T; error?: string }>(`v1/jobs/${jobId}`);
+    if (j.status === "done") return j.result as T;
+    if (j.status === "failed") throw new EngineError(500, j.error ?? "העבודה נכשלה");
+  }
+  throw new EngineError(504, "המנוע לא סיים בזמן. נסה שוב בעוד רגע.");
+}
+
 export function newLineId(): string {
   const b = new Uint8Array(6);
   crypto.getRandomValues(b);

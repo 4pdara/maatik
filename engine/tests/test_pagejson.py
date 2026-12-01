@@ -100,3 +100,39 @@ def test_kraken_parses_our_alto(page, tmp_path):
     assert texts == sorted(["שלום עליכם", "תוספת"])
     first = next(l for l in lines if l.text == "שלום עליכם")
     assert [list(p) for p in first.baseline] == [[700, 60], [100, 62]]
+
+
+def test_rect_geometry_keeps_baseline_direction_and_shape():
+    from maatik_engine.pagejson import rect_geometry
+
+    line = {"baseline": [[900, 180], [500, 190], [200, 186]],
+            "boundary": [[200, 120], [900, 120], [900, 200], [200, 200]]}
+    g = rect_geometry(line, 1000, 110, 150, 205, 1200, 800)  # widened on both sides, corners in any order
+    assert g["boundary"] == [[150, 110], [1000, 110], [1000, 205], [150, 205]]
+    assert g["baseline"][0][0] == 1000 and g["baseline"][-1][0] == 150  # still right to left
+    assert [500, 190] in g["baseline"]  # the inner point is kept
+    assert all(110 <= y <= 205 for _, y in g["baseline"])
+
+
+def test_rect_geometry_clamps_and_refuses_tiny_boxes():
+    import pytest
+
+    from maatik_engine.pagejson import rect_geometry
+
+    g = rect_geometry({"baseline": [[10, 50], [90, 50]]}, -20, 0, 2000, 60, 1000, 800)
+    assert g["boundary"][1][0] == 1000 and g["boundary"][0][0] == 0
+    with pytest.raises(ValueError):
+        rect_geometry({"baseline": []}, 10, 10, 12, 50, 1000, 800)
+
+
+def test_apply_reread_keeps_text_a_person_gave():
+    from maatik_engine.pagejson import apply_reread
+
+    words = [{"text": "דרוש"}, {"text": "לחג"}, {"text": "הסוכות"}]
+    raw = {"text": "לחג הסוכות", "engine_text": "לחג הסוכות", "status": "pending", "words": []}
+    assert apply_reread(raw, words, "v1")["text"] == "דרוש לחג הסוכות"
+    typed = dict(raw, text="לחג הסכות")
+    assert apply_reread(typed, words, "v1")["text"] == "לחג הסכות"
+    approved = dict(raw, status="approved")
+    r = apply_reread(approved, words, "v1")
+    assert r["text"] == "לחג הסוכות" and r["engine_text"] == "דרוש לחג הסוכות" and r["model_version"] == "v1"

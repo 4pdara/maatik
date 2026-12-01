@@ -284,6 +284,65 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
     return record
 
 
+def _active_weights(slug: str) -> tuple[Path, str]:
+    """The model that reads this manuscript now, and its name (as recognize(model="active"))."""
+    from maatik_engine import shared
+    from maatik_engine.calibrate import active_model_path
+
+    manuscript = _read_json(_ms_dir(slug) / "manuscript.json", {})
+    start, start_label = shared.fallback(SHARED, manuscript, MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"],
+                                         f"base:{DEFAULT_MODEL}")
+    weights, name = active_model_path(_ms_dir(slug), manuscript, start)
+    return weights, (name if name != "base" else start_label)
+
+
+@app.function(volumes={DATA.as_posix(): volume}, cpu=WORKER_CPU, memory=WORKER_MEMORY_MIB, timeout=600)
+def reread_line(slug: str, page: int, line_id: str, box: list[float], revision: int,
+                started_by: str | None = None) -> dict:
+    """A line's box was changed in the editor: store the new outline and read that line again
+    with the manuscript's current model. Only this line changes."""
+    import tempfile
+
+    from maatik_engine import pagejson as pj
+    from maatik_engine.recognize import reread_lines
+
+    t0 = time.monotonic()
+    volume.reload()
+    path = _page_dir(slug) / f"{page:04d}.json"
+    current = _read_json(path)
+    if current is None:
+        raise FileNotFoundError("page not recognised yet")
+    if current["revision"] != revision:
+        return {"status": "conflict", "revision": current["revision"]}
+    idx = next((i for i, l in enumerate(current["lines"]) if l["id"] == line_id), None)
+    if idx is None:
+        raise ValueError("no such line")
+    W, H = current["image"]["width"], current["image"]["height"]
+    line = dict(current["lines"][idx], **pj.rect_geometry(current["lines"][idx], *box, W, H))
+    current["lines"][idx] = line
+    weights, model_version = _active_weights(slug)
+    record = {"kind": "reread-line", "slug": slug, "page": page, "line": line_id, "model": model_version,
+              "started_by": started_by, "started_at": datetime.now(timezone.utc).isoformat(),
+              "worker": {"cpu": WORKER_CPU, "memory_mib": WORKER_MEMORY_MIB}}
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            words = reread_lines(current, [line_id], _page_dir(slug) / current["image"]["file"], weights,
+                                 Path(tmp), threads=int(WORKER_CPU))[line_id]
+        current["lines"][idx] = pj.apply_reread(line, words, model_version)
+        current["revision"] += 1
+        _write_json(path, current)
+        record.update(status="ok", words=len(words))
+    except Exception as e:  # noqa: BLE001
+        record.update(status="failed", error=str(e)[:2000])
+        raise
+    finally:
+        seconds = round(time.monotonic() - t0, 2)
+        record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds))
+        _log_run(slug, record)
+        volume.commit()
+    return {"status": "ok", "revision": current["revision"], "line": current["lines"][idx]}
+
+
 @app.function(
     volumes={DATA.as_posix(): volume}, cpu=WORKER_CPU, memory=WORKER_MEMORY_MIB, timeout=3600
 )
@@ -1335,6 +1394,49 @@ def api():
         log(request, "page_restore", slug=slug, page=page)
         volume.commit()
         return entry
+
+    @web.post("/v1/manuscripts/{slug}/pages/{page}/lines/{line_id}/box")
+    async def set_line_box(slug: str, page: int, line_id: str, request: Request):
+        """New box for a line (dragged in the editor), then the engine reads that line again.
+        Body: {"revision": n, "box": [x0, y0, x1, y1]} in image pixels. Returns a job id; the
+        job's result is {"status": "ok", "revision", "line"} or {"status": "conflict", "revision"}."""
+        check(slug, page)
+        if not re.fullmatch(r"l_[0-9a-f]{12}", line_id):
+            raise HTTPException(status_code=400, detail="bad line id")
+        body = await request.json()
+        box = body.get("box")
+        if not (isinstance(box, list) and len(box) == 4 and all(isinstance(v, (int, float)) for v in box)):
+            raise HTTPException(status_code=422, detail="box must be [x0, y0, x1, y1]")
+        if not isinstance(body.get("revision"), int):
+            raise HTTPException(status_code=422, detail="revision missing")
+        # A job, as for recognition: the request returns at once (this container serves one
+        # request at a time), and the editor asks /v1/jobs/{id} until the line is read.
+        call = reread_line.spawn(slug, page, line_id, box, body["revision"], actor(request))
+        log(request, "reread_line", slug=slug, page=page)
+        return {"job_id": call.object_id}
+
+    @web.post("/v1/manuscripts/{slug}/pages/delete")
+    async def delete_pages(slug: str, request: Request):
+        """Move several pages aside at once (admin only). Body: {"pages": [n, ...]}."""
+        from maatik_engine import pagestore
+
+        check_slug(slug)
+        body = await request.json()
+        pages = body.get("pages")
+        if not (isinstance(pages, list) and 0 < len(pages) <= 500 and all(isinstance(n, int) and 1 <= n <= 9999 for n in pages)):
+            raise HTTPException(status_code=422, detail="pages must be a list of page numbers")
+        fresh(0)
+        who = require_admin(request, load_users())
+        done, missing = [], []
+        for n in sorted(set(pages)):
+            try:
+                done.append(pagestore.delete_page(_ms_dir(slug), n, by=who))
+            except FileNotFoundError:
+                missing.append(n)
+        for e in done:
+            log(request, "page_delete", slug=slug, page=e["page"])
+        volume.commit()
+        return {"deleted": [e["page"] for e in done], "missing": missing}
 
     @web.get("/v1/manuscripts/{slug}/pages")
     def list_pages(slug: str):

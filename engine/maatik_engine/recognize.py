@@ -67,3 +67,26 @@ def summarize_alto(path: Path, sample_lines: int = 5) -> dict:
         "words_unsure": sum(c < UNSURE_BELOW for c in confs),
         "sample_lines": sample,
     }
+
+
+def reread_lines(page: dict, line_ids: list[str], image: Path, model: Path, work: Path, *,
+                 threads: int = 2, device: str = "cpu") -> dict[str, list[dict]]:
+    """Read only the given lines of a page again, inside their current outlines (no new line
+    finding). Returns Kraken's words per line id."""
+    from . import pagejson as pj
+
+    want = set(line_ids)
+    sub = dict(page, lines=[l for l in page["lines"] if l["id"] in want])
+    if not sub["lines"]:
+        raise ValueError("no such line on the page")
+    sub["image"] = dict(page["image"], file=str(image))
+    work.mkdir(parents=True, exist_ok=True)
+    src, out = work / "in.xml", work / "out.xml"
+    src.write_text(pj.to_alto(sub), encoding="utf-8")
+    cmd = ["kraken", "-r", "-d", device, "--threads", str(threads), "-f", "alto", "-a",
+           "-i", str(src), str(out), "ocr", "-m", str(model), "--base-dir", "R"]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(f"kraken failed (exit {proc.returncode}): {proc.stderr[-1500:] or proc.stdout[-1500:]}")
+    got = pj.kraken_words_by_line_id(out.read_text(encoding="utf-8"))
+    return {i: got.get(i, []) for i in line_ids}
