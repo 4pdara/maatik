@@ -15,7 +15,7 @@ const ALLOWED: Record<string, RegExp[]> = {
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/(image|thumb)$`),
     /^v1\/jobs\/fc-[A-Za-z0-9]+$/,
-    /^v1\/(stats|users|shared-models|lexicon)$/,
+    /^v1\/(stats|users|shared-models|lexicon|invites)$/,
   ],
   PUT: [
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}$`), new RegExp(`^v1/manuscripts/${SLUG}/meta$`),
@@ -23,14 +23,14 @@ const ALLOWED: Record<string, RegExp[]> = {
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/image$`),
   ],
   POST: [
-    /^v1\/(users|activity|manuscripts|lexicon)$/,
+    /^v1\/(users|activity|manuscripts|lexicon|invites)$/,
     /^v1\/shared-models\/(general|script-[a-z_]+)\/train$/,
     new RegExp(`^v1/manuscripts/${SLUG}/(calibrate|recognize-all|replace|error-report|transcription|doubt)$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/(recognize|reading-order|restore)$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/lines/l_[0-9a-f]{12}/box$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/delete$`),
   ],
-  DELETE: [new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}$`)],
+  DELETE: [new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}$`), /^v1\/invites\/[0-9a-f]{8}$/],
 };
 
 async function pass(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {

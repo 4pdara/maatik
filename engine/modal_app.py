@@ -872,6 +872,90 @@ def api():
         volume.commit()
         return usr.public(users[body["username"]])
 
+    INVITES = DATA / "invites.json"
+
+    @web.get("/v1/invites")
+    def list_invites(request: Request):
+        """Invite links (admin): open, used, revoked or expired. Never the secrets."""
+        from maatik_engine import invites
+
+        fresh(0)
+        require_admin(request, load_users())
+        return [invites.public(i) for i in _read_json(INVITES, [])][::-1]
+
+    @web.post("/v1/invites")
+    async def create_invite(request: Request):
+        """A new invite link (admin). The secret is returned once and only its hash is kept."""
+        from maatik_engine import invites
+
+        body = await request.json()
+        fresh(0)
+        who = require_admin(request, load_users())
+        try:
+            token, inv = invites.new_invite(body.get("role", "editor"), who, int(body.get("days", 7)), str(body.get("note", "")))
+        except (ValueError, TypeError) as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        all_inv = _read_json(INVITES, [])
+        all_inv.append(inv)
+        _write_json(INVITES, all_inv[-200:])
+        log(request, "invite_create", role=inv["role"])
+        volume.commit()
+        return {"token": token, "invite": invites.public(inv)}
+
+    @web.delete("/v1/invites/{invite_id}")
+    def revoke_invite(invite_id: str, request: Request):
+        from maatik_engine import invites
+
+        fresh(0)
+        require_admin(request, load_users())
+        all_inv = _read_json(INVITES, [])
+        inv = next((i for i in all_inv if i["id"] == invite_id), None)
+        if not inv:
+            raise HTTPException(status_code=404, detail="אין הזמנה כזו")
+        inv["revoked"] = True
+        _write_json(INVITES, all_inv)
+        volume.commit()
+        return invites.public(inv)
+
+    @web.post("/v1/invites/check")
+    async def check_invite(request: Request):
+        """For the website's sign-up page: is this link still good, and for which role."""
+        from maatik_engine import invites
+
+        body = await request.json()
+        fresh(0)
+        inv = invites.find(_read_json(INVITES, []), body.get("token", ""))
+        st = invites.state(inv) if inv else "unknown"
+        if st != "open":
+            raise HTTPException(status_code=410, detail=st)
+        return {"role": inv["role"], "expires_at": inv["expires_at"], "note": inv["note"]}
+
+    @web.post("/v1/invites/redeem")
+    async def redeem_invite(request: Request):
+        """Sign up with an invite link: makes the user with the invite's role, and uses the link up."""
+        from maatik_engine import invites
+
+        body = await request.json()
+        fresh(0)
+        all_inv = _read_json(INVITES, [])
+        inv = invites.find(all_inv, body.get("token", ""))
+        if not inv or invites.state(inv) != "open":
+            raise HTTPException(status_code=410, detail="הקישור כבר לא בתוקף. בקש קישור חדש.")
+        users = load_users()
+        username = str(body.get("username", "")).strip().lower()
+        problem = usr.validate_new(username, body.get("display_name", ""), body.get("password", ""), inv["role"])
+        if problem:
+            raise HTTPException(status_code=422, detail=problem)
+        if username in users:
+            raise HTTPException(status_code=409, detail="שם המשתמש תפוס. בחר שם אחר.")
+        users[username] = usr.new_user(username, body["display_name"], body["password"], inv["role"], f"invite:{inv['created_by']}")
+        inv["used_by"], inv["used_at"] = username, usr.now_iso()
+        save_users(users)
+        _write_json(INVITES, all_inv)
+        log(None, "invite_used", user=username, role=inv["role"])
+        volume.commit()
+        return usr.public(users[username])
+
     @web.put("/v1/users/{username}")
     async def update_user(username: str, request: Request):
         """An admin changes anything; a user may change their own name and password."""
