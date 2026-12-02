@@ -1,0 +1,28 @@
+name: line-ink
+
+# Numbers only: ink inside each found line's box (experiments/line_ink). Read-only.
+
+on:
+  push:
+    paths:
+      - "experiments/line_ink/**"
+      - ".github/workflows/line-ink.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ink:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run experiments/line_ink/app.py --pages ms-20261202-3599:5,ms-20261202-3599:4,ms-20261202-3599:16
