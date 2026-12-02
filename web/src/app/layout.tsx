@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource/david-libre/400.css";
-import "@fontsource/david-libre/500.css";
-import "@fontsource/david-libre/700.css";
+import "@fontsource/ibm-plex-sans-hebrew/400.css";
+import "@fontsource/ibm-plex-sans-hebrew/500.css";
+import "@fontsource/ibm-plex-sans-hebrew/600.css";
+import "@fontsource/ibm-plex-sans-hebrew/700.css";
 import "@fontsource/frank-ruhl-libre/400.css";
 import "@fontsource/frank-ruhl-libre/500.css";
 import "@fontsource/frank-ruhl-libre/700.css";

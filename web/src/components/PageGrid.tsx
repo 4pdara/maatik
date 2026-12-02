@@ -8,12 +8,17 @@ import type { PageSummary } from "@/lib/types";
 
 const ICON = { size: 18, strokeWidth: 1.5 } as const;
 
-function pageState(p: PageSummary): { text: string; cls: string } {
-  if (!p.recognized) return { text: "לא זוהה", cls: "chip" };
-  if (p.lines > 0 && p.approved === p.lines) return { text: "הוגה", cls: "chip chip-ok" };
-  if (p.approved > 0) return { text: "בהגהה", cls: "chip" };
-  return { text: "טרם הוגה", cls: "chip" };
+type State = "new" | "work" | "done" | "unread";
+const STATE_TEXT: Record<State, string> = { new: "טרם הוגה", work: "בהגהה", done: "הוגה", unread: "לא זוהה" };
+function stateOf(p: PageSummary): State {
+  if (!p.recognized) return "unread";
+  if (p.lines > 0 && p.approved === p.lines) return "done";
+  return p.approved > 0 ? "work" : "new";
 }
+const STATE_CLS: Record<State, string> = {
+  done: "chip chip-ok font-semibold", work: "chip border-transparent bg-accent-tint text-ink", new: "chip", unread: "chip border-dashed",
+};
+type Filter = "all" | State | "test";
 
 /** The pages of a manuscript. An admin can tick pages (Shift+click for a range) and delete
  *  them together; they disappear at once, and the engine moves them aside in one request. */
@@ -26,7 +31,13 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const lastClicked = useRef<number | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const shown = pages.filter((p) => !gone.has(p.page));
+  const [filter, setFilter] = useState<Filter>("all");
+  const present = pages.filter((p) => !gone.has(p.page));
+  const shown = present.filter((p) => filter === "all" || (filter === "test" ? p.test : stateOf(p) === filter));
+  const counts: Record<Filter, number> = {
+    all: present.length, new: 0, work: 0, done: 0, unread: 0, test: present.filter((p) => p.test).length,
+  };
+  present.forEach((p) => { counts[stateOf(p)]++; });
 
   // Pages the server no longer lists are really gone: forget them.
   useEffect(() => {
@@ -104,49 +115,66 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
           )}
         </div>
       )}
-      {isAdmin && shown.length > 1 && chosen.length === 0 && (
-        <p className="eyebrow mb-3 mt-0">לבחירת כמה עמודים: סמן את התיבה שעל העמוד. Shift+לחיצה בוחר טווח.</p>
-      )}
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-5 max-sm:grid-cols-2 max-sm:gap-3">
+      <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="סינון לפי מצב">
+        {(["all", "new", "work", "done", "test", "unread"] as Filter[]).filter((f) => f === "all" || counts[f] > 0).map((f) => (
+          <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}
+                  className={`btn min-h-9 gap-1.5 px-3 text-[15px] ${filter === f ? "border-accent bg-accent-tint font-semibold" : ""}`}>
+            {f === "all" ? "הכול" : f === "test" ? "עמודי בדיקה" : STATE_TEXT[f]} <span className="num text-muted">{counts[f]}</span>
+          </button>
+        ))}
+        {isAdmin && shown.length > 1 && chosen.length === 0 && (
+          <span className="eyebrow ms-auto max-sm:ms-0">לבחירת כמה עמודים: סמן את התיבה. Shift+לחיצה בוחר טווח.</span>
+        )}
+      </div>
+      {shown.length === 0 && <p className="border border-line bg-surface p-4 text-muted">אין עמודים במצב הזה.</p>}
+      {shown.length > 0 && (
+      <div className="border border-line bg-surface">
+        <div className="grid grid-cols-[32px_52px_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.6fr)_88px] items-center gap-4 border-b border-line px-4 py-2 text-[13px] text-muted max-md:hidden" aria-hidden="true">
+          <span /><span>סריקה</span><span>עמוד</span><span>מצב</span><span>שורות מאושרות</span><span />
+        </div>
+        <ul className="m-0 list-none p-0">
         {shown.map((p) => {
-          const st = pageState(p);
+          const st = stateOf(p);
           const on = picked.has(p.page);
-          const inner = (
-            <>
-              <div className={`aspect-[2/3] overflow-hidden border bg-scan ${on ? "border-accent outline outline-2 outline-accent" : "border-line"}`}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/api/engine/v1/manuscripts/${slug}/pages/${p.page}/thumb`} alt={`סריקת עמוד ${p.page}`}
-                     loading="lazy" className="h-full w-full object-cover" />
-              </div>
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                <span className="font-text text-[19px] font-medium">עמוד {p.page}</span>
-                {p.label && <bdi className="eyebrow">{p.label}</bdi>}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <span className={st.cls}>{st.text}</span>
-                {p.test && <span className="chip chip-test" title="לא נכנס לאימון. משמש למדידה.">עמוד בדיקה</span>}
-              </div>
-              {p.recognized && <span className="eyebrow num">אושרו {p.approved} מתוך {p.lines}</span>}
-            </>
-          );
+          const share = p.lines ? Math.round((100 * p.approved) / p.lines) : 0;
+          const href = `/m/${slug}/p/${p.page}`;
           return (
-            <li key={p.page} className="relative">
-              {p.recognized ? (
-                <Link href={`/m/${slug}/p/${p.page}`} className="grid gap-2 text-ink no-underline hover:[&_div:first-child]:border-accent">{inner}</Link>
-              ) : (
-                <div className="grid gap-2 opacity-70">{inner}</div>
-              )}
-              {isAdmin && (
-                <label className="absolute top-0 start-0 grid h-11 w-11 cursor-pointer place-items-center">
-                  <input type="checkbox" className="h-5 w-5 accent-[var(--accent)]" checked={on}
+            <li key={p.page} className={`grid grid-cols-[32px_52px_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.6fr)_88px] items-center gap-4 border-b border-line px-4 py-2 last:border-b-0 max-md:grid-cols-[28px_44px_minmax(0,1fr)_auto] max-md:gap-x-3 max-md:gap-y-1.5 ${on ? "bg-accent-tint" : ""}`}>
+              <span className="grid place-items-center">
+                {isAdmin && (
+                  <input type="checkbox" className="h-5 w-5 cursor-pointer accent-[var(--accent)]" checked={on}
                          onChange={() => {}} onClick={(e) => toggle(p.page, e.shiftKey)}
                          aria-label={`בחר את עמוד ${p.page}`} />
-                </label>
-              )}
+                )}
+              </span>
+              <span className="block h-[64px] w-[48px] overflow-hidden border border-line bg-scan max-md:h-[56px] max-md:w-[42px]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/api/engine/v1/manuscripts/${slug}/pages/${p.page}/thumb`} alt="" loading="lazy" className="h-full w-full object-cover" />
+              </span>
+              <span className="grid min-w-0">
+                {p.recognized ? <Link href={href} className="font-text text-[19px] font-medium text-ink no-underline hover:underline">עמוד <span className="num">{p.page}</span></Link>
+                              : <span className="font-text text-[19px] font-medium text-muted">עמוד <span className="num">{p.page}</span></span>}
+                {p.label && <bdi className="eyebrow truncate text-[13px]">{p.label}</bdi>}
+              </span>
+              <span className="flex flex-wrap gap-1.5 max-md:justify-end">
+                <span className={STATE_CLS[st]}>{STATE_TEXT[st]}</span>
+                {p.test && <span className="chip chip-test" title="לא נכנס לאימון. משמש למדידה.">בדיקה</span>}
+              </span>
+              <span className="flex items-center gap-3 text-[14px] text-muted max-md:col-start-3 max-md:col-end-5">
+                {p.recognized && <>
+                  <span className="block h-1 flex-1 bg-line" aria-hidden="true"><span className="block h-full bg-accent" style={{ width: `${share}%` }} /></span>
+                  <span className="num whitespace-nowrap">{p.approved}/{p.lines}</span>
+                </>}
+              </span>
+              <span className="text-end max-md:hidden">
+                {p.recognized && <Link href={href} className="link">{st === "done" ? "פתח" : "הגה"}</Link>}
+              </span>
             </li>
           );
         })}
-      </ul>
+        </ul>
+      </div>
+      )}
       {ask && (
         <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) setAsk(false); }}>
           <div className="dialog max-w-[520px]" role="dialog" aria-modal="true" aria-labelledby="del-title">
