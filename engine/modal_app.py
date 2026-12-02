@@ -211,12 +211,10 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
     from maatik_engine.calibrate import active_model_path
     from maatik_engine.recognize import recognize_page
 
-    from maatik_engine import orient
-
     t0 = time.monotonic()
     volume.reload()
     pages = _page_dir(slug)
-    img = orient.current_image(pages, page)  # a turned copy if the page was turned
+    img = pages / f"{page:04d}.jpg"
     if not img.exists():
         raise FileNotFoundError(f"{slug}/{page:04d}.jpg not found")
     if model == "active":
@@ -1524,41 +1522,9 @@ def api():
         volume.commit()
         return {"deleted": [e["page"] for e in done], "missing": missing}
 
-    @web.post("/v1/manuscripts/{slug}/pages/rotate")
-    async def rotate_pages(slug: str, request: Request):
-        """Turn pages (a scan that came in sideways) and read them again.
-        Body: {"pages": [n, ...], "by": 90 | -90 | 180} (clockwise). Pages with work in them are
-        not turned: their lines would no longer fit the image."""
-        from maatik_engine import orient
-
-        check_slug(slug)
-        body = await request.json()
-        pages = body.get("pages")
-        by = body.get("by")
-        if by not in (90, -90, 180, 270) or not (isinstance(pages, list) and 0 < len(pages) <= 500
-                                                 and all(isinstance(n, int) and 1 <= n <= 9999 for n in pages)):
-            raise HTTPException(status_code=422, detail="pages: a list of page numbers; by: 90, -90 or 180")
-        fresh(0)
-        d = _page_dir(slug)
-        jobs, has_work, missing = {}, [], []
-        for n in sorted(set(pages)):
-            if not (d / f"{n:04d}.jpg").exists():
-                missing.append(n)
-                continue
-            if not _page_is_untouched(_read_json(d / f"{n:04d}.json")):
-                has_work.append(n)
-                continue
-            orient.set_turn(d, n, orient.current_turn(d, n) + by, auto=False)
-            jobs[str(n)] = None
-        volume.commit()
-        for n in jobs:
-            jobs[n] = recognize.spawn(slug, int(n), "active").object_id
-        log(request, "page_rotate", slug=slug, pages=[int(n) for n in jobs], by=by)
-        return {"jobs": jobs, "has_work": has_work, "missing": missing}
-
     @web.get("/v1/manuscripts/{slug}/pages")
     def list_pages(slug: str):
-        from maatik_engine import orient
+        from maatik_engine.pagejson import poor_lines
 
         check(slug, 1)
         fresh()
@@ -1571,8 +1537,7 @@ def api():
             lines = pg["lines"] if pg else []
             n = int(img.stem)
             out.append({"page": n, "label": labels.get(str(n)), "test": n in test,
-                        "image": orient.current_image(_page_dir(slug), n).name, "turn": orient.current_turn(_page_dir(slug), n),
-                        "sideways": orient.looks_sideways(pg) if pg else False,
+                        "poor_lines": poor_lines(pg) if pg else False,
                         "recognized": pg is not None, "lines": len(lines),
                         "approved": sum(l["status"] == "approved" for l in lines),
                         "revision": pg["revision"] if pg else None})
@@ -1674,15 +1639,12 @@ def api():
 
         if filter != "original" and filter not in flt.FILTERS:
             raise HTTPException(status_code=400, detail="unknown filter")
-        from maatik_engine import orient
-
         check(slug, page)
-        path = orient.current_image(_page_dir(slug), page)  # a turned copy if the page was turned
+        path = _page_dir(slug) / f"{page:04d}.jpg"
         # Scans never change, so reload the volume only for a scan this container has not seen.
         # (Reloading on every request, with several requests in flight, made files look missing.)
         if not path.exists():
             fresh()
-            path = orient.current_image(_page_dir(slug), page)
         if not path.exists():
             raise HTTPException(status_code=404, detail="no such page")
         if filter == "original":
@@ -1700,17 +1662,13 @@ def api():
         """A small copy of the scan for page lists (made once, kept next to the scan)."""
         from PIL import Image
 
-        from maatik_engine import orient
-
         check(slug, page)
-        src = orient.current_image(_page_dir(slug), page)
-        thumb = src.with_name(src.stem + ".thumb.jpg")
+        src = _page_dir(slug) / f"{page:04d}.jpg"
+        thumb = _page_dir(slug) / f"{page:04d}.thumb.jpg"
         if thumb.exists():
             return Response(thumb.read_bytes(), media_type="image/jpeg")
         if not src.exists():
             fresh()
-            src = orient.current_image(_page_dir(slug), page)
-            thumb = src.with_name(src.stem + ".thumb.jpg")
         if not src.exists():
             raise HTTPException(status_code=404, detail="no such page")
         if not thumb.exists():

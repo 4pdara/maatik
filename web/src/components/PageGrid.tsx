@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { RefreshCw, RotateCcw, RotateCw, Trash2, X } from "lucide-react";
+import { RefreshCw, Trash2, X } from "lucide-react";
 import { waitForJob } from "@/lib/api";
 import type { PageSummary } from "@/lib/types";
 
@@ -72,9 +72,9 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
   const approvedIn = chosen.reduce((a, p) => a + p.approved, 0);
   const testIn = chosen.filter((p) => p.test).length;
 
-  // Pages turned and being read again (the thumbnail and lines change when they are done).
+  // Pages being read again (their lines change when they are done).
   const [turning, setTurning] = useState<Set<number>>(new Set());
-  const sideways = shown.filter((p) => p.sideways && !turning.has(p.page));
+  const poor = shown.filter((p) => p.poor_lines && !turning.has(p.page));
 
   // Read the chosen pages again with the engine (pages with work in them are kept as they are).
   async function reread() {
@@ -94,29 +94,6 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
       startTransition(() => router.refresh());
     } catch (e) {
       setMsg({ ok: false, text: `הקריאה מחדש נכשלה: ${(e as Error).message}` });
-    } finally {
-      setTurning((t) => new Set([...t].filter((n) => !nums.includes(n))));
-    }
-  }
-
-  async function rotate(by: 90 | -90) {
-    const nums = chosen.map((p) => p.page);
-    setPicked(new Set());
-    setTurning((t) => new Set([...t, ...nums]));
-    try {
-      const r = await fetch(`/api/engine/v1/manuscripts/${slug}/pages/rotate`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pages: nums, by }),
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `שגיאה ${r.status}`);
-      const kept: number[] = d.has_work ?? [];
-      setMsg({ ok: true, text: `מסובב וקורא מחדש ${Object.keys(d.jobs).length} עמודים…${kept.length ? ` עמודים ${kept.join(", ")} לא סובבו, כי כבר יש בהם עבודה.` : ""}` });
-      setTurning((t) => new Set([...t].filter((n) => !kept.includes(n))));
-      await Promise.all(Object.values(d.jobs as Record<string, string>).map((j) => waitForJob(j).catch(() => null)));
-      setMsg({ ok: true, text: "העמודים סובבו ונקראו מחדש." });
-      startTransition(() => router.refresh());
-    } catch (e) {
-      setMsg({ ok: false, text: `הסיבוב נכשל: ${(e as Error).message}` });
     } finally {
       setTurning((t) => new Set([...t].filter((n) => !nums.includes(n))));
     }
@@ -155,12 +132,6 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
               <button className="btn bg-paper" onClick={reread} title="המנוע ימצא את השורות ויקרא את העמוד מחדש, עם המודל הנוכחי. עמוד שכבר עבדת עליו לא משתנה.">
                 <RefreshCw {...ICON} /> זהה מחדש
               </button>
-              <button className="btn btn-quiet btn-icon" onClick={() => rotate(90)} aria-label="סובב 90 מעלות עם כיוון השעון" title="רק לסריקה ששוכבת על הצד: סובב 90 מעלות עם כיוון השעון וקרא מחדש">
-                <RotateCw {...ICON} />
-              </button>
-              <button className="btn btn-quiet btn-icon" onClick={() => rotate(-90)} aria-label="סובב 90 מעלות נגד כיוון השעון" title="רק לסריקה ששוכבת על הצד: סובב 90 מעלות נגד כיוון השעון וקרא מחדש">
-                <RotateCcw {...ICON} />
-              </button>
               <button className="btn btn-danger border-danger bg-paper" onClick={() => setAsk(true)}>
                 <Trash2 {...ICON} /> {chosen.length === 1 ? "מחק את העמוד" : `מחק ${chosen.length} עמודים`}
               </button>
@@ -182,10 +153,10 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
             {f === "all" ? "הכול" : f === "test" ? "עמודי בדיקה" : STATE_TEXT[f]} <span className="num text-muted">{counts[f]}</span>
           </button>
         ))}
-        {isAdmin && sideways.length > 0 && chosen.length === 0 && (
-          <button type="button" className="btn min-h-9 px-3 text-[15px]" onClick={() => setPicked(new Set(sideways.map((p) => p.page)))}
+        {isAdmin && poor.length > 0 && chosen.length === 0 && (
+          <button type="button" className="btn min-h-9 px-3 text-[15px]" onClick={() => setPicked(new Set(poor.map((p) => p.page)))}
                   title="עמודים שבהם המנוע מצא רק רסיסי שורות, או לא מצא שורות. אחרי הבחירה: זהה מחדש.">
-            בחר את העמודים שהשורות בהם לא זוהו טוב <span className="num text-muted">{sideways.length}</span>
+            בחר את העמודים שהשורות בהם לא זוהו טוב <span className="num text-muted">{poor.length}</span>
           </button>
         )}
         {isAdmin && shown.length > 1 && chosen.length === 0 && (
@@ -215,7 +186,7 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
               </span>
               <span className="block h-[64px] w-[48px] overflow-hidden border border-line bg-scan max-md:h-[56px] max-md:w-[42px]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/api/engine/v1/manuscripts/${slug}/pages/${p.page}/thumb?v=${p.image ?? ""}`} alt="" loading="lazy" className="h-full w-full object-cover" />
+                <img src={`/api/engine/v1/manuscripts/${slug}/pages/${p.page}/thumb`} alt="" loading="lazy" className="h-full w-full object-cover" />
               </span>
               <span className="grid min-w-0">
                 {p.recognized ? <Link href={href} className="font-text text-[19px] font-medium text-ink no-underline hover:underline">עמוד <span className="num">{p.page}</span></Link>
@@ -226,7 +197,7 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
                 <span className={STATE_CLS[st]}>{STATE_TEXT[st]}</span>
                 {p.test && <span className="chip chip-test" title="לא נכנס לאימון. משמש למדידה.">בדיקה</span>}
                 {turning.has(p.page) ? <span className="chip">נקרא מחדש…</span>
-                  : p.sideways && <span className="chip chip-test" title="המנוע מצא רק רסיסי שורות, או לא מצא שורות. סמן את העמוד ולחץ זהה מחדש.">שורות לא זוהו טוב</span>}
+                  : p.poor_lines && <span className="chip chip-test" title="המנוע מצא רק רסיסי שורות, או לא מצא שורות. סמן את העמוד ולחץ זהה מחדש.">שורות לא זוהו טוב</span>}
               </span>
               <span className="flex items-center gap-3 text-[14px] text-muted max-md:col-start-3 max-md:col-end-5">
                 {p.recognized && <>

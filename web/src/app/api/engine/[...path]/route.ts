@@ -28,7 +28,7 @@ const ALLOWED: Record<string, RegExp[]> = {
     new RegExp(`^v1/manuscripts/${SLUG}/(calibrate|recognize-all|replace|error-report|transcription|doubt)$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/(recognize|reading-order|restore)$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/lines/l_[0-9a-f]{12}/box$`),
-    new RegExp(`^v1/manuscripts/${SLUG}/pages/(delete|rotate)$`),
+    new RegExp(`^v1/manuscripts/${SLUG}/pages/delete$`),
   ],
   DELETE: [new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}$`), /^v1\/invites\/[0-9a-f]{8}$/],
 };

@@ -122,6 +122,24 @@ def rect_geometry(line: dict, x0: float, y0: float, x1: float, y1: float, width:
     return {"baseline": base, "boundary": boundary}
 
 
+def poor_lines(page: dict | None) -> bool:
+    """Lines found badly: none at all, or most "lines" are slivers a few percent of the page wide
+    (e.g. a strip of a page read before strips were padded). Worth reading the page again."""
+    if not page:
+        return False
+    W = (page.get("image") or {}).get("width") or 0
+    widths = []
+    for l in page.get("lines", []):
+        pts = l.get("boundary") or l.get("baseline") or []
+        if pts:
+            xs = [p[0] for p in pts]
+            widths.append((max(xs) - min(xs)) / W if W else 0)
+    if not widths:
+        return True
+    widths.sort()
+    return len(widths) >= 3 and widths[len(widths) // 2] < 0.08
+
+
 def apply_reread(line: dict, words: list[dict], model_version: str | None) -> dict:
     """A line read again by the engine (after its box was changed). What the engine read is
     replaced; the line's own text too, but only while it is still the engine's earlier reading
