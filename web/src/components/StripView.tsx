@@ -5,15 +5,30 @@ import type { Line } from "@/lib/types";
 import { lineBox } from "@/lib/geometry";
 import { DoubtContext, wordMarks } from "./doubt";
 
-/** The scan, decoded once, for cutting lines out of it. */
+/** The scan, loaded once, for cutting lines out of it. If loading fails (the engine was
+ *  restarting, a dropped connection) it tries again, up to three times, instead of leaving the
+ *  strip empty until the page is reloaded. `decode()` is only a speed-up: on some phones it
+ *  fails for large images that load fine, so the load event is enough. */
 export function useLoadedImage(src: string): HTMLImageElement | null {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   useEffect(() => {
     let alive = true;
-    const i = new Image();
-    i.src = src;
-    i.decode().then(() => { if (alive) setImg(i); }).catch(() => { if (alive) setImg(null); });
-    return () => { alive = false; };
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    setImg(null);
+    const load = (attempt: number) => {
+      const i = new Image();
+      i.onload = () => {
+        if (!alive) return;
+        i.decode().catch(() => undefined).finally(() => { if (alive) setImg(i); });
+      };
+      i.onerror = () => {
+        if (!alive || attempt >= 3) return;
+        timer = setTimeout(() => load(attempt + 1), 1500 * (attempt + 1));
+      };
+      i.src = attempt ? `${src}${src.includes("?") ? "&" : "?"}retry=${attempt}` : src;
+    };
+    load(0);
+    return () => { alive = false; if (timer) clearTimeout(timer); };
   }, [src]);
   return img;
 }
