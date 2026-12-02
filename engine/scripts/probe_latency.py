@@ -13,6 +13,7 @@ from maatik_engine.auth import derive_api_token
 BASE = "https://pdara--maatik-engine-api.us-east.modal.run"
 TOKEN = derive_api_token(os.environ["MODAL_TOKEN_SECRET"])
 SLUG = sys.argv[1] if len(sys.argv) > 1 else "toledano-rh"
+PAGE = int(sys.argv[2]) if len(sys.argv) > 2 else 1
 
 
 def get(path: str) -> tuple[float, int, int]:
@@ -29,8 +30,9 @@ def get(path: str) -> tuple[float, int, int]:
 
 paths = ["/v1/health", "/v1/manuscripts", f"/v1/manuscripts/{SLUG}", f"/v1/manuscripts/{SLUG}/pages",
          f"/v1/manuscripts/{SLUG}/transcription", f"/v1/manuscripts/{SLUG}/models",
-         f"/v1/manuscripts/{SLUG}/doubt-stats", f"/v1/manuscripts/{SLUG}/pages/1",
-         f"/v1/manuscripts/{SLUG}/pages/1/thumb", f"/v1/manuscripts/{SLUG}/pages/1/image"]
+         f"/v1/manuscripts/{SLUG}/doubt-stats", f"/v1/manuscripts/{SLUG}/pages/{PAGE}",
+         f"/v1/manuscripts/{SLUG}/pages/{PAGE}/thumb", f"/v1/manuscripts/{SLUG}/pages/{PAGE}/image",
+         f"/v1/manuscripts/{SLUG}/pages/{PAGE}/image?v={PAGE:04d}.jpg"]
 out = {}
 for rnd in range(3):
     for p in paths:
