@@ -108,7 +108,7 @@ export function StripScan({ src, lines, index, onGo, children }: {
   const prev = lines[index - 1], cur = lines[index], next = lines[index + 1];
   const ctx = (l: Line | undefined, i: number, where: string) => l && (
     <button type="button" onClick={() => onGo(i)} title={`ל${where}, שורה ${i + 1}`}
-            className="grid w-full cursor-pointer grid-cols-[36px_minmax(0,1fr)] items-center gap-2 px-3 py-1 text-start opacity-55 hover:opacity-80 max-sm:grid-cols-[24px_minmax(0,1fr)] max-sm:px-1.5">
+            className="grid w-full cursor-pointer grid-cols-[36px_minmax(0,1fr)] items-center gap-2 px-3 py-1 text-start opacity-55 hover:opacity-80 phone:grid-cols-[24px_minmax(0,1fr)] phone:px-1.5">
       <span className="num text-center text-[13px] text-muted">{i + 1}</span>
       <span className="flex min-w-0 justify-start">
         {img ? <LineCrop img={img} line={l} maxHeight={34} marks={false} label={`שורה ${i + 1} בסריקה`} /> : <span className="block h-8" />}
@@ -118,24 +118,24 @@ export function StripScan({ src, lines, index, onGo, children }: {
   return (
     <div className="border border-line bg-scan">
       {ctx(prev, index - 1, "שורה הקודמת")}
-      <div className={`grid grid-cols-[36px_minmax(0,1fr)] items-center gap-2 px-3 pt-2 max-sm:grid-cols-[24px_minmax(0,1fr)] max-sm:px-1.5 ${prev ? "border-t border-line/60" : ""}`}>
+      <div className={`grid grid-cols-[36px_minmax(0,1fr)] items-center gap-2 px-3 pt-2 phone:grid-cols-[24px_minmax(0,1fr)] phone:px-1.5 ${prev ? "border-t border-line/60" : ""}`}>
         <span className="num text-center text-[15px] font-bold text-accent">{index + 1}</span>
         {/* The whole line is in view: a long line on a narrow screen is folded into rows. */}
         <span className="flex min-w-0 justify-start">
           {cur && (img ? <LineCrop img={img} line={cur} maxHeight={narrow ? 64 : 96} minHeight={narrow ? 44 : 52} label={`שורה ${index + 1} בסריקה`} /> : <span className="block h-20" />)}
         </span>
       </div>
-      <div className="px-3 pb-3 ps-[56px] pt-1 max-sm:px-2">{children}</div>
+      <div className="px-3 pb-3 ps-[56px] pt-1 phone:px-2">{children}</div>
       {ctx(next, index + 1, "שורה הבאה")}
     </div>
   );
 }
 
-/** A phone-sized screen (as Tailwind's "sm"), followed as the window changes. */
-function useNarrow(): boolean {
+/** A phone: narrow, or a phone turned on its side (touch, low). Same as the "phone" variant in globals.css. */
+export function useNarrow(): boolean {
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
-    const q = matchMedia("(max-width: 639px)");
+    const q = matchMedia("(max-width: 639px), (pointer: coarse) and (max-height: 500px)");
     const set = () => setNarrow(q.matches);
     set();
     q.addEventListener("change", set);

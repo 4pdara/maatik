@@ -42,7 +42,7 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
           <nav className="flex gap-1" aria-label="תקופה">
             {PERIODS.map((p) => (
               <Link key={p} href={`/stats?days=${p}`} aria-current={p === days ? "page" : undefined}
-                    className={`btn min-h-10 ${p === days ? "border-2 border-accent bg-accent-tint" : ""}`}>{p} ימים</Link>
+                    aria-pressed={p === days} className="pillchip no-underline">{p} ימים</Link>
             ))}
           </nav>
         </div>

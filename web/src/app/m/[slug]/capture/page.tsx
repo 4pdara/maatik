@@ -23,7 +23,7 @@ export default async function CapturePage({ params, searchParams }: {
     const next = [...pages.map((p) => p.page), ...(ms.deleted_pages ?? []).map((d) => d.page)].reduce((m, n) => Math.max(m, n), 0) + 1;
     return (
       <>
-        <TopBar user={user} />
+        <TopBar user={user} back={`/m/${slug}`} title="הוספת עמודים" subtitle={ms.name ?? slug} />
         <main className="gutter mx-auto max-w-[1000px] py-6">
           <Capture slug={slug} name={ms.name ?? slug} firstPage={next} shared={shared} />
         </main>

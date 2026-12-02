@@ -89,22 +89,22 @@ export function InvitesAdmin({ initial }: { initial: Invite[] }) {
       )}
       {msg && <p className="m-0 text-danger" role="alert">{msg}</p>}
       {list.length > 0 && (
-        <div className="overflow-x-auto max-sm:overflow-visible">
-          <table className="w-full min-w-[640px] border-collapse text-[16px] max-sm:block max-sm:min-w-0">
-            <thead className="max-sm:hidden">
+        <div className="overflow-x-auto phone:overflow-visible">
+          <table className="w-full min-w-[640px] border-collapse text-[16px] phone:block phone:min-w-0">
+            <thead className="phone:hidden">
               <tr className="text-[15px] text-muted">
                 {["למי", "תפקיד", "נוצר", "בתוקף עד", "מצב", ""].map((h, i) => <th key={i} className="border-b border-line p-2 text-start font-medium">{h}</th>)}
               </tr>
             </thead>
-            <tbody className="max-sm:block">
+            <tbody className="phone:block">
               {list.map((i) => (
-                <tr key={i.id} className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-x-3 max-sm:border-b max-sm:border-line max-sm:py-3">
-                  <td className="border-b border-line p-2 max-sm:border-0 max-sm:p-0 max-sm:font-medium">{i.note || "—"}</td>
-                  <td className="border-b border-line p-2 max-sm:border-0 max-sm:p-0">{ROLE[i.role]}</td>
-                  <td className="num border-b border-line p-2 max-sm:hidden">{day(i.created_at)}</td>
-                  <td className="num border-b border-line p-2 max-sm:border-0 max-sm:p-0 max-sm:text-[15px] max-sm:text-muted"><span className="sm:hidden">בתוקף עד </span>{day(i.expires_at)}</td>
-                  <td className="border-b border-line p-2 max-sm:border-0 max-sm:p-0 max-sm:text-[15px]">{i.state === "used" ? <>שומש: <bdi>{i.used_by}</bdi></> : STATE[i.state]}</td>
-                  <td className="border-b border-line p-2 max-sm:col-span-2 max-sm:border-0 max-sm:p-0">{i.state === "open" && <button className="btn btn-quiet max-sm:px-0" onClick={() => revoke(i.id)}>בטל את הקישור</button>}</td>
+                <tr key={i.id} className="phone:grid phone:grid-cols-[minmax(0,1fr)_auto] phone:items-center phone:gap-x-3 phone:border-b phone:border-line phone:py-3">
+                  <td className="border-b border-line p-2 phone:border-0 phone:p-0 phone:font-medium">{i.note || "—"}</td>
+                  <td className="border-b border-line p-2 phone:border-0 phone:p-0">{ROLE[i.role]}</td>
+                  <td className="num border-b border-line p-2 phone:hidden">{day(i.created_at)}</td>
+                  <td className="num border-b border-line p-2 phone:border-0 phone:p-0 phone:text-[15px] phone:text-muted"><span className="desk:hidden">בתוקף עד </span>{day(i.expires_at)}</td>
+                  <td className="border-b border-line p-2 phone:border-0 phone:p-0 phone:text-[15px]">{i.state === "used" ? <>שומש: <bdi>{i.used_by}</bdi></> : STATE[i.state]}</td>
+                  <td className="border-b border-line p-2 phone:col-span-2 phone:border-0 phone:p-0">{i.state === "open" && <button className="btn btn-quiet phone:px-0" onClick={() => revoke(i.id)}>בטל את הקישור</button>}</td>
                 </tr>
               ))}
             </tbody>

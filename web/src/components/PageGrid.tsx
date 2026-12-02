@@ -146,11 +146,11 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
           )}
         </div>
       )}
-      <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="סינון לפי מצב">
+      <div className="mb-3 flex flex-wrap items-center gap-2 phone:-mx-4 phone:flex-nowrap phone:overflow-x-auto phone:px-4 phone:[scrollbar-width:none]" role="group" aria-label="סינון לפי מצב">
         {(["all", "new", "work", "done", "test", "unread"] as Filter[]).filter((f) => f === "all" || counts[f] > 0).map((f) => (
           <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}
-                  className={`btn min-h-9 gap-1.5 px-3 text-[15px] ${filter === f ? "border-accent bg-accent-tint font-semibold" : ""}`}>
-            {f === "all" ? "הכול" : f === "test" ? "עמודי בדיקה" : STATE_TEXT[f]} <span className="num text-muted">{counts[f]}</span>
+                  className="pillchip">
+            {f === "all" ? "הכול" : f === "test" ? "עמודי בדיקה" : STATE_TEXT[f]} <span className="c">{counts[f]}</span>
           </button>
         ))}
         {isAdmin && poor.length > 0 && chosen.length === 0 && (
@@ -160,7 +160,7 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
           </button>
         )}
         {isAdmin && shown.length > 1 && chosen.length === 0 && (
-          <span className="eyebrow ms-auto max-sm:ms-0">לבחירת כמה עמודים: סמן את התיבה. Shift+לחיצה בוחר טווח.</span>
+          <span className="eyebrow ms-auto phone:hidden">לבחירת כמה עמודים: סמן את התיבה. Shift+לחיצה בוחר טווח.</span>
         )}
       </div>
       {shown.length === 0 && <p className="border border-line bg-surface p-4 text-muted">אין עמודים במצב הזה.</p>}
@@ -217,13 +217,13 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
       {ask && (
         <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) setAsk(false); }}>
           <div className="dialog max-w-[520px]" role="dialog" aria-modal="true" aria-labelledby="del-title">
-            <header className="flex items-center gap-3 border-b border-line px-7 pb-3 pt-5 max-sm:px-4">
+            <header className="flex items-center gap-3 border-b border-line px-7 pb-3 pt-5 phone:px-4">
               <h2 id="del-title" className="title m-0 flex-1">
                 {chosen.length === 1 ? <>למחוק את עמוד <span className="num">{chosen[0].page}</span>?</> : <>למחוק <span className="num">{chosen.length}</span> עמודים?</>}
               </h2>
               <button className="btn btn-icon" onClick={() => setAsk(false)} aria-label="סגור"><X {...ICON} /></button>
             </header>
-            <div className="grid gap-4 px-7 pb-7 pt-5 max-sm:px-4">
+            <div className="grid gap-4 px-7 pb-7 pt-5 phone:px-4">
               <p className="m-0">
                 העמודים <span className="num">{chosen.map((p) => p.page).join(", ")}</span> יוצאים מכתב היד: מהרשימה, מהייצוא, מהאימון ומהמדידה.
                 הסריקות וכל מה שנעשה בהן נשמרים בצד, ואפשר להחזיר כל עמוד מ"עמודים שנמחקו" שבתחתית הדף.
@@ -231,10 +231,10 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
               {approvedIn > 0 && <p className="m-0"><b className="num">{approvedIn}</b> שורות מאושרות לא ישמשו לאימון כל עוד העמודים מחוקים.</p>}
               {testIn > 0 && <p className="m-0">{testIn === 1 ? "אחד מהם עמוד בדיקה" : `${testIn} מהם עמודי בדיקה`}: המדידה של המודל תהיה על פחות שורות.</p>}
               <div className="flex flex-wrap gap-2">
-                <button className="btn btn-danger border-danger max-sm:basis-full" onClick={remove}>
+                <button className="btn btn-danger border-danger phone:basis-full" onClick={remove}>
                   <Trash2 {...ICON} /> {chosen.length === 1 ? `מחק את עמוד ${chosen[0].page}` : `מחק ${chosen.length} עמודים`}
                 </button>
-                <button ref={cancelRef} className="btn max-sm:basis-full" onClick={() => setAsk(false)}>השאר אותם</button>
+                <button ref={cancelRef} className="btn phone:basis-full" onClick={() => setAsk(false)}>השאר אותם</button>
               </div>
             </div>
           </div>

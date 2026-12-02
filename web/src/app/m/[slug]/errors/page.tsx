@@ -76,10 +76,11 @@ export default async function ErrorsPage({ params }: { params: Promise<{ slug: s
 
   return (
     <>
-      <TopBar user={user} crumbs={<><Link href={`/m/${slug}`} className="font-medium text-ink">{name}</Link><span>איפה המודל טועה</span></>} />
+      <TopBar user={user} crumbs={<><Link href={`/m/${slug}`} className="font-medium text-ink">{name}</Link><span>איפה המודל טועה</span></>}
+              back={`/m/${slug}`} title="איפה המודל טועה" subtitle={name} />
       <main className="gutter grid gap-10 py-8">
         <header className="grid gap-3">
-          <h1 className="title m-0">איפה המודל טועה</h1>
+          <h1 className="title m-0 phone:hidden">איפה המודל טועה</h1>
           <p className="m-0 max-w-[760px]">
             המודל קורא מחדש את השורות המאושרות של עמודי הבדיקה, שהוא לא ראה באימון, ומשווים את הקריאה שלו לטקסט שאישרת.
             כך רואים מה הוא באמת קורא לבד, ובמה כדאי לחזק אותו.
@@ -201,7 +202,7 @@ function Lines({ slug, lines }: { slug: string; lines: Report["lines"] }) {
   return (
     <ol className="m-0 grid list-none gap-0 p-0">
       {lines.map((l) => (
-        <li key={l.page + l.line_id} className="grid grid-cols-[132px_minmax(0,1fr)] gap-x-4 border-b border-line py-3 max-sm:grid-cols-1">
+        <li key={l.page + l.line_id} className="grid grid-cols-[132px_minmax(0,1fr)] gap-x-4 border-b border-line py-3 phone:grid-cols-1">
           <div className="grid content-start gap-0.5 text-[15px]">
             <Example slug={slug} w={l} />
             <span className="eyebrow num">{l.errors} שגיאות · {pct(l.cer)}</span>

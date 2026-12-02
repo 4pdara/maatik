@@ -1,6 +1,32 @@
 @import "tailwindcss";
 @import "../styles/tokens.css";
 
+/* Three kinds of screen (docs/DESIGN.md, "גדלי מסך"):
+   phone  - narrow, or a phone on its side (touch and low): the phone layout.
+   desk   - everything else (computer, tablet): the full layout.
+   bars   - phone, or a tablet held upright: the bottom bar and the editor's proofreading bar.
+   nobars - the rest: the side rail. */
+@custom-variant phone {
+  @media (max-width: 639px) { @slot; }
+  @media (pointer: coarse) and (max-height: 500px) { @slot; }
+}
+@custom-variant desk {
+  @media (min-width: 640px) and (pointer: fine) { @slot; }
+  @media (min-width: 640px) and (pointer: none) { @slot; }
+  @media (min-width: 640px) and (min-height: 501px) { @slot; }
+}
+@custom-variant bars {
+  @media (max-width: 639px) { @slot; }
+  @media (pointer: coarse) and (max-height: 500px) { @slot; }
+  @media (pointer: coarse) and (orientation: portrait) and (max-width: 1100px) { @slot; }
+}
+@custom-variant nobars {
+  @media (min-width: 640px) and (pointer: fine) { @slot; }
+  @media (min-width: 640px) and (pointer: none) { @slot; }
+  @media (min-width: 640px) and (min-height: 501px) and (orientation: landscape) { @slot; }
+  @media (min-width: 1101px) and (min-height: 501px) { @slot; }
+}
+
 @theme inline {
   --color-paper: var(--paper);
   --color-surface: var(--surface);
@@ -94,4 +120,80 @@ body {
   .wbox-high { fill: rgba(155, 44, 31, 0.10); stroke: var(--danger); stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; }
   .ord { font-family: var(--font-ui); font-size: 22px; font-weight: 700; fill: var(--accent); paint-order: stroke; stroke: var(--scan-bg); stroke-width: 5px; pointer-events: none; }
   .draw-line { stroke: var(--accent); stroke-width: 3; vector-effect: non-scaling-stroke; }
+
+  /* ---------- phone (below 640px): bottom bar, one-row header, sheets ---------- */
+  .mobile-nav { display: none; }
+  @variant bars { .mobile-nav {
+    position: fixed; inset-inline: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: var(--surface); border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+  } }
+  .mobile-tab { display: grid; place-items: center; min-height: 48px; color: var(--ink-muted); }
+  .mobile-tab .pill { width: 56px; height: 34px; display: grid; place-items: center; border-radius: 17px; }
+  .mobile-tab[aria-current="page"] { color: var(--accent); }
+  .mobile-tab[aria-current="page"] .pill { background: var(--accent-tint); }
+  .mhead {
+    position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 2px; min-height: 56px;
+    padding: 4px max(8px, env(safe-area-inset-right, 0px)) 4px max(8px, env(safe-area-inset-left, 0px));
+    background: var(--paper); border-bottom: 1px solid var(--line);
+  }
+  .mhead-brand { font-family: var(--font-text); font-weight: 700; font-size: 22px; color: var(--ink); text-decoration: none; padding-inline: 8px; }
+  .mhead-title { flex: 1; min-width: 0; padding-inline: 6px; }
+  .mhead-title b { display: block; font-size: 18px; font-weight: 600; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mhead-title small { display: block; font-size: 13px; line-height: 18px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mhead-btn { position: relative; width: 44px; height: 44px; display: grid; place-items: center; flex: none; border: 0; background: none; color: var(--ink); border-radius: var(--radius); cursor: pointer; }
+  .mhead-btn:active { background: var(--accent-tint); }
+  .sheet-scrim { position: fixed; inset: 0; z-index: 55; background: rgba(34, 29, 22, 0.36); }
+  .sheet {
+    position: fixed; inset-inline: 0; bottom: 0; z-index: 56; max-height: 88dvh; overflow: auto; background: var(--surface);
+    border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -6px 24px rgba(34, 29, 22, 0.16);
+    padding: 8px 12px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+  .sheet-grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line-strong); margin: 0 auto 6px; }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 6px; font-size: 17px; }
+  .sheet-list { display: grid; gap: 8px; }
+  .sheet-list .btn, .sheet-list > a, .sheet-list > button { width: 100%; justify-content: flex-start; min-height: 48px; }
+  /* in a sheet, links look like the buttons next to them */
+  .sheet-list > span { display: grid; gap: 6px; }
+  .sheet-list .link {
+    display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding-inline: 16px; text-decoration: none;
+    border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); text-align: start;
+  }
+  .mrow { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 10px 16px; border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none; background: none; cursor: pointer; }
+  .mrow:last-child { border-bottom: 0; }
+  .mrow:active { background: var(--accent-tint); }
+  /* the line view's proofreading bar, above the bottom bar */
+  .phone-bar { display: none; }
+  @variant bars { .phone-bar {
+    position: fixed; inset-inline: 0; bottom: calc(60px + env(safe-area-inset-bottom, 0px)); z-index: 39;
+    display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px 52px; gap: 8px; align-items: center;
+    padding: 8px max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px));
+    background: var(--surface); border-top: 1px solid var(--line);
+  }
+  .phone-bar .btn { min-height: 52px; padding-inline: 0; }
+  .phone-bar .btn-primary { font-size: 17px; }
+  }
+  @variant bars { body:has(.mobile-nav) { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); } }
+  @variant phone { .btn { min-height: 48px; } }
+  /* the side rail (computer, tablet on its side) */
+  .nav-rail { display: none; }
+  @variant nobars {
+    .nav-rail {
+      position: fixed; inset-block: 0; inset-inline-start: 0; z-index: 30; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 4px;
+      padding: 14px 0 16px; background: var(--surface); border-inline-end: 1px solid var(--line);
+    }
+    body:has(.nav-rail) { padding-inline-start: 84px; }
+  }
+  .rail-brand { font-family: var(--font-text); font-weight: 700; font-size: 19px; color: var(--ink); text-decoration: none; margin-bottom: 14px; }
+  .rail-tab { display: grid; justify-items: center; gap: 3px; width: 76px; padding: 6px 0; color: var(--ink-muted); text-decoration: none; font-size: 12.5px; line-height: 16px; text-align: center; }
+  .rail-tab .pill { width: 56px; height: 32px; display: grid; place-items: center; border-radius: 16px; }
+  .rail-tab:hover { color: var(--ink); }
+  .rail-tab:hover .pill { background: var(--paper); }
+  .rail-tab[aria-current="page"] { color: var(--accent); font-weight: 600; }
+  .rail-tab[aria-current="page"] .pill { background: var(--accent-tint); }
+  /* filter and period chips: pills, the same everywhere */
+  .pillchip { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border-radius: 19px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 15px; cursor: pointer; white-space: nowrap; }
+  .pillchip .c { color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+  .pillchip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .pillchip[aria-pressed="true"] .c { color: #cfd8e6; }
 }
+

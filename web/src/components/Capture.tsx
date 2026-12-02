@@ -184,7 +184,7 @@ export function Capture({ slug, name, firstPage, shared = 0 }: { slug: string; n
   return (
     <div className="grid gap-5">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h1 className="title m-0">הוספת עמודים</h1>
+        <h1 className="title m-0 phone:hidden">הוספת עמודים</h1>
         <Link href={`/m/${slug}`} className="link">{name}</Link>
       </div>
 
@@ -214,7 +214,7 @@ export function Capture({ slug, name, firstPage, shared = 0 }: { slug: string; n
               סריקות מספרייה או מארכיון, PDF, או עמודים מ-DocScan. כל תמונה עולה כמו שהיא, בגודל המלא, בלי לסמן פינות.
               אפשר לבחור הרבה קבצים בבת אחת. הם עולים לפי סדר שמות הקבצים (2 לפני 10), מעמוד <span className="num">{nextPage.current}</span>.
             </p>
-            <button className="btn btn-primary btn-big justify-self-start max-sm:justify-self-stretch" onClick={() => ready.current?.click()}>
+            <button className="btn btn-primary btn-big justify-self-start phone:justify-self-stretch" onClick={() => ready.current?.click()}>
               <FileUp {...ICON} /> העלה סריקות או PDF
             </button>
           </section>
@@ -241,15 +241,15 @@ export function Capture({ slug, name, firstPage, shared = 0 }: { slug: string; n
           </p>
           <CornerEditor img={img} corners={corners} onChange={setCorners} />
           <div className="flex flex-wrap gap-2">
-            <button className="btn btn-primary btn-big max-sm:basis-full" disabled={busy} onClick={saveAndUpload}>
+            <button className="btn btn-primary btn-big phone:basis-full" disabled={busy} onClick={saveAndUpload}>
               <Check {...ICON} /> {busy ? "מיישר…" : `שמור והעלה כעמוד ${nextPage.current}`}
             </button>
-            <button className="btn max-sm:flex-1" onClick={rotate} disabled={busy}><RotateCw {...ICON} /> סובב</button>
-            <button className="btn max-sm:flex-1" onClick={() => void uploadWhole(false)} disabled={busy} title="בלי חיתוך ובלי יישור: כל התמונה, בגודל המלא">
+            <button className="btn phone:flex-1" onClick={rotate} disabled={busy}><RotateCw {...ICON} /> סובב</button>
+            <button className="btn phone:flex-1" onClick={() => void uploadWhole(false)} disabled={busy} title="בלי חיתוך ובלי יישור: כל התמונה, בגודל המלא">
               <Maximize {...ICON} /> העלה את כל התמונה
             </button>
             {queue.length > 1 && (
-              <button className="btn max-sm:basis-full" onClick={() => void uploadWhole(true)} disabled={busy}>
+              <button className="btn phone:basis-full" onClick={() => void uploadWhole(true)} disabled={busy}>
                 העלה את כל <span className="num">{queue.length}</span> התמונות בלי חיתוך
               </button>
             )}
@@ -261,7 +261,7 @@ export function Capture({ slug, name, firstPage, shared = 0 }: { slug: string; n
       {done.length > 0 && (
         <section className="grid gap-3" aria-label="עמודים שהועלו">
           <h2 className="subtitle m-0">הועלו עכשיו</h2>
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4 max-sm:grid-cols-2">
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4 phone:grid-cols-2">
             {done.map((d) => (
               <li key={d.page + d.url} className="grid gap-1">
                 {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -82,12 +82,12 @@ export function SearchDialog({ slug, pageNo, initial, onClose, beforeReplace, af
   return (
     <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="dialog flex flex-col" role="dialog" aria-modal="true" aria-labelledby="search-title">
-        <header className="flex items-center gap-3 border-b border-line px-7 pb-3 pt-5 max-sm:px-4">
+        <header className="flex items-center gap-3 border-b border-line px-7 pb-3 pt-5 phone:px-4">
           <h2 id="search-title" className="title m-0 flex-1">חיפוש והחלפה בכל כתב היד</h2>
           <button className="btn btn-icon" onClick={onClose} aria-label="סגור"><X size={18} strokeWidth={1.5} /></button>
         </header>
-        <form onSubmit={run} className="grid gap-3 border-b border-line px-7 py-4 max-sm:px-4">
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 max-sm:grid-cols-1">
+        <form onSubmit={run} className="grid gap-3 border-b border-line px-7 py-4 phone:px-4">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 phone:grid-cols-1">
             <label className="grid gap-1">
               <span className="eyebrow">מה לחפש</span>
               <input ref={findRef} className="field" dir="rtl" lang="he" autoComplete="off" spellCheck={false}
@@ -109,7 +109,7 @@ export function SearchDialog({ slug, pageNo, initial, onClose, beforeReplace, af
           </div>
         </form>
 
-        <div className="grid gap-4 px-7 py-4 max-sm:px-4">
+        <div className="grid gap-4 px-7 py-4 phone:px-4">
           {msg && <p className={`m-0 ${msg.ok ? "" : "text-danger"}`} role="status">{msg.text}</p>}
           {result && (
             <>

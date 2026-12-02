@@ -70,11 +70,11 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
   return (
     <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="train-title">
-        <header className="flex items-center gap-3 border-b border-line px-7 pb-3 pt-5 max-sm:px-4">
+        <header className="flex items-center gap-3 border-b border-line px-7 pb-3 pt-5 phone:px-4">
           <h2 id="train-title" className="title m-0 flex-1">שפר את המודל</h2>
           <button ref={closeRef} className="btn btn-icon" onClick={onClose} aria-label="סגור"><X size={18} strokeWidth={1.5} /></button>
         </header>
-        <div className="grid gap-5 px-7 pb-7 pt-5 max-sm:px-4">
+        <div className="grid gap-5 px-7 pb-7 pt-5 phone:px-4">
           <p className="m-0">
             המודל של כתב היד הזה לומד מכל שורה שאישרת בעמודי האימון. אחרי האימון הוא נבדק על עמודי הבדיקה,
             ומחליף את הקודם רק אם הוא טועה פחות.
@@ -83,7 +83,7 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
           {!training && !error && <p className="eyebrow m-0">טוען…</p>}
 
           {training && (
-            <div className="grid grid-cols-3 border border-line bg-surface max-sm:grid-cols-1">
+            <div className="grid grid-cols-3 border border-line bg-surface phone:grid-cols-1">
               <Fact value={active ? pct(active.after?.cer) : pct(base?.cer)}
                     label={active ? `שגיאות באותיות בגרסה הפעילה (${active.version})` : "שגיאות באותיות במודל הבסיס"} />
               <Fact value={String(training.last_trained_lines)} label="שורות מאושרות שהמודל למד מהן" />
@@ -178,7 +178,7 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
 
 function Fact({ value, label }: { value: string; label: string }) {
   return (
-    <div className="grid gap-0.5 px-4 py-3 [&+&]:border-s [&+&]:border-line max-sm:[&+&]:border-s-0 max-sm:[&+&]:border-t">
+    <div className="grid gap-0.5 px-4 py-3 [&+&]:border-s [&+&]:border-line phone:[&+&]:border-s-0 phone:[&+&]:border-t">
       <span className="num font-text text-[30px] font-medium leading-[38px]">{value}</span>
       <span className="eyebrow">{label}</span>
     </div>
