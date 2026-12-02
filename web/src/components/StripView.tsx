@@ -74,6 +74,7 @@ export function StripScan({ src, lines, index, onGo, children }: {
   src: string; lines: Line[]; index: number; onGo: (i: number) => void; children: React.ReactNode;
 }) {
   const img = useLoadedImage(src);
+  const narrow = useNarrow();
   const prev = lines[index - 1], cur = lines[index], next = lines[index + 1];
   const ctx = (l: Line | undefined, i: number, where: string) => l && (
     <button type="button" onClick={() => onGo(i)} title={`ל${where}, שורה ${i + 1}`}
@@ -91,11 +92,24 @@ export function StripScan({ src, lines, index, onGo, children }: {
         <span className="num text-center text-[15px] font-bold text-accent">{index + 1}</span>
         {/* On a narrow screen a long line stays readable and scrolls sideways inside its box. */}
         <span className="flex min-w-0 justify-start overflow-x-auto">
-          {cur && (img ? <LineCrop img={img} line={cur} maxHeight={96} minHeight={52} label={`שורה ${index + 1} בסריקה`} /> : <span className="block h-20" />)}
+          {cur && (img ? <LineCrop img={img} line={cur} maxHeight={narrow ? 64 : 96} minHeight={narrow ? 44 : 52} label={`שורה ${index + 1} בסריקה`} /> : <span className="block h-20" />)}
         </span>
       </div>
       <div className="px-3 pb-3 ps-[56px] pt-1 max-sm:px-2">{children}</div>
       {ctx(next, index + 1, "שורה הבאה")}
     </div>
   );
+}
+
+/** A phone-sized screen (as Tailwind's "sm"), followed as the window changes. */
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const q = matchMedia("(max-width: 639px)");
+    const set = () => setNarrow(q.matches);
+    set();
+    q.addEventListener("change", set);
+    return () => q.removeEventListener("change", set);
+  }, []);
+  return narrow;
 }

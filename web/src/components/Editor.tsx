@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, Combine, Crop, Download, Keyboard, Plus, Scissors, Search, SkipBack, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
+import { Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, Download, Eye, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { EngineError, exportUrl, getPage, imageUrl, newLineId, rereadLineBox, savePage, waitForJob } from "@/lib/api";
 import { clampPoint, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
@@ -580,7 +580,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
 
   return (
     <DoubtContext.Provider value={page?.doubt}>
-    <div className={`flex min-h-dvh flex-col ${mode === "side" ? "lg:h-dvh" : ""}`}>
+    <div className={`flex min-h-dvh flex-col max-lg:overflow-x-clip ${mode === "side" ? "lg:h-dvh" : ""}`}>
       <TopBar crumbs={crumbs} user={user}>
         <div className="flex" role="group" aria-label="תצוגה">
           {(["strip", "side"] as Mode[]).map((m) => (
@@ -902,15 +902,17 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
         </div>
       )}
       <ModelReading line={line} />
-      <div className="flex flex-wrap items-center gap-2">
-        <button className="btn btn-primary btn-big max-sm:basis-full" onClick={onApprove}>
+      {/* One style for every secondary button. On a phone: the primary action across, then
+          an even grid of two columns. */}
+      <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-2">
+        <button className="btn btn-primary btn-big max-sm:col-span-2" onClick={onApprove}>
           <Check {...ICON} /> {index < total - 1 ? <>אשר והמשך לשורה <span className="num">{next}</span></> : "אשר את השורה האחרונה"}
           <kbd className="ms-1 rounded-[2px] border border-current px-1.5 font-ui text-[12px] font-normal leading-5 opacity-75">Enter</kbd>
         </button>
-        <button className="btn max-sm:flex-1" onClick={onPrev} disabled={index === 0}><ChevronRight {...ICON} /> חזרה לשורה <span className="num">{Math.max(index, 1)}</span></button>
-        <button className="btn max-sm:flex-1" onClick={onUnsure} title="השורה נשארת לא מאושרת ולא תיכנס לאימון (Alt+2)">קריאה מסופקת</button>
+        <button className="btn max-sm:px-2" onClick={onPrev} disabled={index === 0}><ChevronRight {...ICON} /> חזרה לשורה <span className="num">{Math.max(index, 1)}</span></button>
+        <button className="btn max-sm:px-2" onClick={onUnsure} title="השורה נשארת לא מאושרת ולא תיכנס לאימון (Alt+2)"><CircleHelp {...ICON} /> קריאה מסופקת</button>
         <span className="flex-1 max-sm:hidden" />
-        <button className="btn btn-quiet max-sm:flex-1" onClick={onMissing}><Plus {...ICON} /> חסרה כאן שורה</button>
+        <button className="btn max-sm:px-2" onClick={onMissing}><Plus {...ICON} /> חסרה כאן שורה</button>
         <MoreMenu items={[
           { label: "אחד עם השורה הבאה", icon: <Combine {...ICON} />, onClick: onMergeNext, disabled: index >= total - 1 },
           { label: "אחד עם שורה שאבחר", icon: <Combine {...ICON} />, onClick: onMergePick },
@@ -920,7 +922,7 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
           { label: "בטל את הפעולה האחרונה", icon: <Undo2 {...ICON} />, onClick: onUndo, hint: "Ctrl+Z" },
           "sep",
           { label: "מחק את השורה", icon: <Trash2 {...ICON} />, onClick: onDelete, danger: true },
-        ]} region={line.region} onRegion={onRegion} />
+        ]} region={line.region} onRegion={onRegion} lineNo={index + 1} />
       </div>
     </div>
   );
@@ -928,8 +930,9 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
 
 type MenuItem = "sep" | { label: string; icon: React.ReactNode; onClick: () => void; disabled?: boolean; danger?: boolean; hint?: string };
 
-/** "More actions": a small menu that opens above the button. Escape or a click outside closes it. */
-function MoreMenu({ items, region, onRegion }: { items: MenuItem[]; region: Region; onRegion: (r: Region) => void }) {
+/** "More actions": on a computer a small menu that opens above the button; on a phone a sheet
+ *  across the bottom of the screen, with large rows. Escape, a click outside or "close" closes it. */
+function MoreMenu({ items, region, onRegion, lineNo }: { items: MenuItem[]; region: Region; onRegion: (r: Region) => void; lineNo: number }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -939,32 +942,41 @@ function MoreMenu({ items, region, onRegion }: { items: MenuItem[]; region: Regi
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); button.current?.focus(); } };
     addEventListener("mousedown", away);
     addEventListener("keydown", esc, true);
-    box.current?.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus();
+    box.current?.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus({ preventScroll: true });
     return () => { removeEventListener("mousedown", away); removeEventListener("keydown", esc, true); };
   }, [open]);
   return (
-    <div ref={box} className="relative max-sm:flex-1">
-      <button ref={button} className="btn w-full" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        עוד פעולות <ChevronDown {...ICON} />
+    <div ref={box} className="relative max-sm:contents">
+      <button ref={button} className="btn w-full max-sm:px-2" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <MoreHorizontal {...ICON} /> עוד פעולות
       </button>
       {open && (
-        <div role="menu" className="absolute bottom-[calc(100%+6px)] end-0 z-30 grid min-w-[280px] border border-line bg-surface p-1.5 shadow-[var(--pop-shadow)] max-sm:start-0 max-sm:end-0 max-sm:min-w-0">
-          {items.map((it, i) => it === "sep" ? <hr key={i} className="my-1 border-line" /> : (
-            <button key={i} role="menuitem" disabled={it.disabled} title={it.hint}
-                    className={`flex min-h-10 items-center gap-2.5 px-2.5 text-start hover:bg-accent-tint disabled:opacity-40 ${it.danger ? "text-danger" : ""}`}
-                    onClick={() => { setOpen(false); it.onClick(); }}>
-              {it.icon}<span className="flex-1">{it.label}</span>{it.hint === "Ctrl+Z" && <span className="eyebrow text-[13px]" dir="ltr">Ctrl+Z</span>}
-            </button>
-          ))}
-          <hr className="my-1 border-line" />
-          <label className="flex min-h-10 items-center gap-2.5 px-2.5 text-[15px]" title="כותרת, מספר עמוד ומילת קישור לא נכנסים לתעתוק הרציף">
-            סוג השורה
-            <select className="flex-1 border border-line bg-paper px-2 py-1 text-[15px] text-ink" value={region}
-                    onChange={(e) => { onRegion(e.target.value as Region); setOpen(false); }}>
-              {(Object.keys(REGION_LABEL) as Region[]).map((r) => <option key={r} value={r}>{REGION_LABEL[r]}</option>)}
-            </select>
-          </label>
-        </div>
+        <>
+          <div className="fixed inset-0 z-40 bg-[rgba(34,29,22,0.32)] sm:hidden" aria-hidden="true" onClick={() => setOpen(false)} />
+          <div role="menu" aria-label={`פעולות על שורה ${lineNo}`}
+               className="absolute bottom-[calc(100%+6px)] end-0 z-30 grid w-[300px] border border-line bg-surface p-1.5 shadow-[var(--pop-shadow)]
+                          max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-50 max-sm:w-auto max-sm:border-x-0 max-sm:border-b-0 max-sm:px-3 max-sm:pb-[calc(12px+env(safe-area-inset-bottom,0px))] max-sm:pt-2">
+            <div className="flex items-center justify-between px-2.5 pb-1 sm:hidden">
+              <b className="text-[17px]">פעולות על שורה <span className="num">{lineNo}</span></b>
+              <button type="button" className="btn btn-quiet btn-icon" onClick={() => setOpen(false)} aria-label="סגור"><X {...ICON} /></button>
+            </div>
+            {items.map((it, i) => it === "sep" ? <hr key={i} className="my-1 border-line" /> : (
+              <button key={i} role="menuitem" disabled={it.disabled} title={it.hint}
+                      className={`flex min-h-11 items-center gap-3 px-2.5 text-start hover:bg-accent-tint disabled:opacity-40 max-sm:min-h-12 ${it.danger ? "text-danger" : ""}`}
+                      onClick={() => { setOpen(false); it.onClick(); }}>
+                {it.icon}<span className="min-w-0 flex-1">{it.label}</span>{it.hint === "Ctrl+Z" && <span className="eyebrow text-[13px] max-sm:hidden" dir="ltr">Ctrl+Z</span>}
+              </button>
+            ))}
+            <hr className="my-1 border-line" />
+            <label className="flex min-h-11 items-center gap-3 px-2.5 max-sm:min-h-12" title="כותרת, מספר עמוד ומילת קישור לא נכנסים לתעתוק הרציף">
+              <Tag {...ICON} /><span className="whitespace-nowrap">סוג השורה</span>
+              <select className="min-w-0 flex-1 border border-line bg-paper px-2 py-1.5 text-[15px] text-ink" value={region}
+                      onChange={(e) => { onRegion(e.target.value as Region); setOpen(false); }}>
+                {(Object.keys(REGION_LABEL) as Region[]).map((r) => <option key={r} value={r}>{REGION_LABEL[r]}</option>)}
+              </select>
+            </label>
+          </div>
+        </>
       )}
     </div>
   );
@@ -1011,15 +1023,24 @@ function LineBar({ lines, activeId, onPick }: { lines: Line[]; activeId: string 
 
 /** How the scan is shown: for reading only. Recognition and training always use the scan itself. */
 function ViewSwitch({ view, onChange }: { view: ScanFilter; onChange: (v: ScanFilter) => void }) {
+  const hint = "לקריאה בלבד. הזיהוי והאימון תמיד על הסריקה עצמה.";
   return (
-    <span className="inline-flex border border-line bg-surface" role="group" aria-label="תצוגת הסריקה" title="לקריאה בלבד. הזיהוי והאימון תמיד על הסריקה עצמה.">
-      {(Object.keys(VIEW_LABEL) as ScanFilter[]).map((v) => (
-        <button key={v} type="button" aria-pressed={view === v} onClick={() => onChange(v)}
-                className={`min-h-8 px-2.5 text-[13px] ${view === v ? "bg-accent-tint font-semibold text-ink" : "text-muted hover:text-ink"}`}>
-          {VIEW_LABEL[v]}
-        </button>
-      ))}
-    </span>
+    <>
+      <span className="inline-flex border border-line bg-surface max-sm:hidden" role="group" aria-label="תצוגת הסריקה" title={hint}>
+        {(Object.keys(VIEW_LABEL) as ScanFilter[]).map((v) => (
+          <button key={v} type="button" aria-pressed={view === v} onClick={() => onChange(v)}
+                  className={`min-h-8 px-2.5 text-[13px] ${view === v ? "bg-accent-tint font-semibold text-ink" : "text-muted hover:text-ink"}`}>
+            {VIEW_LABEL[v]}
+          </button>
+        ))}
+      </span>
+      <label className="inline-flex items-center gap-2 text-[14px] text-muted sm:hidden" title={hint}>
+        <Eye {...ICON} /><span className="sr-only">תצוגת הסריקה</span>
+        <select className="min-h-9 border border-line bg-surface px-2 text-[14px] text-ink" value={view} onChange={(e) => onChange(e.target.value as ScanFilter)}>
+          {(Object.keys(VIEW_LABEL) as ScanFilter[]).map((v) => <option key={v} value={v}>{VIEW_LABEL[v]}</option>)}
+        </select>
+      </label>
+    </>
   );
 }
 
