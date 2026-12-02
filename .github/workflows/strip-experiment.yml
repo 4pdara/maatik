@@ -1,0 +1,29 @@
+name: strip-experiment
+
+# Do cut-out strips read better padded? (experiments/strip_padding). Read-only; prints numbers.
+
+on:
+  push:
+    paths:
+      - "experiments/strip_padding/**"
+      - ".github/workflows/strip-experiment.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run experiments/strip_padding/app.py --slug ms-20261202-3599 --pages 1,2,4,9
