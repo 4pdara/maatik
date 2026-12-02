@@ -86,10 +86,18 @@ def check() -> dict:
                          "model": next((l.get("model_version") for l in page.get("lines", []) if l.get("model_version")), None)})
         images = sorted(p.stem for p in (root / slug / "pages").glob("[0-9][0-9][0-9][0-9].jpg"))
         layout[slug] = {"name": m.get("name"), "images": len(images), "pages": rows}
+    # Pages turned by hand or automatically (orientation markers and turned copies).
+    turned = {slug: sorted(p.name for p in (root / slug / "pages").glob("*.orient.json")) + sorted(
+        p.name for p in (root / slug / "pages").glob("*.rot*.jpg")) for slug in mss}
+    turned = {k: v for k, v in turned.items() if v}
+    referencing = {slug: [n for n in page_numbers(root / slug)
+                          if ".rot" in ((load_json(root / slug / "pages" / f"{n:04d}.json") or {}).get("image") or {}).get("file", "")]
+                   for slug in mss}
+    referencing = {k: v for k, v in referencing.items() if v}
     layers = ["general"] + [shared.layer_name(t) for t in shared.SCRIPT_TYPES]
     return {"manuscripts": rows,
             "eligible": {l: shared.eligible(mss, l) for l in layers if shared.eligible(mss, l)},
-            "registry": shared.registry(DATA / "models"), "imports": imports, "layout": layout,
+            "registry": shared.registry(DATA / "models"), "imports": imports, "layout": layout, "turned": turned, "pages_using_turned_image": referencing,
             "meta_keys": sorted({k for m in mss.values() for k in m})}
 
 
