@@ -64,11 +64,11 @@ export function TranscriptionImport({ slug }: { slug: string }) {
   return (
     <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) setOpen(false); }}>
       <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="tr-title">
-        <header className="flex items-center gap-3 border-b border-line px-7 pb-3 pt-5 max-sm:px-4">
+        <header className="flex items-center gap-3 border-b border-line px-7 pb-3 pt-5 phone:px-4">
           <h2 id="tr-title" className="title m-0 flex-1">העלאת תעתוק</h2>
           <button ref={closeRef} className="btn btn-icon" onClick={() => setOpen(false)} disabled={busy} aria-label="סגור"><X size={18} strokeWidth={1.5} /></button>
         </header>
-        <div className="grid gap-5 px-7 pb-7 pt-5 max-sm:px-4">
+        <div className="grid gap-5 px-7 pb-7 pt-5 phone:px-4">
           <p className="m-0">
             קובץ Word או טקסט עם התעתוק של כתב היד, בלי צורך בסימון עמודים או שורות. התעתוק מתחלק לשורות שזוהו בכל העמודים, לפי הסדר.
             שורה שהחלוקה בה ודאית מאושרת ונכנסת לאימון. שורה לא ודאית מקבלת את הטקסט כהצעה, ומחכה שתאשר אותה בעורך.

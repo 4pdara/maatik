@@ -12,7 +12,7 @@ export default async function Account() {
     <>
       <TopBar user={user} back="/more" title="החשבון שלי" />
       <main className="gutter mx-auto max-w-[640px] py-8">
-        <h1 className="title max-sm:hidden mb-2">החשבון שלי</h1>
+        <h1 className="title phone:hidden mb-2">החשבון שלי</h1>
         <p className="eyebrow mb-6" dir="ltr">{user.username}</p>
         <AccountForm username={user.username} displayName={user.display_name} />
       </main>

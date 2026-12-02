@@ -19,7 +19,7 @@ export default async function Models() {
     <>
       <TopBar user={user} back="/more" title="המודלים" />
       <main className="gutter mx-auto max-w-[1100px] py-8">
-        <h1 className="title max-sm:hidden mb-2">המודלים של מעתיק</h1>
+        <h1 className="title phone:hidden mb-2">המודלים של מעתיק</h1>
         <p className="mb-6 max-w-[75ch] text-muted">
           המודל הכללי לומד מכל כתבי היד שיש להם הרשאת אימון, ומודל של סוג כתב לומד רק מכתבי יד מאותו סוג. כל גרסה
           נמדדת על כתב יד שלם שלא נכנס לאימון, ונכנסת לשימוש רק אם היא קוראת אותו טוב יותר. כתב יד בלי מודל משלו

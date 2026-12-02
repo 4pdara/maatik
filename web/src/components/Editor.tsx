@@ -630,7 +630,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         {trainButton}
       </TopBar>
 
-      <div className="gutter flex flex-wrap items-center gap-x-5 gap-y-2 pb-1 pt-4 max-sm:hidden">
+      <div className="gutter flex flex-wrap items-center gap-x-5 gap-y-2 pb-1 pt-4 phone:hidden">
         <h1 className="m-0 flex items-baseline gap-2 font-text text-[26px] font-medium leading-8">
           עמוד <span className="num">{pageNo}</span>
           <span className="num font-ui text-[15px] font-normal text-muted">מתוך {pages.length}</span>
@@ -659,17 +659,17 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       {!page && !loadError && <main className="gutter py-10 text-muted">טוען את העמוד…</main>}
 
       {page && mode === "strip" && (
-        <main className="gutter grid flex-1 items-start gap-6 py-4 max-sm:gap-3 max-sm:pb-[88px] max-sm:pt-0 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]">
+        <main className="gutter grid flex-1 items-start gap-6 py-4 phone:gap-3 bars:pb-[88px] phone:pt-0 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]">
           <section className="grid min-w-0 gap-4" aria-label="השורה">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {active && (
-                <span className="num text-[15px] text-muted max-sm:hidden">
+                <span className="num text-[15px] text-muted phone:hidden">
                   שורה <b className="font-semibold text-ink">{idx + 1}</b> מתוך <b className="font-semibold text-ink">{lines.length}</b> · אושרו <b className="font-semibold text-ink">{approved}</b>
                 </span>
               )}
               <LineBar lines={lines} activeId={activeId} onPick={pickLine} />
               <span className="flex-1" />
-              <span className="max-sm:hidden"><ViewSwitch view={view} onChange={changeView} /></span>
+              <span className="phone:hidden"><ViewSwitch view={view} onChange={changeView} /></span>
             </div>
             {toolBanners}
             {windowsBanner}
@@ -808,13 +808,13 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef }
           <div key={l.id} data-id={l.id}>
             {head && <div className="sticky top-0 z-[1] border-b border-line bg-paper px-2 pb-1 pt-2.5 text-[15px] text-muted">{head}</div>}
             {on ? (
-              <div className="grid grid-cols-[36px_minmax(0,1fr)] gap-3 border-b border-line bg-accent-tint px-2 py-2 max-sm:grid-cols-[24px_minmax(0,1fr)] max-sm:gap-2">
+              <div className="grid grid-cols-[36px_minmax(0,1fr)] gap-3 border-b border-line bg-accent-tint px-2 py-2 phone:grid-cols-[24px_minmax(0,1fr)] phone:gap-2">
                 <span className="num pt-1 text-end text-[15px] text-muted">{i + 1}</span>
                 <div className="grid gap-3 pb-2">{editor}</div>
               </div>
             ) : (
               <button onClick={() => onPick(l.id)}
-                      className={`grid w-full cursor-pointer grid-cols-[36px_minmax(0,1fr)_28px] items-baseline gap-3 border-b border-line px-2 py-1.5 text-start hover:bg-surface max-sm:grid-cols-[24px_minmax(0,1fr)_24px] max-sm:gap-2 ${l.status === "approved" ? "bg-[var(--approved-bg)] text-ink" : "text-muted"}`}>
+                      className={`grid w-full cursor-pointer grid-cols-[36px_minmax(0,1fr)_28px] items-baseline gap-3 border-b border-line px-2 py-1.5 text-start hover:bg-surface phone:grid-cols-[24px_minmax(0,1fr)_24px] phone:gap-2 ${l.status === "approved" ? "bg-[var(--approved-bg)] text-ink" : "text-muted"}`}>
                 <span className="num text-end text-[15px] text-muted">{i + 1}</span>
                 <span className="font-text text-[19px] leading-[33px] [overflow-wrap:anywhere]">
                   {l.region !== "main" && <span className="chip me-2 align-middle">{REGION_LABEL[l.region]}</span>}
@@ -945,15 +945,15 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
       <ModelReading line={line} />
       {/* One style for every secondary button. On a phone: the primary action across, then
           an even grid of two columns; in the line view the actions are a bar above the bottom bar. */}
-      <div className={`flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-2 ${fixedBar ? "max-sm:hidden" : ""}`}>
-        <button className="btn btn-primary btn-big max-sm:col-span-2" onClick={onApprove}>
+      <div className={`flex flex-wrap items-center gap-2 phone:grid phone:grid-cols-2 ${fixedBar ? "bars:hidden" : ""}`}>
+        <button className="btn btn-primary btn-big phone:col-span-2" onClick={onApprove}>
           <Check {...ICON} /> {index < total - 1 ? <>אשר והמשך לשורה <span className="num">{next}</span></> : "אשר את השורה האחרונה"}
           <kbd className="ms-1 rounded-[2px] border border-current px-1.5 font-ui text-[12px] font-normal leading-5 opacity-75">Enter</kbd>
         </button>
-        <button className="btn max-sm:px-2" onClick={onPrev} disabled={index === 0}><ChevronRight {...ICON} /> חזרה לשורה <span className="num">{Math.max(index, 1)}</span></button>
-        <button className="btn max-sm:px-2" onClick={onUnsure} title="השורה נשארת לא מאושרת ולא תיכנס לאימון (Alt+2)"><CircleHelp {...ICON} /> קריאה מסופקת</button>
-        <span className="flex-1 max-sm:hidden" />
-        <button className="btn max-sm:px-2" onClick={onMissing}><Plus {...ICON} /> חסרה כאן שורה</button>
+        <button className="btn phone:px-2" onClick={onPrev} disabled={index === 0}><ChevronRight {...ICON} /> חזרה לשורה <span className="num">{Math.max(index, 1)}</span></button>
+        <button className="btn phone:px-2" onClick={onUnsure} title="השורה נשארת לא מאושרת ולא תיכנס לאימון (Alt+2)"><CircleHelp {...ICON} /> קריאה מסופקת</button>
+        <span className="flex-1 phone:hidden" />
+        <button className="btn phone:px-2" onClick={onMissing}><Plus {...ICON} /> חסרה כאן שורה</button>
         <MoreMenu items={[
           { label: "אחד עם השורה הבאה", icon: <Combine {...ICON} />, onClick: onMergeNext, disabled: index >= total - 1 },
           { label: "אחד עם שורה שאבחר", icon: <Combine {...ICON} />, onClick: onMergePick },
@@ -966,7 +966,7 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
         ]} region={line.region} onRegion={onRegion} lineNo={index + 1} />
       </div>
       {fixedBar && (
-        <div className="phone-bar sm:hidden" role="group" aria-label="הגהה">
+        <div className="phone-bar" role="group" aria-label="הגהה">
           <button className="btn btn-icon" onClick={onPrev} disabled={index === 0} aria-label="לשורה הקודמת"><ChevronRight {...ICON} /></button>
           <button className="btn btn-primary" onClick={onApprove}><Check {...ICON} /> {index < total - 1 ? "אשר והמשך" : "אשר"}</button>
           <button className="btn btn-icon" onClick={onNext} disabled={index >= total - 1} aria-label="לשורה הבאה, בלי לאשר"><ChevronLeft {...ICON} /></button>
@@ -1009,30 +1009,30 @@ function MoreMenu({ items, region, onRegion, lineNo, compact = false, extra }: {
     return () => { removeEventListener("mousedown", away); removeEventListener("keydown", esc, true); };
   }, [open]);
   return (
-    <div ref={box} className="relative max-sm:contents">
-      <button ref={button} className={compact ? "btn btn-icon" : "btn w-full max-sm:px-2"} aria-haspopup="menu" aria-expanded={open} aria-label={compact ? "עוד פעולות" : undefined} onClick={() => setOpen((o) => !o)}>
+    <div ref={box} className="relative phone:contents">
+      <button ref={button} className={compact ? "btn btn-icon" : "btn w-full phone:px-2"} aria-haspopup="menu" aria-expanded={open} aria-label={compact ? "עוד פעולות" : undefined} onClick={() => setOpen((o) => !o)}>
         <MoreHorizontal {...ICON} />{compact ? null : " עוד פעולות"}
       </button>
       {open && (narrow ? createPortal(
         <>
-          <div className="fixed inset-0 z-[55] bg-[rgba(34,29,22,0.32)] sm:hidden" aria-hidden="true" onClick={() => setOpen(false)} />
+          <div className="fixed inset-0 z-[55] bg-[rgba(34,29,22,0.32)] desk:hidden" aria-hidden="true" onClick={() => setOpen(false)} />
           <div ref={sheet} role="menu" aria-label={`פעולות על שורה ${lineNo}`}
                className="absolute bottom-[calc(100%+6px)] end-0 z-30 grid w-[300px] border border-line bg-surface p-1.5 shadow-[var(--pop-shadow)]
-                          max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-[56] max-sm:w-auto max-sm:border-x-0 max-sm:border-b-0 max-sm:px-3 max-sm:pb-[calc(12px+env(safe-area-inset-bottom,0px))] max-sm:pt-2">
-            <div className="flex items-center justify-between px-2.5 pb-1 sm:hidden">
+                          phone:fixed phone:inset-x-0 phone:bottom-0 phone:z-[56] phone:w-auto phone:border-x-0 phone:border-b-0 phone:px-3 phone:pb-[calc(12px+env(safe-area-inset-bottom,0px))] phone:pt-2">
+            <div className="flex items-center justify-between px-2.5 pb-1 desk:hidden">
               <b className="text-[17px]">פעולות על שורה <span className="num">{lineNo}</span></b>
               <button type="button" className="btn btn-quiet btn-icon" onClick={() => setOpen(false)} aria-label="סגור"><X {...ICON} /></button>
             </div>
             {items.map((it, i) => it === "sep" ? <hr key={i} className="my-1 border-line" /> : (
               <button key={i} role="menuitem" disabled={it.disabled} title={it.hint}
-                      className={`flex min-h-11 items-center gap-3 px-2.5 text-start hover:bg-accent-tint disabled:opacity-40 max-sm:min-h-12 ${it.danger ? "text-danger" : ""}`}
+                      className={`flex min-h-11 items-center gap-3 px-2.5 text-start hover:bg-accent-tint disabled:opacity-40 phone:min-h-12 ${it.danger ? "text-danger" : ""}`}
                       onClick={() => { setOpen(false); it.onClick(); }}>
-                {it.icon}<span className="min-w-0 flex-1">{it.label}</span>{it.hint === "Ctrl+Z" && <span className="eyebrow text-[13px] max-sm:hidden" dir="ltr">Ctrl+Z</span>}
+                {it.icon}<span className="min-w-0 flex-1">{it.label}</span>{it.hint === "Ctrl+Z" && <span className="eyebrow text-[13px] phone:hidden" dir="ltr">Ctrl+Z</span>}
               </button>
             ))}
             {extra && <><hr className="my-1 border-line" /><div className="grid gap-1.5 px-2.5 py-1.5"><span className="text-[13px] text-muted">תצוגת הסריקה</span>{extra}</div></>}
             <hr className="my-1 border-line" />
-            <label className="flex min-h-11 items-center gap-3 px-2.5 max-sm:min-h-12" title="כותרת, מספר עמוד ומילת קישור לא נכנסים לתעתוק הרציף">
+            <label className="flex min-h-11 items-center gap-3 px-2.5 phone:min-h-12" title="כותרת, מספר עמוד ומילת קישור לא נכנסים לתעתוק הרציף">
               <Tag {...ICON} /><span className="whitespace-nowrap">סוג השורה</span>
               <select className="min-w-0 flex-1 border border-line bg-paper px-2 py-1.5 text-[15px] text-ink" value={region}
                       onChange={(e) => { onRegion(e.target.value as Region); setOpen(false); }}>
@@ -1043,24 +1043,24 @@ function MoreMenu({ items, region, onRegion, lineNo, compact = false, extra }: {
         </>
         , document.body) : (
         <>
-          <div className="fixed inset-0 z-[55] bg-[rgba(34,29,22,0.32)] sm:hidden" aria-hidden="true" onClick={() => setOpen(false)} />
+          <div className="fixed inset-0 z-[55] bg-[rgba(34,29,22,0.32)] desk:hidden" aria-hidden="true" onClick={() => setOpen(false)} />
           <div ref={sheet} role="menu" aria-label={`פעולות על שורה ${lineNo}`}
                className="absolute bottom-[calc(100%+6px)] end-0 z-30 grid w-[300px] border border-line bg-surface p-1.5 shadow-[var(--pop-shadow)]
-                          max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-[56] max-sm:w-auto max-sm:border-x-0 max-sm:border-b-0 max-sm:px-3 max-sm:pb-[calc(12px+env(safe-area-inset-bottom,0px))] max-sm:pt-2">
-            <div className="flex items-center justify-between px-2.5 pb-1 sm:hidden">
+                          phone:fixed phone:inset-x-0 phone:bottom-0 phone:z-[56] phone:w-auto phone:border-x-0 phone:border-b-0 phone:px-3 phone:pb-[calc(12px+env(safe-area-inset-bottom,0px))] phone:pt-2">
+            <div className="flex items-center justify-between px-2.5 pb-1 desk:hidden">
               <b className="text-[17px]">פעולות על שורה <span className="num">{lineNo}</span></b>
               <button type="button" className="btn btn-quiet btn-icon" onClick={() => setOpen(false)} aria-label="סגור"><X {...ICON} /></button>
             </div>
             {items.map((it, i) => it === "sep" ? <hr key={i} className="my-1 border-line" /> : (
               <button key={i} role="menuitem" disabled={it.disabled} title={it.hint}
-                      className={`flex min-h-11 items-center gap-3 px-2.5 text-start hover:bg-accent-tint disabled:opacity-40 max-sm:min-h-12 ${it.danger ? "text-danger" : ""}`}
+                      className={`flex min-h-11 items-center gap-3 px-2.5 text-start hover:bg-accent-tint disabled:opacity-40 phone:min-h-12 ${it.danger ? "text-danger" : ""}`}
                       onClick={() => { setOpen(false); it.onClick(); }}>
-                {it.icon}<span className="min-w-0 flex-1">{it.label}</span>{it.hint === "Ctrl+Z" && <span className="eyebrow text-[13px] max-sm:hidden" dir="ltr">Ctrl+Z</span>}
+                {it.icon}<span className="min-w-0 flex-1">{it.label}</span>{it.hint === "Ctrl+Z" && <span className="eyebrow text-[13px] phone:hidden" dir="ltr">Ctrl+Z</span>}
               </button>
             ))}
             {extra && <><hr className="my-1 border-line" /><div className="grid gap-1.5 px-2.5 py-1.5"><span className="text-[13px] text-muted">תצוגת הסריקה</span>{extra}</div></>}
             <hr className="my-1 border-line" />
-            <label className="flex min-h-11 items-center gap-3 px-2.5 max-sm:min-h-12" title="כותרת, מספר עמוד ומילת קישור לא נכנסים לתעתוק הרציף">
+            <label className="flex min-h-11 items-center gap-3 px-2.5 phone:min-h-12" title="כותרת, מספר עמוד ומילת קישור לא נכנסים לתעתוק הרציף">
               <Tag {...ICON} /><span className="whitespace-nowrap">סוג השורה</span>
               <select className="min-w-0 flex-1 border border-line bg-paper px-2 py-1.5 text-[15px] text-ink" value={region}
                       onChange={(e) => { onRegion(e.target.value as Region); setOpen(false); }}>
@@ -1118,7 +1118,7 @@ function ViewSwitch({ view, onChange }: { view: ScanFilter; onChange: (v: ScanFi
   const hint = "לקריאה בלבד. הזיהוי והאימון תמיד על הסריקה עצמה.";
   return (
     <>
-      <span className="inline-flex border border-line bg-surface max-sm:hidden" role="group" aria-label="תצוגת הסריקה" title={hint}>
+      <span className="inline-flex border border-line bg-surface phone:hidden" role="group" aria-label="תצוגת הסריקה" title={hint}>
         {(Object.keys(VIEW_LABEL) as ScanFilter[]).map((v) => (
           <button key={v} type="button" aria-pressed={view === v} onClick={() => onChange(v)}
                   className={`min-h-8 px-2.5 text-[13px] ${view === v ? "bg-accent-tint font-semibold text-ink" : "text-muted hover:text-ink"}`}>
@@ -1126,7 +1126,7 @@ function ViewSwitch({ view, onChange }: { view: ScanFilter; onChange: (v: ScanFi
           </button>
         ))}
       </span>
-      <label className="inline-flex items-center gap-2 text-[14px] text-muted sm:hidden" title={hint}>
+      <label className="inline-flex items-center gap-2 text-[14px] text-muted desk:hidden" title={hint}>
         <Eye {...ICON} /><span className="sr-only">תצוגת הסריקה</span>
         <select className="min-h-9 border border-line bg-surface px-2 text-[14px] text-ink" value={view} onChange={(e) => onChange(e.target.value as ScanFilter)}>
           {(Object.keys(VIEW_LABEL) as ScanFilter[]).map((v) => <option key={v} value={v}>{VIEW_LABEL[v]}</option>)}
@@ -1144,7 +1144,7 @@ function PagePanel({ tab, onTab, tools, text, scan, approved, total }: {
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <aside className="min-w-0 border border-line bg-surface max-sm:hidden lg:sticky lg:top-[76px]" aria-label="הדף כולו">
+    <aside className="min-w-0 border border-line bg-surface phone:hidden lg:sticky lg:top-[76px]" aria-label="הדף כולו">
       <button type="button" className="flex w-full items-center justify-between px-4 py-3 text-start font-semibold lg:hidden" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         הדף כולו <span className="num text-[14px] font-normal text-muted">אושרו {approved} מתוך {total} <ChevronDown {...ICON} className={`inline ${open ? "rotate-180" : ""}`} /></span>
       </button>
@@ -1267,7 +1267,7 @@ function KeysDialog({ onClose }: { onClose: () => void }) {
   return (
     <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="dialog max-w-[620px]" role="dialog" aria-modal="true" aria-labelledby="keys-title">
-        <header className="flex items-center gap-3 border-b border-line px-7 pb-3 pt-5 max-sm:px-4">
+        <header className="flex items-center gap-3 border-b border-line px-7 pb-3 pt-5 phone:px-4">
           <h2 id="keys-title" className="title m-0 flex-1">קיצורי מקלדת</h2>
           <button ref={close} className="btn btn-icon" onClick={onClose} aria-label="סגור"><X {...ICON} /></button>
         </header>
@@ -1275,12 +1275,12 @@ function KeysDialog({ onClose }: { onClose: () => void }) {
           <tbody>
             {KEYS.map(([combos, what]) => (
               <tr key={what} className="border-b border-line last:border-0">
-                <td className="whitespace-nowrap py-2.5 pe-4 ps-7 align-top max-sm:ps-4">
+                <td className="whitespace-nowrap py-2.5 pe-4 ps-7 align-top phone:ps-4">
                   {combos.map((keys, i) => (
                     <span key={i}>{i > 0 && " / "}<span dir="ltr">{keys.map((k, j) => <span key={j}>{j > 0 && "+"}<kbd>{k}</kbd></span>)}</span></span>
                   ))}
                 </td>
-                <td className="py-2.5 pe-7 max-sm:pe-4">{what}</td>
+                <td className="py-2.5 pe-7 phone:pe-4">{what}</td>
               </tr>
             ))}
           </tbody>
