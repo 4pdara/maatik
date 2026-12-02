@@ -12,7 +12,10 @@ from pathlib import Path
 UNSURE_BELOW = 0.8  # word confidence under this counts as "not sure"
 
 
-STRIP_RATIO = 1.2   # an image less than 1.2 times as tall as it is wide is a strip of a page
+# A strip of a page: at most 0.7 times as tall as it is wide. Measured 02.12.2026 (STATUS): strips
+# of "Avraham Chaloua" (0.21-0.68) went from slivers to lines when padded, while squarer pages of
+# "Iggerot 2" (0.75-1.15) found fewer, narrower lines when padded.
+STRIP_RATIO = 0.7
 PAD_TO_RATIO = 1.4  # padded to a page's proportions before finding lines
 
 
@@ -26,7 +29,7 @@ def _padded_for_lines(image: Path, work: Path) -> tuple[Path, tuple[int, int] | 
 
     with Image.open(image) as im:
         w, h = im.size
-        if h >= STRIP_RATIO * w:
+        if h > STRIP_RATIO * w:
             return image, None
         page = Image.new("RGB", (w, int(PAD_TO_RATIO * w)), "white")
         page.paste(im.convert("RGB"), (0, 0))

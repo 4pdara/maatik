@@ -23,7 +23,7 @@ def test_a_strip_is_padded_below_and_keeps_its_coordinates(tmp_path):
     assert size == (400, 100)
     with Image.open(out) as im:
         assert im.size == (400, 560) and im.getpixel((10, 10))[0] < 30 and im.getpixel((10, 300))[0] > 220
-    Image.new("RGB", (100, 140), "black").save(tmp_path / "page.jpg")
+    Image.new("RGB", (100, 75), "black").save(tmp_path / "page.jpg")  # a squarish landscape page: not a strip
     assert _padded_for_lines(tmp_path / "page.jpg", tmp_path) == (tmp_path / "page.jpg", None)
     alto = tmp_path / "a.xml"
     alto.write_text('<alto xmlns="http://www.loc.gov/standards/alto/ns-v4#"><Layout><Page WIDTH="400" HEIGHT="560"/></Layout></alto>')
