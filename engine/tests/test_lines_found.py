@@ -29,3 +29,23 @@ def test_a_strip_is_padded_below_and_keeps_its_coordinates(tmp_path):
     alto.write_text('<alto xmlns="http://www.loc.gov/standards/alto/ns-v4#"><Layout><Page WIDTH="400" HEIGHT="560"/></Layout></alto>')
     _unpad_alto(alto, size)
     assert 'HEIGHT="100"' in alto.read_text() and 'WIDTH="400"' in alto.read_text()
+
+
+def test_specks_are_marked_not_text_and_go_last():
+    from maatik_engine.pagejson import from_kraken_alto
+
+    def tl(i, x0, x1, y, words):
+        strings = "".join(f'<String CONTENT="{w}" WC="0.9" HPOS="{x0}" VPOS="{y-30}" WIDTH="10" HEIGHT="30"/>' for w in words)
+        return (f'<TextLine ID="l{i}" BASELINE="{x1} {y} {x0} {y}"><Shape><Polygon POINTS="{x0} {y-40} {x1} {y-40} {x1} {y+10} {x0} {y+10}"/></Shape>'
+                f'{strings}</TextLine>')
+    alto = ('<alto xmlns="http://www.loc.gov/standards/alto/ns-v4#"><Layout><Page WIDTH="4000" HEIGHT="1200"><PrintSpace><TextBlock>'
+            + tl(1, 3000, 3050, 100, [])            # a speck on the right, read as nothing
+            + tl(2, 2900, 3200, 400, ["א"])          # a stray mark, one letter
+            + tl(3, 50, 2400, 600, ["שלום", "עולם", "הזה"])
+            + tl(4, 40, 2390, 700, ["ועוד", "שורה", "ארוכה"])
+            + tl(5, 1800, 2380, 900, ["סוף", "הקטע"])  # a short real line: kept as text
+            + '</TextBlock></PrintSpace></Page></Layout></alto>')
+    page = from_kraken_alto(alto, "x.jpg", "base")
+    regions = [(l["engine_text"], l["region"]) for l in page["lines"]]
+    assert regions[:3] == [("שלום עולם הזה", "main"), ("ועוד שורה ארוכה", "main"), ("סוף הקטע", "main")]
+    assert [r for _, r in regions[3:]] == ["decoration", "decoration"]

@@ -125,7 +125,11 @@ def reading_order(lines: list[dict]) -> list[dict]:
     """
     placed = [l for l in lines if (l.get("boundary") or l.get("baseline")) and l.get("baseline")]
     rest = [l for l in lines if l not in placed]
-    ordered = column_order(placed) + rest
+    # Specks and stray marks (region "decoration") neither decide the columns nor come first:
+    # they go after the text, top to bottom.
+    text = [l for l in placed if l.get("region") != "decoration"]
+    decor = sorted((l for l in placed if l.get("region") == "decoration"), key=lambda l: min(p[1] for p in l["baseline"]))
+    ordered = column_order(text) + decor + rest
     for i, l in enumerate(ordered):
         l["order"] = i
     return ordered

@@ -29,6 +29,9 @@ REGIONS = ("main", "margin", "interlinear", "heading", "folio", "catchword", "de
 FURNITURE = ("folio", "catchword")
 # Found as a line but is not writing (an ornament, a frame, a stain): never text, never trained on.
 NOT_TEXT = ("decoration",)
+# A found "line" narrower than this share of the page with at most this many letters read is noise.
+NOISE_MAX_WIDTH = 0.10
+NOISE_MAX_LETTERS = 2
 UNSURE_BELOW = 0.8
 
 ET.register_namespace("", ALTO_NS)
@@ -175,6 +178,15 @@ def from_kraken_alto(alto_xml: str | bytes, image_file: str, model_version: str)
             "status": "pending",
             "model_version": model_version,
         })
+    # A speck, a stain or the edge of the scan that the line finder took for a line: narrow and
+    # with (almost) nothing read in it. It is kept, marked "decoration / not text", so it does
+    # not get in the way of proofreading, the transcription or the reading order; the person
+    # can turn it back into text.
+    W = float(page.get("WIDTH") or 0) or 1.0
+    for l in lines:
+        xs = [p[0] for p in (l["boundary"] or l["baseline"])] or [0]
+        if (max(xs) - min(xs)) < NOISE_MAX_WIDTH * W and len(l["engine_text"].replace(" ", "")) <= NOISE_MAX_LETTERS:
+            l["region"] = "decoration"
     # Kraken orders lines top to bottom, interleaving side-by-side columns.
     lines = reading_order(lines)
     return {

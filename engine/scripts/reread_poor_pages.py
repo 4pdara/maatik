@@ -1,7 +1,9 @@
 """Read again, with the deployed engine, every page whose lines were found badly
 (pagejson.poor_lines) and that nobody has worked on: e.g. strips of a page read before strips
 were padded. Pages with human work are never touched (recognize keeps them). Prints numbers.
-Usage: modal run engine/scripts/reread_poor_pages.py [--slug SLUG] [--dry]"""
+With --everything, every untouched page of the given manuscripts (comma-separated --slug),
+e.g. after a change in how pages are read. Usage:
+    modal run engine/scripts/reread_poor_pages.py [--slug SLUG[,SLUG]] [--everything] [--dry]"""
 
 import json
 from pathlib import Path
@@ -21,14 +23,14 @@ def _untouched(page: dict | None) -> bool:
 
 
 @app.function(image=image, volumes={DATA.as_posix(): volume}, cpu=0.25, memory=512, timeout=300)
-def survey(slug: str = "") -> dict:
+def survey(slug: str = "", everything: bool = False) -> dict:
     from maatik_engine.calibrate import load_json, page_numbers
     from maatik_engine.pagejson import poor_lines
 
     volume.reload()
     out = {}
     for d in sorted((DATA / "manuscripts").iterdir()):
-        if not d.is_dir() or (slug and d.name != slug) or d.name.startswith("synthetic-"):
+        if not d.is_dir() or (slug and d.name not in slug.split(",")) or d.name.startswith("synthetic-"):
             continue
         rows = []
         for n in page_numbers(d):
@@ -37,16 +39,20 @@ def survey(slug: str = "") -> dict:
             ws = sorted((max(p[0] for p in l["boundary"]) - min(p[0] for p in l["boundary"])) / W
                         for l in (page or {}).get("lines", []) if l.get("boundary"))
             rows.append({"page": n, "poor": poor_lines(page), "untouched": _untouched(page), "lines": len(ws),
+                         "text_lines": sum(l.get("region") != "decoration" for l in (page or {}).get("lines", [])),
                          "median_width": round(ws[len(ws) // 2], 3) if ws else None,
                          "letters": sum(len((l.get("engine_text") or "").replace(" ", "")) for l in (page or {}).get("lines", []))})
+        if everything:
+            for r in rows:
+                r["poor"] = True  # read every untouched page again
         if any(r["poor"] for r in rows):
             out[d.name] = rows
     return out
 
 
 @app.local_entrypoint()
-def main(slug: str = "", dry: bool = False):
-    before = survey.remote(slug)
+def main(slug: str = "", dry: bool = False, everything: bool = False):
+    before = survey.remote(slug, everything)
     todo = [(s, r["page"]) for s, rows in before.items() for r in rows if r["poor"] and r["untouched"]]
     skipped = [(s, r["page"]) for s, rows in before.items() for r in rows if r["poor"] and not r["untouched"]]
     print("TODO " + json.dumps({"reread": todo, "has_work_kept": skipped}))
@@ -60,7 +66,7 @@ def main(slug: str = "", dry: bool = False):
             c.get(timeout=1800)
         except Exception:  # noqa: BLE001
             failed += 1
-    after = survey.remote(slug)
+    after = survey.remote(slug, False)
     pages_after = {(s, r["page"]): r for s, rows in after.items() for r in rows}
     old = {(s, r["page"]): r for s, rows in before.items() for r in rows}
     report = []
@@ -68,5 +74,5 @@ def main(slug: str = "", dry: bool = False):
         b = old[key]
         a = pages_after.get(key, {"lines": "?", "median_width": "?", "letters": "?", "poor": False})
         report.append({"ms": key[0], "page": key[1], "before": [b["lines"], b["median_width"], b["letters"]],
-                       "after": [a["lines"], a["median_width"], a["letters"]], "still_poor": a["poor"]})
+                       "after": [a["lines"], a["median_width"], a["letters"], a.get("text_lines")], "still_poor": a["poor"]})
     print("REREAD " + json.dumps({"failed": failed, "pages": report}))

@@ -4,11 +4,14 @@ name: reread-poor
 # Pages with human work are never touched. Prints numbers only.
 
 on:
-  push:
-    paths:
-      - "engine/scripts/reread_poor_pages.py"
-      - ".github/workflows/reread-poor.yml"
   workflow_dispatch:
+    inputs:
+      slugs:
+        description: "manuscripts (comma-separated); empty: all"
+        default: ""
+      everything:
+        description: "read every untouched page of them again (true), or only pages whose lines were found badly"
+        default: "false"
 
 permissions:
   contents: read
@@ -27,4 +30,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install modal==1.6.4
-      - run: modal run engine/scripts/reread_poor_pages.py
+      - run: |
+          ARGS=""
+          if [ -n "${{ inputs.slugs }}" ]; then ARGS="--slug ${{ inputs.slugs }}"; fi
+          if [ "${{ inputs.everything }}" = "true" ]; then ARGS="$ARGS --everything"; fi
+          modal run engine/scripts/reread_poor_pages.py $ARGS
