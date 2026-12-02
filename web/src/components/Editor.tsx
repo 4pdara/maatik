@@ -249,10 +249,18 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const idx = lines.findIndex((l) => l.id === activeId);
   const active = idx >= 0 ? lines[idx] : null;
 
-  const focusField = (select?: [number, number]) => requestAnimationFrame(() => {
-    field.current?.focus({ preventScroll: true });
-    if (select) field.current?.setSelectionRange(select[0], select[1]);
-  });
+  /** Put the cursor in the field after moving to a line. On a touch screen only if the person
+   *  was already typing (the keyboard is open), or asked for a word: otherwise moving between
+   *  lines would open the phone's keyboard every time. */
+  const focusField = (select?: [number, number]) => {
+    const typing = document.activeElement === field.current;
+    const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+    if (touch && !typing && !select) return;
+    requestAnimationFrame(() => {
+      field.current?.focus({ preventScroll: true });
+      if (select) field.current?.setSelectionRange(select[0], select[1]);
+    });
+  };
   function go(i: number) {
     if (!lines.length) return;
     const j = Math.max(0, Math.min(lines.length - 1, i));
@@ -899,6 +907,8 @@ export function LineField({ line, index, fieldRef, size, onText, onSize }: {
   );
 }
 
+const keep = (e: React.MouseEvent) => e.preventDefault();
+
 /** Under the field: the words to look at, what the model read, and the actions. The primary
  *  action is always first; rare actions (merge, split, the line's box, its kind, delete) wait
  *  under "more actions". */
@@ -967,9 +977,11 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
       </div>
       {fixedBar && (
         <div className="phone-bar" role="group" aria-label="הגהה">
-          <button className="btn btn-icon" onClick={onPrev} disabled={index === 0} aria-label="לשורה הקודמת"><ChevronRight {...ICON} /></button>
-          <button className="btn btn-primary" onClick={onApprove}><Check {...ICON} /> {index < total - 1 ? "אשר והמשך" : "אשר"}</button>
-          <button className="btn btn-icon" onClick={onNext} disabled={index >= total - 1} aria-label="לשורה הבאה, בלי לאשר"><ChevronLeft {...ICON} /></button>
+          {/* A tap here does not take the focus from the field: if the keyboard is open it stays
+              open, and if it is closed it stays closed. */}
+          <button className="btn btn-icon" onMouseDown={keep} onClick={onPrev} disabled={index === 0} aria-label="לשורה הקודמת"><ChevronRight {...ICON} /></button>
+          <button className="btn btn-primary" onMouseDown={keep} onClick={onApprove}><Check {...ICON} /> {index < total - 1 ? "אשר והמשך" : "אשר"}</button>
+          <button className="btn btn-icon" onMouseDown={keep} onClick={onNext} disabled={index >= total - 1} aria-label="לשורה הבאה, בלי לאשר"><ChevronLeft {...ICON} /></button>
           <MoreMenu compact items={[
             { label: "קריאה מסופקת", icon: <CircleHelp {...ICON} />, onClick: onUnsure, hint: "השורה נשארת לא מאושרת ולא תיכנס לאימון" },
             { label: "חסרה כאן שורה", icon: <Plus {...ICON} />, onClick: onMissing },
