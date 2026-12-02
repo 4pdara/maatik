@@ -65,6 +65,11 @@ export interface PageSummary {
   lines: number;
   approved: number;
   revision: number | null;
+  /** The image the page uses now (a turned copy after a rotation), for refreshing cached images. */
+  image?: string;
+  turn?: number;
+  /** The engine found only slivers of lines, or none: the scan is probably lying on its side. */
+  sideways?: boolean;
 }
 
 export interface Score { cer: number | null; wer: number | null; lines: number; chars: number; words: number }

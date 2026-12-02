@@ -211,10 +211,12 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
     from maatik_engine.calibrate import active_model_path
     from maatik_engine.recognize import recognize_page
 
+    from maatik_engine import orient
+
     t0 = time.monotonic()
     volume.reload()
     pages = _page_dir(slug)
-    img = pages / f"{page:04d}.jpg"
+    img = orient.current_image(pages, page)  # a turned copy if the page was turned
     if not img.exists():
         raise FileNotFoundError(f"{slug}/{page:04d}.jpg not found")
     if model == "active":
@@ -264,6 +266,22 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
             if _page_is_untouched(current):
                 new = pj.from_kraken_alto((pages / alto_name).read_text(encoding="utf-8"),
                                           img.name, model_version)
+                # A page scanned sideways: read it turned both ways, and keep the turn that
+                # reads best (only once, and never over a turn the person chose).
+                if model == "active" and not orient.marker(pages, page).exists() and orient.looks_sideways(new):
+                    tried = {0: (orient.reading_score(new), new)}
+                    for deg in (90, 270):
+                        turned = orient.turned_copy(pages, page, deg)
+                        alto_t = pages / f"{page:04d}.rot{deg}.active.alto.xml"
+                        recognize_page(turned, alto_t, weights, threads=int(WORKER_CPU), device="cpu")
+                        cand = pj.from_kraken_alto(alto_t.read_text(encoding="utf-8"), turned.name, model_version)
+                        tried[deg] = (orient.reading_score(cand), cand)
+                    best = max(tried, key=lambda d: tried[d][0])
+                    summary["turn_scores"] = {d: round(v[0], 1) for d, v in tried.items()}
+                    if best != 0 and tried[best][0] > 1.3 * tried[0][0] + 20:
+                        orient.set_turn(pages, page, best, auto=True)
+                        new = tried[best][1]
+                        summary["turned"] = best
                 if current:
                     new["revision"] = current["revision"] + 1
                 _write_json(page_json, new)
@@ -1522,8 +1540,42 @@ def api():
         volume.commit()
         return {"deleted": [e["page"] for e in done], "missing": missing}
 
+    @web.post("/v1/manuscripts/{slug}/pages/rotate")
+    async def rotate_pages(slug: str, request: Request):
+        """Turn pages (a scan that came in sideways) and read them again.
+        Body: {"pages": [n, ...], "by": 90 | -90 | 180} (clockwise). Pages with work in them are
+        not turned: their lines would no longer fit the image."""
+        from maatik_engine import orient
+
+        check_slug(slug)
+        body = await request.json()
+        pages = body.get("pages")
+        by = body.get("by")
+        if by not in (90, -90, 180, 270) or not (isinstance(pages, list) and 0 < len(pages) <= 500
+                                                 and all(isinstance(n, int) and 1 <= n <= 9999 for n in pages)):
+            raise HTTPException(status_code=422, detail="pages: a list of page numbers; by: 90, -90 or 180")
+        fresh(0)
+        d = _page_dir(slug)
+        jobs, has_work, missing = {}, [], []
+        for n in sorted(set(pages)):
+            if not (d / f"{n:04d}.jpg").exists():
+                missing.append(n)
+                continue
+            if not _page_is_untouched(_read_json(d / f"{n:04d}.json")):
+                has_work.append(n)
+                continue
+            orient.set_turn(d, n, orient.current_turn(d, n) + by, auto=False)
+            jobs[str(n)] = None
+        volume.commit()
+        for n in jobs:
+            jobs[n] = recognize.spawn(slug, int(n), "active").object_id
+        log(request, "page_rotate", slug=slug, pages=[int(n) for n in jobs], by=by)
+        return {"jobs": jobs, "has_work": has_work, "missing": missing}
+
     @web.get("/v1/manuscripts/{slug}/pages")
     def list_pages(slug: str):
+        from maatik_engine import orient
+
         check(slug, 1)
         fresh()
         m = _read_json(_ms_dir(slug) / "manuscript.json", {})
@@ -1535,6 +1587,8 @@ def api():
             lines = pg["lines"] if pg else []
             n = int(img.stem)
             out.append({"page": n, "label": labels.get(str(n)), "test": n in test,
+                        "image": orient.current_image(_page_dir(slug), n).name, "turn": orient.current_turn(_page_dir(slug), n),
+                        "sideways": orient.looks_sideways(pg) if pg else False,
                         "recognized": pg is not None, "lines": len(lines),
                         "approved": sum(l["status"] == "approved" for l in lines),
                         "revision": pg["revision"] if pg else None})
@@ -1636,12 +1690,15 @@ def api():
 
         if filter != "original" and filter not in flt.FILTERS:
             raise HTTPException(status_code=400, detail="unknown filter")
+        from maatik_engine import orient
+
         check(slug, page)
-        path = _page_dir(slug) / f"{page:04d}.jpg"
+        path = orient.current_image(_page_dir(slug), page)  # a turned copy if the page was turned
         # Scans never change, so reload the volume only for a scan this container has not seen.
         # (Reloading on every request, with several requests in flight, made files look missing.)
         if not path.exists():
             fresh()
+            path = orient.current_image(_page_dir(slug), page)
         if not path.exists():
             raise HTTPException(status_code=404, detail="no such page")
         if filter == "original":
@@ -1659,13 +1716,17 @@ def api():
         """A small copy of the scan for page lists (made once, kept next to the scan)."""
         from PIL import Image
 
+        from maatik_engine import orient
+
         check(slug, page)
-        src = _page_dir(slug) / f"{page:04d}.jpg"
-        thumb = _page_dir(slug) / f"{page:04d}.thumb.jpg"
+        src = orient.current_image(_page_dir(slug), page)
+        thumb = src.with_name(src.stem + ".thumb.jpg")
         if thumb.exists():
             return Response(thumb.read_bytes(), media_type="image/jpeg")
         if not src.exists():
             fresh()
+            src = orient.current_image(_page_dir(slug), page)
+            thumb = src.with_name(src.stem + ".thumb.jpg")
         if not src.exists():
             raise HTTPException(status_code=404, detail="no such page")
         if not thumb.exists():

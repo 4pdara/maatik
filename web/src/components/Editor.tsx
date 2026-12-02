@@ -101,7 +101,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     setView(v);
     try { localStorage.setItem("maatik-view", v); } catch { /* no storage */ }
   }
-  const scanSrc = imageUrl(slug, pageNo) + (view === "original" ? "" : `?filter=${view}`);
+  // The image file in the address, so a page turned since the last visit is not shown from the cache.
+  const scanSrc = imageUrl(slug, pageNo) + `?v=${encodeURIComponent(page?.image.file ?? "")}` + (view === "original" ? "" : `&filter=${view}`);
 
   useEffect(() => {
     let cancelled = false;
