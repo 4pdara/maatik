@@ -29,7 +29,7 @@ export default async function Users() {
       <main className="gutter mx-auto max-w-[1100px] py-8">
         <h1 className="title mb-6">משתמשים</h1>
         {error ? <p className="border border-line bg-surface p-4">לא הצלחתי לקרוא את רשימת המשתמשים. {error}</p>
-               : <div className="grid gap-10"><UsersAdmin initial={list} me={user.username} /><InvitesAdmin initial={invites} /></div>}
+               : <div className="grid grid-cols-[minmax(0,1fr)] gap-10"><UsersAdmin initial={list} me={user.username} /><InvitesAdmin initial={invites} /></div>}
       </main>
     </>
   );

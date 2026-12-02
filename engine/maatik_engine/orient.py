@@ -1,8 +1,10 @@
-"""Pages scanned sideways (or upside down).
+"""Turning a page by hand (a scan that really came in sideways or upside down), and spotting
+pages whose lines were found badly.
 
-A sideways scan gives the line finder letters standing up: dozens of "lines" a few percent of
-the page wide, or none at all. Such a page is read again turned 90 degrees each way, and the
-turn that reads best is kept. The person can also turn pages by hand.
+Lines found badly (no lines, or "lines" a few percent of the page wide) used to come from
+cut-out strips of a page, which the line finder blew up to the size of whole pages; strips are
+now padded before line finding (recognize._padded_for_lines). A page that still looks like
+that is shown as "lines not found well", to be read again or, if it is sideways, turned.
 
 The original scan never changes: a turned copy is written next to it (NNNN.rot90.jpg), and a
 small marker (NNNN.orient.json) says which image the page uses now.
@@ -69,7 +71,8 @@ def set_turn(pages_dir: Path, n: int, degrees: int, *, auto: bool) -> Path:
 
 
 def looks_sideways(page: dict | None) -> bool:
-    """No lines, or most "lines" are slivers a few percent of the page wide."""
+    """Lines found badly: no lines, or most "lines" are slivers a few percent of the page wide.
+    (The name is kept for the page list's field; a sideways scan is one cause, not the only one.)"""
     if not page:
         return False
     W = (page.get("image") or {}).get("width") or 0

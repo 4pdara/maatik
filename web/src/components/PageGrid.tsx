@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { RotateCcw, RotateCw, Trash2, X } from "lucide-react";
+import { RefreshCw, RotateCcw, RotateCw, Trash2, X } from "lucide-react";
 import { waitForJob } from "@/lib/api";
 import type { PageSummary } from "@/lib/types";
 
@@ -76,6 +76,29 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
   const [turning, setTurning] = useState<Set<number>>(new Set());
   const sideways = shown.filter((p) => p.sideways && !turning.has(p.page));
 
+  // Read the chosen pages again with the engine (pages with work in them are kept as they are).
+  async function reread() {
+    const nums = chosen.map((p) => p.page);
+    setPicked(new Set());
+    setTurning((t) => new Set([...t, ...nums]));
+    setMsg({ ok: true, text: `קורא מחדש ${nums.length} עמודים…` });
+    try {
+      const jobs = await Promise.all(nums.map(async (n) => {
+        const r = await fetch(`/api/engine/v1/manuscripts/${slug}/pages/${n}/recognize`, { method: "POST" });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `שגיאה ${r.status}`);
+        return d.job_id as string;
+      }));
+      await Promise.all(jobs.map((j) => waitForJob(j).catch(() => null)));
+      setMsg({ ok: true, text: "העמודים נקראו מחדש. עמודים שכבר עבדת עליהם לא השתנו." });
+      startTransition(() => router.refresh());
+    } catch (e) {
+      setMsg({ ok: false, text: `הקריאה מחדש נכשלה: ${(e as Error).message}` });
+    } finally {
+      setTurning((t) => new Set([...t].filter((n) => !nums.includes(n))));
+    }
+  }
+
   async function rotate(by: 90 | -90) {
     const nums = chosen.map((p) => p.page);
     setPicked(new Set());
@@ -129,11 +152,14 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
               <b>נבחרו <span className="num">{chosen.length}</span> עמודים</b>
               <span className="eyebrow num">{chosen.map((p) => p.page).join(", ")}</span>
               <span className="flex-1" />
-              <button className="btn bg-paper" onClick={() => rotate(90)} title="הסריקה שוכבת על הצד? סובב 90 מעלות עם כיוון השעון, והמנוע יקרא אותה מחדש">
-                <RotateCw {...ICON} /> סובב ימינה
+              <button className="btn bg-paper" onClick={reread} title="המנוע ימצא את השורות ויקרא את העמוד מחדש, עם המודל הנוכחי. עמוד שכבר עבדת עליו לא משתנה.">
+                <RefreshCw {...ICON} /> זהה מחדש
               </button>
-              <button className="btn bg-paper" onClick={() => rotate(-90)} title="סובב 90 מעלות נגד כיוון השעון, והמנוע יקרא אותה מחדש">
-                <RotateCcw {...ICON} /> סובב שמאלה
+              <button className="btn btn-quiet btn-icon" onClick={() => rotate(90)} aria-label="סובב 90 מעלות עם כיוון השעון" title="רק לסריקה ששוכבת על הצד: סובב 90 מעלות עם כיוון השעון וקרא מחדש">
+                <RotateCw {...ICON} />
+              </button>
+              <button className="btn btn-quiet btn-icon" onClick={() => rotate(-90)} aria-label="סובב 90 מעלות נגד כיוון השעון" title="רק לסריקה ששוכבת על הצד: סובב 90 מעלות נגד כיוון השעון וקרא מחדש">
+                <RotateCcw {...ICON} />
               </button>
               <button className="btn btn-danger border-danger bg-paper" onClick={() => setAsk(true)}>
                 <Trash2 {...ICON} /> {chosen.length === 1 ? "מחק את העמוד" : `מחק ${chosen.length} עמודים`}
@@ -158,8 +184,8 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
         ))}
         {isAdmin && sideways.length > 0 && chosen.length === 0 && (
           <button type="button" className="btn min-h-9 px-3 text-[15px]" onClick={() => setPicked(new Set(sideways.map((p) => p.page)))}
-                  title="עמודים שבהם המנוע מצא רק רסיסי שורות או לא מצא שורות: כנראה הסריקה שוכבת על הצד">
-            בחר את העמודים שנראים מסובבים <span className="num text-muted">{sideways.length}</span>
+                  title="עמודים שבהם המנוע מצא רק רסיסי שורות, או לא מצא שורות. אחרי הבחירה: זהה מחדש.">
+            בחר את העמודים שהשורות בהם לא זוהו טוב <span className="num text-muted">{sideways.length}</span>
           </button>
         )}
         {isAdmin && shown.length > 1 && chosen.length === 0 && (
@@ -196,11 +222,11 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
                               : <span className="font-text text-[19px] font-medium text-muted">עמוד <span className="num">{p.page}</span></span>}
                 {p.label && <bdi className="eyebrow truncate text-[13px]">{p.label}</bdi>}
               </span>
-              <span className="flex flex-wrap gap-1.5 max-md:justify-end">
+              <span className="flex flex-wrap gap-1.5 max-md:col-start-3 max-md:col-end-5">
                 <span className={STATE_CLS[st]}>{STATE_TEXT[st]}</span>
                 {p.test && <span className="chip chip-test" title="לא נכנס לאימון. משמש למדידה.">בדיקה</span>}
-                {turning.has(p.page) ? <span className="chip">מסתובב ונקרא…</span>
-                  : p.sideways && <span className="chip chip-test" title="המנוע מצא רק רסיסי שורות או לא מצא שורות. כנראה הסריקה שוכבת על הצד: סמן את העמוד וסובב אותו.">נראה מסובב</span>}
+                {turning.has(p.page) ? <span className="chip">נקרא מחדש…</span>
+                  : p.sideways && <span className="chip chip-test" title="המנוע מצא רק רסיסי שורות, או לא מצא שורות. סמן את העמוד ולחץ זהה מחדש.">שורות לא זוהו טוב</span>}
               </span>
               <span className="flex items-center gap-3 text-[14px] text-muted max-md:col-start-3 max-md:col-end-5">
                 {p.recognized && <>

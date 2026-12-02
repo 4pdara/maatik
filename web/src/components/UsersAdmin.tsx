@@ -46,22 +46,22 @@ export function UsersAdmin({ initial, me }: { initial: AdminUser[]; me: string }
   }
 
   return (
-    <div className="grid gap-8">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">
       {msg && <p className={`m-0 border p-3 ${msg.ok ? "border-accent bg-accent-tint" : "border-danger text-danger"}`} role="status">{msg.text}</p>}
 
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] border-collapse text-[17px]">
-          <thead>
+      <div className="overflow-x-auto max-sm:overflow-visible">
+        <table className="w-full min-w-[720px] border-collapse text-[17px] max-sm:block max-sm:min-w-0">
+          <thead className="max-sm:hidden">
             <tr className="text-[15px] text-muted">
               {["שם", "שם משתמש", "תפקיד", "מצב", "נוצר", ""].map((h, i) => <th key={i} className="border-b border-line p-2 text-start font-medium">{h}</th>)}
             </tr>
           </thead>
-          <tbody>
+          <tbody className="max-sm:block">
             {users.map((u) => (
-              <tr key={u.username} className={u.disabled ? "text-muted" : ""}>
-                <td className="border-b border-line p-2">{u.display_name}{u.username === me ? " (אתה)" : ""}</td>
-                <td className="border-b border-line p-2" dir="ltr">{u.username}</td>
-                <td className="border-b border-line p-2">
+              <tr key={u.username} className={`max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-1 max-sm:border-b max-sm:border-line max-sm:py-3 ${u.disabled ? "text-muted" : ""}`}>
+                <td className="border-b border-line p-2 max-sm:border-0 max-sm:p-0 max-sm:font-medium">{u.display_name}{u.username === me ? " (אתה)" : ""}</td>
+                <td className="border-b border-line p-2 max-sm:border-0 max-sm:p-0 max-sm:text-[15px] max-sm:text-muted" dir="ltr">{u.username}</td>
+                <td className="border-b border-line p-2 max-sm:border-0 max-sm:p-0">
                   <select className="border border-line bg-surface px-2 py-0.5 text-[15px]" value={u.role} disabled={u.username === me}
                           aria-label={`תפקיד של ${u.display_name}`}
                           onChange={(e) => update(u.username, { role: e.target.value }, "התפקיד עודכן.")}>
@@ -69,9 +69,9 @@ export function UsersAdmin({ initial, me }: { initial: AdminUser[]; me: string }
                     <option value="admin">{ROLE.admin}</option>
                   </select>
                 </td>
-                <td className="border-b border-line p-2">{u.disabled ? "חסום" : "פעיל"}</td>
-                <td className="num border-b border-line p-2 text-[15px]">{new Date(u.created_at).toLocaleDateString("he-IL")}</td>
-                <td className="border-b border-line p-2">
+                <td className="border-b border-line p-2 max-sm:border-0 max-sm:p-0 max-sm:text-[15px]">{u.disabled ? "חסום" : "פעיל"}</td>
+                <td className="num border-b border-line p-2 text-[15px] max-sm:border-0 max-sm:p-0 max-sm:text-muted"><span className="sm:hidden">נוצר </span>{new Date(u.created_at).toLocaleDateString("he-IL")}</td>
+                <td className="border-b border-line p-2 max-sm:col-span-2 max-sm:border-0 max-sm:p-0 max-sm:pt-1">
                   <div className="flex flex-wrap gap-3">
                     <button className="link" onClick={() => setResetFor(resetFor === u.username ? null : u.username)}>סיסמה חדשה</button>
                     {u.username !== me && (
@@ -90,7 +90,7 @@ export function UsersAdmin({ initial, me }: { initial: AdminUser[]; me: string }
                             setResetFor(null);
                           }}>
                       <input name="password" type="text" required minLength={10} autoComplete="off" dir="ltr"
-                             placeholder="לפחות 10 תווים" aria-label="סיסמה חדשה" className="field w-56 text-[17px]" />
+                             placeholder="לפחות 10 תווים" aria-label="סיסמה חדשה" className="field w-56 min-w-0 text-[17px] max-sm:w-full" />
                       <button className="btn" type="submit">שמור</button>
                     </form>
                   )}
@@ -111,7 +111,7 @@ export function UsersAdmin({ initial, me }: { initial: AdminUser[]; me: string }
           <input name="password" type="text" required minLength={10} autoComplete="off" dir="ltr" className="field text-[19px]" />
         </label>
         <label className="grid gap-1"><span>תפקיד</span>
-          <select name="role" defaultValue="editor" className="border border-line bg-paper px-2 py-1">
+          <select name="role" defaultValue="editor" className="w-full min-w-0 max-w-full border border-line bg-paper px-2 py-1">
             <option value="editor">מגיה: מגיה ומאמן</option>
             <option value="admin">מנהל: גם מנהל משתמשים ורואה את הסטטיסטיקה של כולם</option>
           </select>

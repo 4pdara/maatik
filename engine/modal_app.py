@@ -266,22 +266,6 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
             if _page_is_untouched(current):
                 new = pj.from_kraken_alto((pages / alto_name).read_text(encoding="utf-8"),
                                           img.name, model_version)
-                # A page scanned sideways: read it turned both ways, and keep the turn that
-                # reads best (only once, and never over a turn the person chose).
-                if model == "active" and not orient.marker(pages, page).exists() and orient.looks_sideways(new):
-                    tried = {0: (orient.reading_score(new), new)}
-                    for deg in (90, 270):
-                        turned = orient.turned_copy(pages, page, deg)
-                        alto_t = pages / f"{page:04d}.rot{deg}.active.alto.xml"
-                        recognize_page(turned, alto_t, weights, threads=int(WORKER_CPU), device="cpu")
-                        cand = pj.from_kraken_alto(alto_t.read_text(encoding="utf-8"), turned.name, model_version)
-                        tried[deg] = (orient.reading_score(cand), cand)
-                    best = max(tried, key=lambda d: tried[d][0])
-                    summary["turn_scores"] = {d: round(v[0], 1) for d, v in tried.items()}
-                    if best != 0 and tried[best][0] > 1.3 * tried[0][0] + 20:
-                        orient.set_turn(pages, page, best, auto=True)
-                        new = tried[best][1]
-                        summary["turned"] = best
                 if current:
                     new["revision"] = current["revision"] + 1
                 _write_json(page_json, new)

@@ -12,6 +12,41 @@ from pathlib import Path
 UNSURE_BELOW = 0.8  # word confidence under this counts as "not sure"
 
 
+STRIP_RATIO = 1.2   # an image less than 1.2 times as tall as it is wide is a strip of a page
+PAD_TO_RATIO = 1.4  # padded to a page's proportions before finding lines
+
+
+def _padded_for_lines(image: Path, work: Path) -> tuple[Path, tuple[int, int] | None]:
+    """A cut-out strip of a page (wide and low) gets white space added below it, so the line
+    finder, which scales every image to a fixed height, does not blow its letters up to the
+    size of whole lines. Nothing moves: the strip stays at the top left, so every coordinate
+    is the same as in the strip itself. Returns the image to use and the strip's size, or
+    (image, None) when no padding is needed."""
+    from PIL import Image
+
+    with Image.open(image) as im:
+        w, h = im.size
+        if h >= STRIP_RATIO * w:
+            return image, None
+        page = Image.new("RGB", (w, int(PAD_TO_RATIO * w)), "white")
+        page.paste(im.convert("RGB"), (0, 0))
+        out = work / f"{image.stem}.padded.jpg"
+        page.save(out, "JPEG", quality=95)
+    return out, (w, h)
+
+
+def _unpad_alto(path: Path, size: tuple[int, int]) -> None:
+    """Give the ALTO the strip's own size back (the lines are all inside it)."""
+    text = path.read_text(encoding="utf-8")
+    root = ET.fromstring(text)
+    ns = root.tag.split("}")[0] + "}" if root.tag.startswith("{") else ""
+    for page in root.iter(f"{ns}Page"):
+        page.set("WIDTH", str(size[0]))
+        page.set("HEIGHT", str(size[1]))
+    ET.register_namespace("", ns.strip("{}"))
+    path.write_text(ET.tostring(root, encoding="unicode"), encoding="utf-8")
+
+
 def recognize_page(
     image: Path,
     out_alto: Path,
@@ -20,9 +55,16 @@ def recognize_page(
     threads: int = 2,
     device: str = "cpu",
     seg_model: Path | None = None,
+    pad_strips: bool = True,
 ) -> dict:
     """Run baseline segmentation + recognition on one page image, write ALTO."""
+    import tempfile
+
     out_alto.parent.mkdir(parents=True, exist_ok=True)
+    tmp = tempfile.TemporaryDirectory()
+    strip = None
+    if pad_strips:
+        image, strip = _padded_for_lines(image, Path(tmp.name))
     seg = ["segment", "-bl", "-d", "horizontal-rl"]
     if seg_model is not None:
         seg += ["-i", str(seg_model)]
@@ -36,10 +78,16 @@ def recognize_page(
     proc = subprocess.run(cmd, capture_output=True, text=True)
     seconds = round(time.monotonic() - t0, 2)
     if proc.returncode != 0 or not out_alto.exists():
+        tmp.cleanup()
         raise RuntimeError(
             f"kraken failed (exit {proc.returncode}): {proc.stderr[-2000:] or proc.stdout[-2000:]}"
         )
+    if strip:
+        _unpad_alto(out_alto, strip)
+    tmp.cleanup()
     summary = summarize_alto(out_alto)
+    if strip:
+        summary["padded_strip"] = list(strip)
     summary.update(
         seconds=seconds,
         kraken_version=importlib.metadata.version("kraken"),

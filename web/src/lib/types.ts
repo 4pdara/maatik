@@ -68,7 +68,7 @@ export interface PageSummary {
   /** The image the page uses now (a turned copy after a rotation), for refreshing cached images. */
   image?: string;
   turn?: number;
-  /** The engine found only slivers of lines, or none: the scan is probably lying on its side. */
+  /** The engine found only slivers of lines, or none ("lines not found well"); worth reading again. */
   sideways?: boolean;
 }
 

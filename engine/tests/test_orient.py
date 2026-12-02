@@ -36,3 +36,19 @@ def test_reading_score_prefers_more_sure_text():
     good = {"lines": [{"words": [{"text": "שלום", "confidence": 0.9}, {"text": "עולם", "confidence": 0.8}]}]}
     bad = {"lines": [{"words": [{"text": "ו", "confidence": 0.2}]}]}
     assert orient.reading_score(good) > orient.reading_score(bad)
+
+
+def test_a_strip_is_padded_below_and_keeps_its_coordinates(tmp_path):
+    from maatik_engine.recognize import _padded_for_lines, _unpad_alto
+
+    Image.new("RGB", (400, 100), "black").save(tmp_path / "strip.jpg")
+    out, size = _padded_for_lines(tmp_path / "strip.jpg", tmp_path)
+    assert size == (400, 100)
+    with Image.open(out) as im:
+        assert im.size == (400, 560) and im.getpixel((10, 10))[0] < 30 and im.getpixel((10, 300))[0] > 220
+    Image.new("RGB", (100, 140), "black").save(tmp_path / "page.jpg")
+    assert _padded_for_lines(tmp_path / "page.jpg", tmp_path) == (tmp_path / "page.jpg", None)
+    alto = tmp_path / "a.xml"
+    alto.write_text('<alto xmlns="http://www.loc.gov/standards/alto/ns-v4#"><Layout><Page WIDTH="400" HEIGHT="560"/></Layout></alto>')
+    _unpad_alto(alto, size)
+    assert 'HEIGHT="100"' in alto.read_text() and 'WIDTH="400"' in alto.read_text()
