@@ -94,4 +94,58 @@ body {
   .wbox-high { fill: rgba(155, 44, 31, 0.10); stroke: var(--danger); stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; }
   .ord { font-family: var(--font-ui); font-size: 22px; font-weight: 700; fill: var(--accent); paint-order: stroke; stroke: var(--scan-bg); stroke-width: 5px; pointer-events: none; }
   .draw-line { stroke: var(--accent); stroke-width: 3; vector-effect: non-scaling-stroke; }
+
+  /* ---------- phone (below 640px): bottom bar, one-row header, sheets ---------- */
+  .mobile-nav {
+    position: fixed; inset-inline: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: var(--surface); border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+  .mobile-tab { display: grid; place-items: center; min-height: 48px; color: var(--ink-muted); }
+  .mobile-tab .pill { width: 56px; height: 34px; display: grid; place-items: center; border-radius: 17px; }
+  .mobile-tab[aria-current="page"] { color: var(--accent); }
+  .mobile-tab[aria-current="page"] .pill { background: var(--accent-tint); }
+  .mhead {
+    position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 2px; min-height: 56px;
+    padding: 4px max(8px, env(safe-area-inset-right, 0px)) 4px max(8px, env(safe-area-inset-left, 0px));
+    background: var(--paper); border-bottom: 1px solid var(--line);
+  }
+  .mhead-brand { font-family: var(--font-text); font-weight: 700; font-size: 22px; color: var(--ink); text-decoration: none; padding-inline: 8px; }
+  .mhead-title { flex: 1; min-width: 0; padding-inline: 6px; }
+  .mhead-title b { display: block; font-size: 18px; font-weight: 600; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mhead-title small { display: block; font-size: 13px; line-height: 18px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mhead-btn { position: relative; width: 44px; height: 44px; display: grid; place-items: center; flex: none; border: 0; background: none; color: var(--ink); border-radius: var(--radius); cursor: pointer; }
+  .mhead-btn:active { background: var(--accent-tint); }
+  .sheet-scrim { position: fixed; inset: 0; z-index: 55; background: rgba(34, 29, 22, 0.36); }
+  .sheet {
+    position: fixed; inset-inline: 0; bottom: 0; z-index: 56; max-height: 88dvh; overflow: auto; background: var(--surface);
+    border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -6px 24px rgba(34, 29, 22, 0.16);
+    padding: 8px 12px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+  .sheet-grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line-strong); margin: 0 auto 6px; }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 6px; font-size: 17px; }
+  .sheet-list { display: grid; gap: 8px; }
+  .sheet-list .btn, .sheet-list > a, .sheet-list > button { width: 100%; justify-content: flex-start; min-height: 48px; }
+  /* in a sheet, links look like the buttons next to them */
+  .sheet-list > span { display: grid; gap: 6px; }
+  .sheet-list .link {
+    display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding-inline: 16px; text-decoration: none;
+    border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); text-align: start;
+  }
+  .mrow { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 10px 16px; border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none; background: none; cursor: pointer; }
+  .mrow:last-child { border-bottom: 0; }
+  .mrow:active { background: var(--accent-tint); }
+  /* the line view's proofreading bar, above the bottom bar */
+  .phone-bar {
+    position: fixed; inset-inline: 0; bottom: calc(60px + env(safe-area-inset-bottom, 0px)); z-index: 39;
+    display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px 52px; gap: 8px; align-items: center;
+    padding: 8px max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px));
+    background: var(--surface); border-top: 1px solid var(--line);
+  }
+  .phone-bar .btn { min-height: 52px; padding-inline: 0; }
+  .phone-bar .btn-primary { font-size: 17px; }
+  @media (max-width: 639px) {
+    body { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+    .btn { min-height: 48px; }
+  }
 }
+

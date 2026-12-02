@@ -132,7 +132,7 @@ export function StripScan({ src, lines, index, onGo, children }: {
 }
 
 /** A phone-sized screen (as Tailwind's "sm"), followed as the window changes. */
-function useNarrow(): boolean {
+export function useNarrow(): boolean {
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
     const q = matchMedia("(max-width: 639px)");

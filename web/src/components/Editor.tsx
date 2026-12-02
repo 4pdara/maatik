@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, Download, Eye, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
+import { Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { EngineError, exportUrl, getPage, imageUrl, newLineId, rereadLineBox, savePage, waitForJob } from "@/lib/api";
 import { clampPoint, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
@@ -11,7 +11,10 @@ import type { Line, Manuscript, Page, PageSummary, Point, Region } from "@/lib/t
 import { REGION_LABEL } from "@/lib/types";
 import { DoubtContext, MarkedText, firstDoubtSpan, wordMarks } from "./doubt";
 import { ScanView, type Box4 } from "./ScanView";
-import { StripScan } from "./StripView";
+import { StripScan, useNarrow } from "./StripView";
+import { createPortal } from "react-dom";
+import { LAST_KEY } from "./MobileNav";
+import { Sheet } from "./MobileMenu";
 import { SearchDialog } from "./SearchDialog";
 import { TopBar, type BarUser } from "./TopBar";
 import { TrainButton } from "./TrainButton";
@@ -43,6 +46,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // The size of the transcription in the line view's field (remembered).
   const [fsize, setFsize] = useState(30);
   const [panelTab, setPanelTab] = useState<"text" | "scan">("text");
+  // On a phone, "the whole page" opens as a sheet from the bottom.
+  const [pageSheet, setPageSheet] = useState(false);
   const [zoom, setZoom] = useState(1);
   // Line numbers on the scan: on unless the person turned them off (remembered).
   const [showOrder, setShowOrder] = useState(true);
@@ -526,6 +531,29 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     </div>
   );
 
+  // Where the person is, for the phone's "proofreading" tab and the "continue" card.
+  useEffect(() => {
+    if (!page) return;
+    try { localStorage.setItem(LAST_KEY, JSON.stringify({ slug, page: pageNo, name: manuscript.name ?? slug, line: idx >= 0 ? idx + 1 : undefined })); } catch { /* no storage */ }
+  }, [slug, pageNo, manuscript.name, page, idx]);
+  const saveText = { saved: "נשמר", pending: "יישמר בעוד רגע", saving: "שומר…", error: "לא נשמר" }[save.kind];
+  const modeSwitch = (
+    <div className="flex" role="group" aria-label="תצוגה">
+      {(["strip", "side"] as Mode[]).map((m) => (
+        <button key={m} className={`btn min-h-10 flex-1 ${mode === m ? "border-accent bg-accent-tint font-semibold" : ""} ${m === "strip" ? "rounded-e-none" : "rounded-s-none border-s-0"}`}
+                aria-pressed={mode === m} onClick={() => switchMode(m)}
+                title={m === "strip" ? "שורה אחת בכל פעם, השדה בתוך הסריקה" : "כל הסריקה מול רשימת השורות. כאן מוסיפים, מפצלים ומתאימים גבולות"}>
+          {m === "strip" ? "שורה" : "הדף והסריקה"}
+        </button>
+      ))}
+    </div>
+  );
+  const trainButton = (
+    <TrainButton slug={slug} onOpenChange={(o) => { setTrainOpen(o); if (!o) focusField(); }}
+                 onFinished={(t) => toast.show(t.job?.status === "done"
+                   ? (t.job.result?.metrics?.promoted ? `האימון הסתיים: ${t.job.result.metrics.version} טועה פחות והוחלפה לפעילה.` : "האימון הסתיים. הגרסה החדשה לא שיפרה, והקודמת נשארה.")
+                   : "האימון נכשל. פתח את \"שפר את המודל\" לפרטים.", 8000)} />
+  );
   const crumbs = (
     <>
       <Link href={`/m/${slug}`} className="font-medium text-ink">{manuscript.name ?? slug}</Link>
@@ -581,26 +609,28 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   return (
     <DoubtContext.Provider value={page?.doubt}>
     <div className={`flex min-h-dvh flex-col max-lg:overflow-x-clip ${mode === "side" ? "lg:h-dvh" : ""}`}>
-      <TopBar crumbs={crumbs} user={user}>
-        <div className="flex" role="group" aria-label="תצוגה">
-          {(["strip", "side"] as Mode[]).map((m) => (
-            <button key={m} className={`btn min-h-10 ${mode === m ? "border-accent bg-accent-tint font-semibold" : ""} ${m === "strip" ? "rounded-e-none" : "rounded-s-none border-s-0"}`}
-                    aria-pressed={mode === m} onClick={() => switchMode(m)}
-                    title={m === "strip" ? "שורה אחת בכל פעם, השדה בתוך הסריקה" : "כל הסריקה מול רשימת השורות. כאן מוסיפים, מפצלים ומתאימים גבולות"}>
-              {m === "strip" ? "שורה" : "הדף והסריקה"}
-            </button>
-          ))}
-        </div>
+      <TopBar crumbs={crumbs} user={user} back={`/m/${slug}`}
+              title={active ? `שורה ${idx + 1} מתוך ${lines.length}` : `עמוד ${pageNo}`}
+              subtitle={`${manuscript.name ?? slug} · עמוד ${pageNo}${page ? ` · אושרו ${approved}` : ""} · ${saveText}`}
+              icons={mode === "strip" && page ? <button type="button" className="mhead-btn" aria-label="הדף כולו" onClick={() => setPageSheet(true)}><FileText size={22} strokeWidth={1.6} aria-hidden="true" /></button> : null}
+              menu={<>
+                {modeSwitch}
+                <div className="grid grid-cols-2 gap-2">
+                  {prevPage ? <Link href={`/m/${slug}/p/${prevPage}`} className="btn"><ChevronRight {...ICON} /> עמוד <span className="num">{prevPage}</span></Link> : <span className="btn opacity-40" aria-hidden>אין עמוד קודם</span>}
+                  {nextPage ? <Link href={`/m/${slug}/p/${nextPage}`} className="btn">עמוד <span className="num">{nextPage}</span> <ChevronLeft {...ICON} /></Link> : <span className="btn opacity-40" aria-hidden>אין עמוד הבא</span>}
+                </div>
+                <button className="btn" onClick={openSearch}><Search {...ICON} /> חיפוש והחלפה</button>
+                <a className="btn" href={exportUrl(slug, "docx")}><Download {...ICON} /> ייצוא ל-Word</a>
+                {trainButton}
+              </>}>
+        {modeSwitch}
         <button className="btn btn-icon" onClick={openSearch} title="חיפוש והחלפה (Alt+F)" aria-label="חיפוש והחלפה"><Search {...ICON} /></button>
         <button className="btn btn-icon" onClick={() => setKeysOpen(true)} title="קיצורי מקלדת (?)" aria-label="קיצורי מקלדת"><Keyboard {...ICON} /></button>
         <a className="link inline-flex items-center gap-1" href={exportUrl(slug, "docx")} title="כל כתב היד ל-Word, עם כותרת לכל דף"><Download {...ICON} /> ייצוא</a>
-        <TrainButton slug={slug} onOpenChange={(o) => { setTrainOpen(o); if (!o) focusField(); }}
-                     onFinished={(t) => toast.show(t.job?.status === "done"
-                       ? (t.job.result?.metrics?.promoted ? `האימון הסתיים: ${t.job.result.metrics.version} טועה פחות והוחלפה לפעילה.` : "האימון הסתיים. הגרסה החדשה לא שיפרה, והקודמת נשארה.")
-                       : "האימון נכשל. פתח את \"שפר את המודל\" לפרטים.", 8000)} />
+        {trainButton}
       </TopBar>
 
-      <div className="gutter flex flex-wrap items-center gap-x-5 gap-y-2 pb-1 pt-4">
+      <div className="gutter flex flex-wrap items-center gap-x-5 gap-y-2 pb-1 pt-4 max-sm:hidden">
         <h1 className="m-0 flex items-baseline gap-2 font-text text-[26px] font-medium leading-8">
           עמוד <span className="num">{pageNo}</span>
           <span className="num font-ui text-[15px] font-normal text-muted">מתוך {pages.length}</span>
@@ -629,17 +659,17 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       {!page && !loadError && <main className="gutter py-10 text-muted">טוען את העמוד…</main>}
 
       {page && mode === "strip" && (
-        <main className="gutter grid flex-1 items-start gap-6 py-4 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]">
+        <main className="gutter grid flex-1 items-start gap-6 py-4 max-sm:gap-3 max-sm:pb-[88px] max-sm:pt-0 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]">
           <section className="grid min-w-0 gap-4" aria-label="השורה">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {active && (
-                <span className="num text-[15px] text-muted">
+                <span className="num text-[15px] text-muted max-sm:hidden">
                   שורה <b className="font-semibold text-ink">{idx + 1}</b> מתוך <b className="font-semibold text-ink">{lines.length}</b> · אושרו <b className="font-semibold text-ink">{approved}</b>
                 </span>
               )}
               <LineBar lines={lines} activeId={activeId} onPick={pickLine} />
               <span className="flex-1" />
-              <ViewSwitch view={view} onChange={changeView} />
+              <span className="max-sm:hidden"><ViewSwitch view={view} onChange={changeView} /></span>
             </div>
             {toolBanners}
             {windowsBanner}
@@ -648,7 +678,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 <StripScan src={scanSrc} lines={lines} index={idx} onGo={go}>
                   <LineField {...fieldProps} size={fsize} onSize={changeFsize} />
                 </StripScan>
-                <LineActions {...actionProps} />
+                <LineActions {...actionProps} fixedBar onNext={() => go(idx + 1)}
+                             mobileExtra={<ViewSwitch view={view} onChange={changeView} />} />
               </>
             ) : (
               <div className="grid justify-items-start gap-3 border border-line bg-surface p-5">
@@ -657,6 +688,14 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
               </div>
             )}
           </section>
+          {pageSheet && (
+            <Sheet title={`הדף כולו · עמוד ${pageNo}`} onClose={() => setPageSheet(false)}>
+              {pageTools}
+              <div className="border border-line bg-paper" onClick={(e) => { if ((e.target as HTMLElement).closest("[data-pl]")) setPageSheet(false); }}>
+                <PageText lines={lines} activeId={activeId} onPick={pickLine} />
+              </div>
+            </Sheet>
+          )}
           <PagePanel tab={panelTab} onTab={setPanelTab} tools={pageTools} approved={approved} total={lines.length}
                      text={<PageText lines={lines} activeId={activeId} onPick={pickLine} />}
                      scan={<div className="flex h-[70dvh] min-h-[420px] flex-col">
@@ -863,7 +902,7 @@ export function LineField({ line, index, fieldRef, size, onText, onSize }: {
 /** Under the field: the words to look at, what the model read, and the actions. The primary
  *  action is always first; rare actions (merge, split, the line's box, its kind, delete) wait
  *  under "more actions". */
-export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, windowHint, onPickWord }: {
+export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, windowHint, onPickWord, fixedBar = false, mobileExtra }: {
   line: Line; index: number; total: number;
   onApprove: () => void; onUnsure: () => void; onPrev: () => void;
   onMissing: () => void; onDelete: () => void; onRegion: (r: Region) => void; onUndo: () => void;
@@ -872,6 +911,8 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
   windowHint?: { numbers: number[]; onMerge: () => void } | null;
   /** Select a word in the field, so typing replaces it. */
   onPickWord: (span: [number, number]) => void;
+  /** On a phone: the actions in a bar fixed above the bottom bar (the line view). */
+  fixedBar?: boolean; onNext?: () => void; mobileExtra?: React.ReactNode;
 }) {
   const marks = wordMarks(line, useContext(DoubtContext));
   const next = Math.min(index + 2, total);
@@ -903,8 +944,8 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
       )}
       <ModelReading line={line} />
       {/* One style for every secondary button. On a phone: the primary action across, then
-          an even grid of two columns. */}
-      <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-2">
+          an even grid of two columns; in the line view the actions are a bar above the bottom bar. */}
+      <div className={`flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-2 ${fixedBar ? "max-sm:hidden" : ""}`}>
         <button className="btn btn-primary btn-big max-sm:col-span-2" onClick={onApprove}>
           <Check {...ICON} /> {index < total - 1 ? <>אשר והמשך לשורה <span className="num">{next}</span></> : "אשר את השורה האחרונה"}
           <kbd className="ms-1 rounded-[2px] border border-current px-1.5 font-ui text-[12px] font-normal leading-5 opacity-75">Enter</kbd>
@@ -924,6 +965,26 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
           { label: "מחק את השורה", icon: <Trash2 {...ICON} />, onClick: onDelete, danger: true },
         ]} region={line.region} onRegion={onRegion} lineNo={index + 1} />
       </div>
+      {fixedBar && (
+        <div className="phone-bar sm:hidden" role="group" aria-label="הגהה">
+          <button className="btn btn-icon" onClick={onPrev} disabled={index === 0} aria-label="לשורה הקודמת"><ChevronRight {...ICON} /></button>
+          <button className="btn btn-primary" onClick={onApprove}><Check {...ICON} /> {index < total - 1 ? "אשר והמשך" : "אשר"}</button>
+          <button className="btn btn-icon" onClick={onNext} disabled={index >= total - 1} aria-label="לשורה הבאה, בלי לאשר"><ChevronLeft {...ICON} /></button>
+          <MoreMenu compact items={[
+            { label: "קריאה מסופקת", icon: <CircleHelp {...ICON} />, onClick: onUnsure, hint: "השורה נשארת לא מאושרת ולא תיכנס לאימון" },
+            { label: "חסרה כאן שורה", icon: <Plus {...ICON} />, onClick: onMissing },
+            "sep",
+          { label: "אחד עם השורה הבאה", icon: <Combine {...ICON} />, onClick: onMergeNext, disabled: index >= total - 1 },
+          { label: "אחד עם שורה שאבחר", icon: <Combine {...ICON} />, onClick: onMergePick },
+          { label: "פצל לשתיים", icon: <Scissors {...ICON} />, onClick: onSplit },
+          ...(onBox ? [{ label: "התאם את גבולות השורה", icon: <Crop {...ICON} />, onClick: onBox, hint: "מילה נשארה מחוץ לשורה? המנוע יקרא אותה מחדש" }] : []),
+          "sep",
+          { label: "בטל את הפעולה האחרונה", icon: <Undo2 {...ICON} />, onClick: onUndo, hint: "Ctrl+Z" },
+          "sep",
+          { label: "מחק את השורה", icon: <Trash2 {...ICON} />, onClick: onDelete, danger: true },
+        ]} region={line.region} onRegion={onRegion} lineNo={index + 1} extra={mobileExtra} />
+        </div>
+      )}
     </div>
   );
 }
@@ -932,30 +993,32 @@ type MenuItem = "sep" | { label: string; icon: React.ReactNode; onClick: () => v
 
 /** "More actions": on a computer a small menu that opens above the button; on a phone a sheet
  *  across the bottom of the screen, with large rows. Escape, a click outside or "close" closes it. */
-function MoreMenu({ items, region, onRegion, lineNo }: { items: MenuItem[]; region: Region; onRegion: (r: Region) => void; lineNo: number }) {
+function MoreMenu({ items, region, onRegion, lineNo, compact = false, extra }: { items: MenuItem[]; region: Region; onRegion: (r: Region) => void; lineNo: number; compact?: boolean; extra?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  const narrow = useNarrow();
   const box = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
-    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const away = (e: MouseEvent) => { const t = e.target as Node; if (!box.current?.contains(t) && !sheet.current?.contains(t)) setOpen(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); button.current?.focus(); } };
     addEventListener("mousedown", away);
     addEventListener("keydown", esc, true);
-    box.current?.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus({ preventScroll: true });
+    (sheet.current ?? box.current)?.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus({ preventScroll: true });
     return () => { removeEventListener("mousedown", away); removeEventListener("keydown", esc, true); };
   }, [open]);
   return (
     <div ref={box} className="relative max-sm:contents">
-      <button ref={button} className="btn w-full max-sm:px-2" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <MoreHorizontal {...ICON} /> עוד פעולות
+      <button ref={button} className={compact ? "btn btn-icon" : "btn w-full max-sm:px-2"} aria-haspopup="menu" aria-expanded={open} aria-label={compact ? "עוד פעולות" : undefined} onClick={() => setOpen((o) => !o)}>
+        <MoreHorizontal {...ICON} />{compact ? null : " עוד פעולות"}
       </button>
-      {open && (
+      {open && (narrow ? createPortal(
         <>
-          <div className="fixed inset-0 z-40 bg-[rgba(34,29,22,0.32)] sm:hidden" aria-hidden="true" onClick={() => setOpen(false)} />
-          <div role="menu" aria-label={`פעולות על שורה ${lineNo}`}
+          <div className="fixed inset-0 z-[55] bg-[rgba(34,29,22,0.32)] sm:hidden" aria-hidden="true" onClick={() => setOpen(false)} />
+          <div ref={sheet} role="menu" aria-label={`פעולות על שורה ${lineNo}`}
                className="absolute bottom-[calc(100%+6px)] end-0 z-30 grid w-[300px] border border-line bg-surface p-1.5 shadow-[var(--pop-shadow)]
-                          max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-50 max-sm:w-auto max-sm:border-x-0 max-sm:border-b-0 max-sm:px-3 max-sm:pb-[calc(12px+env(safe-area-inset-bottom,0px))] max-sm:pt-2">
+                          max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-[56] max-sm:w-auto max-sm:border-x-0 max-sm:border-b-0 max-sm:px-3 max-sm:pb-[calc(12px+env(safe-area-inset-bottom,0px))] max-sm:pt-2">
             <div className="flex items-center justify-between px-2.5 pb-1 sm:hidden">
               <b className="text-[17px]">פעולות על שורה <span className="num">{lineNo}</span></b>
               <button type="button" className="btn btn-quiet btn-icon" onClick={() => setOpen(false)} aria-label="סגור"><X {...ICON} /></button>
@@ -967,6 +1030,7 @@ function MoreMenu({ items, region, onRegion, lineNo }: { items: MenuItem[]; regi
                 {it.icon}<span className="min-w-0 flex-1">{it.label}</span>{it.hint === "Ctrl+Z" && <span className="eyebrow text-[13px] max-sm:hidden" dir="ltr">Ctrl+Z</span>}
               </button>
             ))}
+            {extra && <><hr className="my-1 border-line" /><div className="grid gap-1.5 px-2.5 py-1.5"><span className="text-[13px] text-muted">תצוגת הסריקה</span>{extra}</div></>}
             <hr className="my-1 border-line" />
             <label className="flex min-h-11 items-center gap-3 px-2.5 max-sm:min-h-12" title="כותרת, מספר עמוד ומילת קישור לא נכנסים לתעתוק הרציף">
               <Tag {...ICON} /><span className="whitespace-nowrap">סוג השורה</span>
@@ -977,7 +1041,35 @@ function MoreMenu({ items, region, onRegion, lineNo }: { items: MenuItem[]; regi
             </label>
           </div>
         </>
-      )}
+        , document.body) : (
+        <>
+          <div className="fixed inset-0 z-[55] bg-[rgba(34,29,22,0.32)] sm:hidden" aria-hidden="true" onClick={() => setOpen(false)} />
+          <div ref={sheet} role="menu" aria-label={`פעולות על שורה ${lineNo}`}
+               className="absolute bottom-[calc(100%+6px)] end-0 z-30 grid w-[300px] border border-line bg-surface p-1.5 shadow-[var(--pop-shadow)]
+                          max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-[56] max-sm:w-auto max-sm:border-x-0 max-sm:border-b-0 max-sm:px-3 max-sm:pb-[calc(12px+env(safe-area-inset-bottom,0px))] max-sm:pt-2">
+            <div className="flex items-center justify-between px-2.5 pb-1 sm:hidden">
+              <b className="text-[17px]">פעולות על שורה <span className="num">{lineNo}</span></b>
+              <button type="button" className="btn btn-quiet btn-icon" onClick={() => setOpen(false)} aria-label="סגור"><X {...ICON} /></button>
+            </div>
+            {items.map((it, i) => it === "sep" ? <hr key={i} className="my-1 border-line" /> : (
+              <button key={i} role="menuitem" disabled={it.disabled} title={it.hint}
+                      className={`flex min-h-11 items-center gap-3 px-2.5 text-start hover:bg-accent-tint disabled:opacity-40 max-sm:min-h-12 ${it.danger ? "text-danger" : ""}`}
+                      onClick={() => { setOpen(false); it.onClick(); }}>
+                {it.icon}<span className="min-w-0 flex-1">{it.label}</span>{it.hint === "Ctrl+Z" && <span className="eyebrow text-[13px] max-sm:hidden" dir="ltr">Ctrl+Z</span>}
+              </button>
+            ))}
+            {extra && <><hr className="my-1 border-line" /><div className="grid gap-1.5 px-2.5 py-1.5"><span className="text-[13px] text-muted">תצוגת הסריקה</span>{extra}</div></>}
+            <hr className="my-1 border-line" />
+            <label className="flex min-h-11 items-center gap-3 px-2.5 max-sm:min-h-12" title="כותרת, מספר עמוד ומילת קישור לא נכנסים לתעתוק הרציף">
+              <Tag {...ICON} /><span className="whitespace-nowrap">סוג השורה</span>
+              <select className="min-w-0 flex-1 border border-line bg-paper px-2 py-1.5 text-[15px] text-ink" value={region}
+                      onChange={(e) => { onRegion(e.target.value as Region); setOpen(false); }}>
+                {(Object.keys(REGION_LABEL) as Region[]).map((r) => <option key={r} value={r}>{REGION_LABEL[r]}</option>)}
+              </select>
+            </label>
+          </div>
+        </>
+      ))}
     </div>
   );
 }
@@ -1052,7 +1144,7 @@ function PagePanel({ tab, onTab, tools, text, scan, approved, total }: {
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <aside className="min-w-0 border border-line bg-surface lg:sticky lg:top-[76px]" aria-label="הדף כולו">
+    <aside className="min-w-0 border border-line bg-surface max-sm:hidden lg:sticky lg:top-[76px]" aria-label="הדף כולו">
       <button type="button" className="flex w-full items-center justify-between px-4 py-3 text-start font-semibold lg:hidden" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         הדף כולו <span className="num text-[14px] font-normal text-muted">אושרו {approved} מתוך {total} <ChevronDown {...ICON} className={`inline ${open ? "rotate-180" : ""}`} /></span>
       </button>

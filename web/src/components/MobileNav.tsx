@@ -1,0 +1,42 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { ChartColumn, Ellipsis, Library, PenLine, Zap } from "lucide-react";
+
+/** Where the person last proofread (set by the editor), for the "proofreading" tab and the
+ *  "continue where you stopped" card. Kept in this browser only. */
+export interface LastPlace { slug: string; page: number; name: string; line?: number }
+export const LAST_KEY = "maatik-last-place";
+export function readLastPlace(): LastPlace | null {
+  try { const v = JSON.parse(localStorage.getItem(LAST_KEY) ?? "null"); return v && v.slug && v.page ? v : null; } catch { return null; }
+}
+
+const HIDDEN = [/^\/login/, /^\/join/, /^\/share/];
+
+/** The phone's bottom bar: icons only (the names are their labels), always in the same place.
+ *  Not on the login and sign-up pages. On a computer it is not shown. */
+export function MobileNav() {
+  const path = usePathname() ?? "/";
+  const [last, setLast] = useState<LastPlace | null>(null);
+  useEffect(() => { setLast(readLastPlace()); }, [path]);
+  if (HIDDEN.some((re) => re.test(path))) return null;
+  const proofHref = last ? `/m/${last.slug}/p/${last.page}` : "/";
+  const tabs = [
+    { href: "/", label: "כתבי היד", icon: Library, on: path === "/" || (/^\/m\//.test(path) && !/\/p\//.test(path)) },
+    { href: "/quick", label: "תעתוק מהיר", icon: Zap, on: path.startsWith("/quick") },
+    { href: proofHref, label: last ? `הגהה: ${last.name}, עמוד ${last.page}` : "הגהה", icon: PenLine, on: /\/p\/\d+/.test(path) },
+    { href: "/stats", label: "סטטיסטיקה", icon: ChartColumn, on: path.startsWith("/stats") },
+    { href: "/more", label: "עוד", icon: Ellipsis, on: ["/more", "/models", "/users", "/account"].some((p) => path.startsWith(p)) },
+  ];
+  return (
+    <nav aria-label="ניווט" className="mobile-nav sm:hidden">
+      {tabs.map((t) => (
+        <Link key={t.label} href={t.href} aria-label={t.label} title={t.label} aria-current={t.on ? "page" : undefined} className="mobile-tab">
+          <span className="pill"><t.icon size={24} strokeWidth={1.6} aria-hidden="true" /></span>
+        </Link>
+      ))}
+    </nav>
+  );
+}

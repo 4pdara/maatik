@@ -184,7 +184,7 @@ export function Capture({ slug, name, firstPage, shared = 0 }: { slug: string; n
   return (
     <div className="grid gap-5">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h1 className="title m-0">הוספת עמודים</h1>
+        <h1 className="title m-0 max-sm:hidden">הוספת עמודים</h1>
         <Link href={`/m/${slug}`} className="link">{name}</Link>
       </div>
 

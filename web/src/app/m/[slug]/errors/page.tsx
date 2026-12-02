@@ -76,10 +76,11 @@ export default async function ErrorsPage({ params }: { params: Promise<{ slug: s
 
   return (
     <>
-      <TopBar user={user} crumbs={<><Link href={`/m/${slug}`} className="font-medium text-ink">{name}</Link><span>איפה המודל טועה</span></>} />
+      <TopBar user={user} crumbs={<><Link href={`/m/${slug}`} className="font-medium text-ink">{name}</Link><span>איפה המודל טועה</span></>}
+              back={`/m/${slug}`} title="איפה המודל טועה" subtitle={name} />
       <main className="gutter grid gap-10 py-8">
         <header className="grid gap-3">
-          <h1 className="title m-0">איפה המודל טועה</h1>
+          <h1 className="title m-0 max-sm:hidden">איפה המודל טועה</h1>
           <p className="m-0 max-w-[760px]">
             המודל קורא מחדש את השורות המאושרות של עמודי הבדיקה, שהוא לא ראה באימון, ומשווים את הקריאה שלו לטקסט שאישרת.
             כך רואים מה הוא באמת קורא לבד, ובמה כדאי לחזק אותו.

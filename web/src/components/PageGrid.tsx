@@ -146,10 +146,10 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
           )}
         </div>
       )}
-      <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="סינון לפי מצב">
+      <div className="mb-3 flex flex-wrap items-center gap-2 max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:[scrollbar-width:none]" role="group" aria-label="סינון לפי מצב">
         {(["all", "new", "work", "done", "test", "unread"] as Filter[]).filter((f) => f === "all" || counts[f] > 0).map((f) => (
           <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}
-                  className={`btn min-h-9 gap-1.5 px-3 text-[15px] ${filter === f ? "border-accent bg-accent-tint font-semibold" : ""}`}>
+                  className={`btn min-h-9 flex-none gap-1.5 px-3 text-[15px] max-sm:min-h-10 ${filter === f ? "border-accent bg-accent-tint font-semibold" : ""}`}>
             {f === "all" ? "הכול" : f === "test" ? "עמודי בדיקה" : STATE_TEXT[f]} <span className="num text-muted">{counts[f]}</span>
           </button>
         ))}
@@ -160,7 +160,7 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
           </button>
         )}
         {isAdmin && shown.length > 1 && chosen.length === 0 && (
-          <span className="eyebrow ms-auto max-sm:ms-0">לבחירת כמה עמודים: סמן את התיבה. Shift+לחיצה בוחר טווח.</span>
+          <span className="eyebrow ms-auto max-sm:hidden">לבחירת כמה עמודים: סמן את התיבה. Shift+לחיצה בוחר טווח.</span>
         )}
       </div>
       {shown.length === 0 && <p className="border border-line bg-surface p-4 text-muted">אין עמודים במצב הזה.</p>}
