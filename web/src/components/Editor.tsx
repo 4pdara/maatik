@@ -659,7 +659,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       {!page && !loadError && <main className="gutter py-10 text-muted">טוען את העמוד…</main>}
 
       {page && mode === "strip" && (
-        <main className="gutter grid flex-1 items-start gap-6 py-4 phone:gap-3 bars:pb-[88px] phone:pt-0 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]">
+        <main className="gutter grid flex-1 items-start gap-6 py-4 phone:gap-3 bars:pb-[88px] phone:pt-3 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]">
           <section className="grid min-w-0 gap-4" aria-label="השורה">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {active && (
@@ -668,7 +668,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 </span>
               )}
               <LineBar lines={lines} activeId={activeId} onPick={pickLine} />
-              <span className="flex-1" />
+              <span className="flex-1 phone:hidden" />
               <span className="phone:hidden"><ViewSwitch view={view} onChange={changeView} /></span>
             </div>
             {toolBanners}
@@ -1103,7 +1103,7 @@ function PageStrip({ slug, pages, current, live }: {
 function LineBar({ lines, activeId, onPick }: { lines: Line[]; activeId: string | null; onPick: (id: string) => void }) {
   if (lines.length < 2) return null;
   return (
-    <span className="flex w-[200px] max-w-full items-center gap-[2px]" role="group" aria-label="השורות בעמוד">
+    <span className="flex w-[200px] max-w-full items-center gap-[2px] phone:w-full" role="group" aria-label="השורות בעמוד">
       {lines.map((l, i) => (
         <button key={l.id} type="button" onClick={() => onPick(l.id)} tabIndex={-1}
                 className={`h-1.5 min-w-[2px] flex-1 cursor-pointer rounded-[1px] ${l.id === activeId ? "bg-ink" : l.status === "approved" ? "bg-accent" : "bg-line"}`}
