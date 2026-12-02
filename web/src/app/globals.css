@@ -25,7 +25,7 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-ui);
-  font-size: 17px;
+  font-size: 16px;
   line-height: 26px;
   -webkit-font-smoothing: antialiased;
 }
@@ -62,6 +62,9 @@ body {
   /* the line editor: wraps instead of scrolling sideways; its height follows the text */
   .field-wrap { display: block; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
   .doubt-word { background: var(--doubt-bg); border-block-end: 2px solid var(--doubt-line); padding-inline: 2px; }
+  /* the same marks behind the text field: no padding, so they sit exactly under the typed words */
+  .fmark { background: var(--doubt-bg); box-shadow: inset 0 -2px 0 var(--doubt-line); color: transparent; border-radius: 1px; }
+  .fmark-high { background: rgba(155, 44, 31, 0.12); box-shadow: inset 0 -2px 0 var(--danger); }
   .doubt-high { background: rgba(155, 44, 31, 0.12); border-block-end: 2px solid var(--danger); color: var(--ink); padding-inline: 2px; }
   .gutter { padding-inline: max(var(--gutter), env(safe-area-inset-right, 0px)) max(var(--gutter), env(safe-area-inset-left, 0px)); }
   .kbd kbd { font-family: var(--font-ui); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 0 5px; background: var(--surface); font-size: 14px; }

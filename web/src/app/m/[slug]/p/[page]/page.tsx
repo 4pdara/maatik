@@ -17,7 +17,7 @@ export default async function EditorPage({ params }: { params: Promise<{ slug: s
       engineJson<Manuscript>(`/v1/manuscripts/${slug}`),
       engineJson<PageSummary[]>(`/v1/manuscripts/${slug}/pages`),
     ]);
-    return <Editor slug={slug} pageNo={n} manuscript={ms} user={user ? { display_name: user.display_name, role: user.role } : null} pages={pages.filter((p) => p.recognized).map((p) => p.page)} />;
+    return <Editor slug={slug} pageNo={n} manuscript={ms} user={user ? { display_name: user.display_name, role: user.role } : null} pages={pages.filter((p) => p.recognized)} />;
   } catch (e) {
     return (
       <>

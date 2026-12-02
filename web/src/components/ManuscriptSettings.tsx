@@ -1,16 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { PERMISSIONS, SCRIPT_TYPES } from "@/lib/labels";
 
-export const SCRIPT_TYPES: Record<string, string> = {
-  moroccan: "מרוקאי", yemenite: "תימני", italian: "איטלקי", baghdadi: "בגדדי / עיראקי",
-  sephardi_eastern: "ספרדי-מזרחי", ashkenazi: "אשכנזי", other: "אחר",
-};
-export const PERMISSIONS: Record<string, string> = {
-  none: "לא: רק המודל של כתב היד הזה לומד ממנו",
-  owner: "כן: יש אישור בכתב מהבעלים",
-  public: "כן: נחלת הכלל, או רישיון שמתיר אימון",
-};
+export { PERMISSIONS, SCRIPT_TYPES };
 
 /** Script type (which shared model reads it) and whether it may teach the shared models. */
 export function ManuscriptSettings({ slug, scriptType, permission, isAdmin }: {
@@ -31,7 +24,7 @@ export function ManuscriptSettings({ slug, scriptType, permission, isAdmin }: {
   }
 
   return (
-    <details className="mb-6 border border-line bg-surface px-4 py-3">
+    <details className="border border-line bg-surface px-4 py-3">
       <summary className="cursor-pointer">
         <span className="font-medium">הגדרות כתב היד</span>{" "}
         <span className="eyebrow">· סוג כתב: {st ? SCRIPT_TYPES[st] : "לא נקבע"} · לימוד המודל הכללי: {perm === "none" ? "לא" : "כן"}</span>

@@ -66,7 +66,7 @@ export function TrainButton({ slug, onOpenChange, onFinished }: {
 
   return (
     <>
-      <button className="btn btn-primary relative" onClick={() => show(true)} title={label}
+      <button className="btn relative" onClick={() => show(true)} title={label}
               aria-label={label ? `שפר את המודל · ${label}` : undefined}>
         שפר את המודל
         {dot && <span aria-hidden="true" className={`train-dot train-dot-${dot}`} />}

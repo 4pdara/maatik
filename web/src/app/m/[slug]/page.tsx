@@ -1,8 +1,10 @@
+import Link from "next/link";
 import { FreshOnReturn } from "@/components/FreshOnReturn";
 import { SignInAgain } from "@/components/SignInAgain";
 import { TopBar } from "@/components/TopBar";
 import { ManuscriptActions } from "@/components/ManuscriptActions";
 import { ManuscriptSettings } from "@/components/ManuscriptSettings";
+import { SCRIPT_TYPES } from "@/lib/labels";
 import { DoubtRun } from "@/components/DoubtRun";
 import { DeletedPages } from "@/components/PageDelete";
 import { PageGrid } from "@/components/PageGrid";
@@ -48,50 +50,81 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
   const approved = pages.reduce((a, p) => a + p.approved, 0);
   const unrecognized = pages.filter((p) => !p.recognized).length;
 
+  const proofread = pages.filter((p) => p.recognized && p.lines > 0 && p.approved === p.lines).length;
+  // Where to go on: the first recognised page that still has lines to proofread.
+  const next = pages.find((p) => p.recognized && p.lines > 0 && p.approved < p.lines) ?? null;
+  const share = total ? approved / total : 0;
+
   return (
     <>
-      <TopBar user={user} crumbs={<b className="text-[17px] font-medium text-ink">{ms.name ?? slug}</b>}>
-        <ManuscriptActions slug={slug} unrecognized={unrecognized} />
-      </TopBar>
+      <TopBar user={user} crumbs={<Link href="/" className="text-muted">כתבי היד</Link>} />
       <FreshOnReturn id={`ms:${slug}`} />
-      <main className="gutter py-8">
-        <div className="mb-6 flex flex-wrap items-baseline gap-x-6 gap-y-1">
-          <h1 className="title m-0">עמודים</h1>
-          <span className="eyebrow num">{pages.length} עמודים · אושרו {approved} מתוך {total} שורות</span>
-          <span className="eyebrow">{ms.active_model ? `מזהה עם המודל המכויל של כתב היד (${ms.active_model})` : "מזהה עם המודל המשותף הטוב ביותר לסוג הכתב"}</span>
-        </div>
-        <section className="mb-6 grid gap-1 border-b border-line pb-3" aria-label="סימון ספק">
-          <p className="m-0">
-            <b>סימון ספק:</b>{" "}
-            {doubtStats && doubtStats.pages_with_marks > 0
-              ? <>סומנו {doubtStats.pages_with_marks} מתוך {pages.filter((p) => p.recognized).length} עמודים.{" "}</>
-              : <>עוד לא סומנו מילים מסופקות בכתב היד הזה.{" "}</>}
-            <DoubtRun slug={slug} pages={pages.filter((p) => p.recognized).length} />
-          </p>
-          {doubtStats && doubtStats.wrong > 0 && (
-            <p className="num m-0">
-              בשורות שאישרת, המנוע טעה ב-{doubtStats.wrong} מילים, ו-{doubtStats.wrong_marked} מהן ({Math.round((100 * doubtStats.wrong_marked) / doubtStats.wrong)}%) היו מסומנות.
-              <span className="eyebrow"> · סומנו {Math.round((100 * doubtStats.marked) / Math.max(1, doubtStats.words))}% מהמילים · מהמילים באדום {Math.round((100 * doubtStats.high_wrong) / Math.max(1, doubtStats.high))}% אכן שגויות</span>
+      <main className="gutter grid gap-6 py-7">
+        <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+          <div className="grid gap-1">
+            <h1 className="title m-0">{ms.name ?? slug}</h1>
+            <p className="eyebrow num m-0">
+              {pages.length} עמודים
+              {ms.script_type ? ` · כתב ${SCRIPT_TYPES[ms.script_type] ?? ms.script_type}` : ""}
+              {" · "}{ms.active_model ? `מזהה עם המודל המכויל של כתב היד (${ms.active_model})` : "מזהה עם המודל המשותף הטוב ביותר לסוג הכתב"}
             </p>
+          </div>
+          {next && (
+            <Link href={`/m/${slug}/p/${next.page}`} className="btn btn-primary">
+              המשך הגהה בעמוד <span className="num">{next.page}</span>
+            </Link>
           )}
+        </header>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <ManuscriptActions slug={slug} unrecognized={unrecognized} />
+        </div>
+
+        <section className="grid grid-cols-3 border-y border-line max-md:grid-cols-1" aria-label="סיכום">
+          <div className="grid content-start gap-1 px-4 py-4 max-md:px-0">
+            <span className="eyebrow">שורות מאושרות</span>
+            <span className="num font-text text-[30px] leading-9">{approved} <span className="font-ui text-[15px] text-muted">מתוך {total}</span></span>
+            <span className="mt-1 block h-1 bg-line" aria-hidden="true"><span className="block h-full bg-accent" style={{ width: `${Math.round(share * 100)}%` }} /></span>
+            <span className="eyebrow num">{proofread} מתוך {pages.filter((p) => p.recognized).length} עמודים הוגהו עד הסוף</span>
+          </div>
+          <div className="grid content-start gap-1 border-s border-line px-4 py-4 max-md:border-s-0 max-md:border-t max-md:px-0">
+            <span className="eyebrow">שגיאות באותיות, בעמודי הבדיקה</span>
+            {active?.after ? (
+              <>
+                <span className="num font-text text-[30px] leading-9">{pct(active.after.cer)}</span>
+                <span className="eyebrow num">
+                  {active.version} · {active.after.lines} שורות שהמודל לא ראה באימון · לפני האימון {pct(active.before.cer)}
+                </span>
+              </>
+            ) : imported?.model_alone ? (
+              <>
+                <span className="num font-text text-[30px] leading-9">{pct(imported.model_alone.cer)}</span>
+                <span className="eyebrow num">המודל לבד, לפני התעתוק שהעלית · {imported.model_alone.lines} שורות</span>
+              </>
+            ) : (
+              <span className="eyebrow">עוד אין מדידה: אשר שורות בעמודי האימון ולחץ "שפר את המודל".</span>
+            )}
+            <a className="link w-fit text-[15px]" href={`/m/${slug}/errors`}>איפה המודל טועה, אות אחרי אות</a>
+          </div>
+          <div className="grid content-start gap-1 border-s border-line px-4 py-4 max-md:border-s-0 max-md:border-t max-md:px-0">
+            <span className="eyebrow">סימון ספק</span>
+            {doubtStats && doubtStats.wrong > 0 ? (
+              <>
+                <span className="num font-text text-[30px] leading-9">{Math.round((100 * doubtStats.wrong_marked) / doubtStats.wrong)}%</span>
+                <span className="eyebrow num">
+                  מהמילים שהמנוע טעה בהן בשורות שאישרת ({doubtStats.wrong_marked} מתוך {doubtStats.wrong}) היו מסומנות · סומנו {Math.round((100 * doubtStats.marked) / Math.max(1, doubtStats.words))}% מהמילים
+                </span>
+              </>
+            ) : (
+              <span className="eyebrow num">
+                {doubtStats && doubtStats.pages_with_marks > 0
+                  ? `סומנו ${doubtStats.pages_with_marks} מתוך ${pages.filter((p) => p.recognized).length} עמודים. עוד אין שורות מאושרות למדוד בהן.`
+                  : "עוד לא סומנו מילים מסופקות בכתב היד הזה."}
+              </span>
+            )}
+            <DoubtRun slug={slug} pages={pages.filter((p) => p.recognized).length} />
+          </div>
         </section>
-        {(imported?.model_alone || active) && (
-          <section className="mb-6 grid gap-1 border-y border-line py-3" aria-label="כמה המודל טועה">
-            {imported?.model_alone && (
-              <p className="num m-0">
-                <b>המודל לבד, לפני התעתוק שהעלית:</b> {pct(imported.model_alone.cer)} שגיאות באותיות, {pct(imported.model_alone.wer)} במילים
-                <span className="eyebrow"> · {imported.model_alone.lines} שורות · {imported.model_alone.models.join(", ")}</span>
-              </p>
-            )}
-            {active?.after && (
-              <p className="num m-0">
-                <b>אחרי האימון ({active.version}):</b> {pct(active.after.cer)} שגיאות באותיות, {pct(active.after.wer)} במילים
-                <span className="eyebrow"> · בעמודי הבדיקה, שהמודל לא ראה באימון · לפני האימון באותם עמודים: {pct(active.before.cer)}</span>
-              </p>
-            )}
-            <p className="m-0"><a className="link" href={`/m/${slug}/errors`}>איפה המודל טועה, אות אחרי אות</a></p>
-          </section>
-        )}
+
         <ManuscriptSettings slug={slug} scriptType={ms.script_type ?? null} permission={ms.training_permission ?? "none"}
                             isAdmin={user.role === "admin"} />
         <PageGrid slug={slug} pages={pages} isAdmin={user.role === "admin"} />
