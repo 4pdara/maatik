@@ -1,0 +1,30 @@
+name: reread-poor
+
+# Read again every untouched page whose lines were found badly (engine/scripts/reread_poor_pages.py).
+# Pages with human work are never touched. Prints numbers only.
+
+on:
+  push:
+    paths:
+      - "engine/scripts/reread_poor_pages.py"
+      - ".github/workflows/reread-poor.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reread:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/reread_poor_pages.py
