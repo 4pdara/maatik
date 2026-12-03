@@ -1435,13 +1435,19 @@ def api():
 
     @web.get("/v1/manuscripts")
     def list_manuscripts():
+        from maatik_engine import shared
+
         fresh()
         root = DATA / "manuscripts"
         out = []
         for d in sorted(root.iterdir()) if root.exists() else []:
             if d.is_dir() and SLUG_RE.match(d.name):
                 m = _read_json(d / "manuscript.json", {})
+                # What a new reading uses when the manuscript has no calibrated model of its own:
+                # "script-<type>:vN", "general:vN", or "base:<model>" (see recognize, model "active").
+                reads_with = shared.fallback(SHARED, m, Path("/nonexistent"), f"base:{DEFAULT_MODEL}")[1]
                 out.append({"slug": d.name, "name": m.get("name"), "active_model": m.get("active_model"),
+                            "reads_with": reads_with,
                             "script_type": m.get("script_type"), "training_permission": m.get("training_permission", "none"),
                             "pages": len(list((d / "pages").glob("[0-9][0-9][0-9][0-9].jpg")))})
         return out

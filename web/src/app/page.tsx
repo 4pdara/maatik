@@ -7,10 +7,20 @@ import { ContinueCard } from "@/components/ContinueCard";
 import { TopBar } from "@/components/TopBar";
 import { engineJson } from "@/lib/engine-server";
 import { currentUser } from "@/lib/auth-server";
+import { SCRIPT_TYPES } from "@/lib/labels";
 
 export const dynamic = "force-dynamic";
 
-interface Row { slug: string; name: string | null; active_model: string | null; pages: number }
+interface Row { slug: string; name: string | null; active_model: string | null; reads_with?: string; pages: number }
+
+/** Which model reads the manuscript: its own calibrated one, else the script type's, else the general one, else the base. */
+function modelLabel(r: Row): string {
+  if (r.active_model) return `מודל מכויל ${r.active_model}`;
+  const [layer, version] = (r.reads_with ?? "").split(":");
+  if (layer === "general") return `המודל הכללי ${version}`;
+  if (layer.startsWith("script-")) return `מודל ${SCRIPT_TYPES[layer.slice(7)] ?? "סוג הכתב"} ${version}`;
+  return "מודל הבסיס";
+}
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
   const { deleted } = await searchParams;
@@ -54,7 +64,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
               <Link href={`/m/${r.slug}`} className="flex items-center gap-4 px-4 py-3.5 text-ink no-underline hover:bg-paper active:bg-accent-tint">
                 <span className="grid min-w-0 flex-1 gap-0.5">
                   <span className="font-text text-[20px] font-medium leading-7">{r.name ?? r.slug}</span>
-                  <span className="eyebrow num text-[13.5px]">{r.pages === 1 ? "עמוד אחד" : `${r.pages} עמודים`} · {r.active_model ? `מודל מכויל ${r.active_model}` : "מודל הבסיס"}</span>
+                  <span className="eyebrow num text-[13.5px]">{r.pages === 1 ? "עמוד אחד" : `${r.pages} עמודים`} · {modelLabel(r)}</span>
                 </span>
                 <ChevronLeft size={20} strokeWidth={1.6} className="flex-none text-muted" aria-hidden="true" />
               </Link>
