@@ -1,0 +1,80 @@
+"""Read-only check of an imported transcription: does each page's text sit where the page
+number says? For every manuscript with a transcription, compares what the engine read on each
+page with every paragraph of the (cleaned) transcription and prints, per page, the paragraph
+that fits best and how well. Runs inside Modal (`modal run engine/scripts/check_import.py`):
+prints numbers only, never text or images. Logs the run in /data/checks/runs.jsonl."""
+
+import json
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+import modal
+
+DATA = Path("/data")
+CPU, MEMORY_MIB = 1.0, 1024
+USD_PER_CORE_SEC, USD_PER_GIB_SEC = 0.0000131, 0.00000222
+app = modal.App("maatik-check-import")
+image = (modal.Image.debian_slim(python_version="3.12")
+         .uv_pip_install("rapidfuzz==3.14.6", "python-docx==1.2.0")
+         .add_local_python_source("maatik_engine"))
+volume = modal.Volume.from_name("maatik-data")
+
+
+@app.function(image=image, volumes={DATA.as_posix(): volume}, cpu=CPU, memory=MEMORY_MIB, timeout=900)
+def check() -> dict:
+    from rapidfuzz import fuzz
+
+    from maatik_engine import transcription as tr
+    from maatik_engine.calibrate import load_json, page_numbers
+    from maatik_engine.metrics import normalize
+
+    t0 = time.time()
+    volume.reload()
+    out = {}
+    for ms in sorted((DATA / "manuscripts").iterdir()):
+        files = sorted((ms / "transcription").glob("*")) if (ms / "transcription").is_dir() else []
+        if not files:
+            continue
+        m = load_json(ms / "manuscript.json", {}) or {}
+        rep = load_json(ms / "reports" / "transcription.json", {}) or {}
+        skip = set((rep.get("transcription") or {}).get("skipped") or [])
+        text = tr.read_file(files[-1].read_bytes(), files[-1].name)
+        paras = []
+        for i, raw in enumerate(text.split("\n")):
+            if i in skip or not raw.strip():
+                continue
+            main, _, _ = tr.clean(raw)
+            if len(main.replace(" ", "")) >= 30:
+                paras.append((i, main))
+        report_pages = {p["page"]: p for p in rep.get("pages", [])}
+        rows = []
+        for n in page_numbers(ms):
+            page = load_json(ms / "pages" / f"{n:04d}.json") or {}
+            lines = sorted(page.get("lines", []), key=lambda l: l["order"])
+            seen = normalize(" ".join(l.get("engine_text") or "" for l in lines if l.get("region") == "main"))
+            scores = sorted(((fuzz.ratio(seen, p), k) for k, (_, p) in enumerate(paras)), reverse=True)
+            best = scores[0] if scores else (0, -1)
+            second = scores[1][0] if len(scores) > 1 else 0
+            r = report_pages.get(n, {})
+            rows.append({"page": n, "lines": len(lines), "chars": len(seen),
+                         "best_para": best[1], "best_score": round(best[0]), "second_score": round(second),
+                         "best_para_chars": len(paras[best[1]][1]) if best[1] >= 0 else 0,
+                         "import": {k: r.get(k) for k in ("written", "protected", "approved", "suggested", "unmatched")},
+                         "now_approved": sum(l.get("status") == "approved" for l in lines)})
+        out[ms.name] = {"name": m.get("name"), "file_paragraphs": len(paras), "skipped": sorted(skip),
+                        "pages": rows, "totals": rep.get("totals")}
+    secs = time.time() - t0
+    usd = round(secs * (CPU * USD_PER_CORE_SEC + MEMORY_MIB / 1024 * USD_PER_GIB_SEC), 6)
+    runs = DATA / "checks" / "runs.jsonl"
+    runs.parent.mkdir(parents=True, exist_ok=True)
+    with runs.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"kind": "check_import", "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                             "seconds": round(secs, 1), "usd_estimate": usd}) + "\n")
+    volume.commit()
+    return {"manuscripts": out, "seconds": round(secs, 1), "usd_estimate": usd}
+
+
+@app.local_entrypoint()
+def main():
+    print("IMPORT " + json.dumps(check.remote(), ensure_ascii=False))
