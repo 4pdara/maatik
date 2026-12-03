@@ -2,7 +2,9 @@
 
 The transcription is running text for the whole manuscript: no page or line breaks are
 needed. It is aligned, character by character, with what the engine read on every line
-of every page, in page order and reading order (align.align_lines). Then:
+of every page, in reading order (align.align_lines). The pages go in the order their text
+comes in the transcription (text_order), not by page number, since scans are often uploaded
+out of order. Then:
 
 - a line whose alignment is solid gets the transcription's text and is approved: it can
   teach the model and measure it;
@@ -104,6 +106,69 @@ def clean(text: str, skip: frozenset[int] | set[int] = frozenset()) -> tuple[str
                          "marks_removed": marks, "skipped": sorted(skip)}
 
 
+# Where each page is in the transcription (pages scanned or uploaded out of order).
+_GRAM = 3
+_FOUND_SHARE = 0.15     # at least this share of the page's letter triples in its window
+_FOUND_MARGIN = 1.35    # and this many times more than in the best window elsewhere
+
+
+def locate_pages(page_texts: list[str], main: str) -> list[dict]:
+    """Where each page's text (what the engine read) sits in the transcription.
+
+    Letter triples (spaces left out, so the engine's spacing does not matter) of the page are
+    looked up in the transcription; the window of the page's length with the most of them is
+    where the page is. A page counts as found when that window has a fair share of its triples
+    and clearly more than any window that does not overlap it. Returns, per page, {"start"
+    (position in `main`, or None), "share", "margin", "found"}."""
+    pos, flat = [], []
+    for i, ch in enumerate(main):
+        if ch != " ":
+            pos.append(i)
+            flat.append(ch)
+    flat = "".join(flat)
+    index: dict[str, list[int]] = {}
+    for k in range(len(flat) - _GRAM + 1):
+        index.setdefault(flat[k:k + _GRAM], []).append(k)
+    common = max(30, len(flat) // 400)
+    out = []
+    for text in page_texts:
+        t = normalize(text).replace(" ", "")
+        grams = {t[k:k + _GRAM] for k in range(len(t) - _GRAM + 1)}
+        hits = sorted(p for g in grams for p in index.get(g, ()) if len(index[g]) <= common)
+        if len(t) < 20 or not hits or not flat:
+            out.append({"start": None, "share": 0.0, "margin": 0.0, "found": False})
+            continue
+        width = max(int(len(t) * 1.15), 30)
+        best, best_at, j = 0, 0, 0
+        counts = []  # (window start, hits in it)
+        for i, h in enumerate(hits):
+            while hits[j] < h - width:
+                j += 1
+            counts.append((hits[j], i - j + 1))
+            if i - j + 1 > best:
+                best, best_at = i - j + 1, hits[j]
+        elsewhere = max((c for at, c in counts if at > best_at + width or at + width < best_at), default=0)
+        share = best / max(len(grams), 1)
+        margin = best / max(elsewhere, 1)
+        out.append({"start": pos[min(best_at, len(pos) - 1)], "share": round(share, 3),
+                    "margin": round(margin, 2), "found": share >= _FOUND_SHARE and margin >= _FOUND_MARGIN})
+    return out
+
+
+def text_order(pages: list[tuple[int, dict]], main: str) -> tuple[list[int], list[dict]]:
+    """The pages in the order their text comes in the transcription. A page that was not found
+    keeps its place after the page numbered before it. Returns (page numbers in text order,
+    where each page was found, in page-number order)."""
+    texts = [" ".join(l.get("engine_text") or l["text"] for l in sorted(p["lines"], key=lambda l: l["order"])
+                      if l["region"] == "main") for _, p in pages]
+    found = locate_pages(texts, main)
+    keys, last = [], -1.0
+    for (n, _), f in zip(pages, found):
+        last = float(f["start"]) if f["found"] else last + 1e-3
+        keys.append((last, n))
+    return [n for _, n in sorted(keys)], [{"page": n, **f} for (n, _), f in zip(pages, found)]
+
+
 def writable(page: dict) -> bool:
     """A page nobody has worked on, or whose only work is a previous import."""
     imported = page.get("imported") or {}
@@ -124,9 +189,13 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
         raise ValueError("לא נמצא בקובץ טקסט עברי לשיבוץ.")
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
+    # The pages in the order their text comes in the transcription (scans can be out of order).
+    in_text, where = text_order(pages, main)
+    by_number = dict(pages)
     order: list[tuple[int, dict]] = []   # (page number, line) for every aligned line
     per_page = {}
-    for n, page in pages:
+    for n in in_text:
+        page = by_number[n]
         can_write = writable(page)
         lines = sorted(page["lines"], key=lambda l: l["order"])
         kinds = furniture_kinds(lines) if can_write else {}
@@ -194,6 +263,8 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
         "pages": [per_page[n] for n, _ in pages],
         "totals": {k: sum(p[k] for p in per_page.values())
                    for k in ("lines", "approved", "suggested", "unmatched", "heading", "folio", "catchword")},
+        "page_order": in_text, "reordered": in_text != [n for n, _ in pages],
+        "pages_not_found": [w["page"] for w in where if not w["found"]],
         "pages_written": sum(1 for p in per_page.values() if p["written"]),
         "pages_protected": [p["page"] for p in per_page.values() if p["protected"]],
         "model_alone": {"models": models, **score(all_pairs)} if all_pairs else None,
@@ -213,9 +284,11 @@ def realign_page(pages: list[tuple[int, dict]], text: str, target: int,
     main, _, _ = clean(text, skip)
     if _hebrew_letters(main) < 20:
         raise ValueError("לא נמצא טקסט עברי בתעתוק שהועלה.")
+    in_text, _ = text_order(pages, main)
+    by_number = dict(pages)
     order: list[tuple[int, dict]] = []
-    for n, page in pages:
-        for l in sorted(page["lines"], key=lambda l: l["order"]):
+    for n in in_text:
+        for l in sorted(by_number[n]["lines"], key=lambda l: l["order"]):
             if l["region"] == "main":
                 order.append((n, l))
 
@@ -227,18 +300,54 @@ def realign_page(pages: list[tuple[int, dict]], text: str, target: int,
     matches = align_lines([anchor(n, l) for n, l in order], main) if order else []
     info = {"page": target, "lines": 0, "approved": 0, "suggested": 0, "unmatched": 0, "changed": 0}
     for (n, l), m in zip(order, matches):
-        if n != target:
-            continue
-        info["lines"] += 1
-        before = (l["text"], l["status"])
-        seen = normalize(l.get("engine_text") or l["text"])
-        if not m.text or len(m.text) > MAX_STRETCH * max(len(seen), 8):
-            info["unmatched"] += 1
-            if l["source"] == "engine" and l.get("engine_text"):
-                l["text"], l["status"] = l["engine_text"], "pending"
-        else:
-            l["text"] = m.text
-            l["status"] = "approved" if m.confident else "pending"
-            info["approved" if m.confident else "suggested"] += 1
-        info["changed"] += (l["text"], l["status"]) != before
+        if n == target:
+            _assign(l, m, info)
+    return info
+
+
+def _assign(l: dict, m, info: dict) -> None:
+    """Put an aligned chunk on a line: approved where the alignment is solid, pending
+    otherwise; a line nothing fits gets back what the engine read, pending."""
+    info["lines"] += 1
+    before = (l["text"], l["status"])
+    seen = normalize(l.get("engine_text") or l["text"])
+    if not m.text or len(m.text) > MAX_STRETCH * max(len(seen), 8):
+        info["unmatched"] += 1
+        if l["source"] == "engine" and l.get("engine_text"):
+            l["text"], l["status"] = l["engine_text"], "pending"
+    else:
+        l["text"] = m.text
+        l["status"] = "approved" if m.confident else "pending"
+        info["approved" if m.confident else "suggested"] += 1
+    info["changed"] += (l["text"], l["status"]) != before
+
+
+MAX_PAGE_CHARS = 50_000
+
+
+def apply_page(page: dict, text: str) -> dict:
+    """Split a transcription of this one page (pasted by the person) over its lines, in their
+    current order. The text is cleaned as an uploaded file is (page numbers, numbering,
+    punctuation, notes in square brackets). What the engine read is the guide, and is never
+    changed. Every main line of the page gets its text again, approved where the alignment is
+    solid and pending otherwise; a line nothing fits gets back what the engine read."""
+    main, notes, cleaning = clean(text)
+    if _hebrew_letters(main) < 3:
+        raise ValueError("לא נמצא טקסט עברי בטקסט שהודבק.")
+    lines = [l for l in sorted(page["lines"], key=lambda l: l["order"]) if l["region"] == "main"]
+    if not lines:
+        raise ValueError("אין בעמוד הזה שורות טקסט לשבץ בהן.")
+    matches = align_lines([l.get("engine_text") or l["text"] for l in lines], main)
+    info = {"page": None, "lines": 0, "approved": 0, "suggested": 0, "unmatched": 0, "changed": 0}
+    used_until = 0
+    for l, m in zip(lines, matches):
+        if m.text:
+            at = main.find(m.text, used_until)
+            if at >= 0:
+                used_until = at + len(m.text)
+        _assign(l, m, info)
+    leftover = main[used_until:].strip()
+    info.update({"marks_removed": cleaning["marks_removed"], "numbering": cleaning["numbering"],
+                 "page_numbers": cleaning["page_numbers"], "notes_in_brackets": len(notes),
+                 "unused_tail_chars": len(leftover)})
     return info

@@ -152,3 +152,64 @@ def test_training_text_has_no_transcriber_punctuation():
     assert p["lines"][0]["text"] == 'אחר קריאת, התורה. (יכין) ר"ה'   # the page itself keeps it
     p["lines"][0]["text"] = ", ."
     assert pj.training_page(p)["lines"] == []
+
+
+def _words(seed, n):
+    import random
+    rnd = random.Random(seed)
+    letters = "אבגדהוזחטיכלמנסעפצקרשת"
+    return [rnd.choice("וה") + "".join(rnd.choice(letters) for _ in range(rnd.randint(2, 5))) for _ in range(n)]
+
+
+def _noisy(text, seed, rate=0.08):
+    import random
+    rnd = random.Random(seed)
+    return "".join(rnd.choice("אבגדהוזחטי") if c != " " and rnd.random() < rate else c for c in text)
+
+
+def _chunks(n_pages=4, lines_per_page=6, words_per_line=7):
+    """Running text, cut into pages of lines: [[line text, ...] per page]."""
+    pages = []
+    for p in range(n_pages):
+        pages.append([" ".join(_words(100 * p + i, words_per_line)) for i in range(lines_per_page)])
+    return pages
+
+
+def test_pages_out_of_order_are_placed_by_their_text():
+    chunks = _chunks()
+    truth = " ".join(" ".join(ls) for ls in chunks)
+    # Scanned out of order: page 1 holds the third part of the text, page 2 the first, ...
+    scanned = [2, 0, 3, 1]
+    pages = [(n + 1, page([line(i, _noisy(t, 7 * n + i), 100 + 50 * i) for i, t in enumerate(chunks[c])]))
+             for n, c in enumerate(scanned)]
+    rep = tr.apply(pages, truth)
+    assert rep["page_order"] == [2, 4, 1, 3] and rep["reordered"] and rep["pages_not_found"] == []
+    for (n, p), c in zip(pages, scanned):
+        assert [l["text"] for l in p["lines"]] == chunks[c]
+    assert rep["totals"]["approved"] >= 20
+
+
+def test_pages_in_order_stay_in_order():
+    chunks = _chunks()
+    truth = " ".join(" ".join(ls) for ls in chunks)
+    pages = [(n + 1, page([line(i, _noisy(t, 3 * n + i), 100 + 50 * i) for i, t in enumerate(ls)]))
+             for n, ls in enumerate(chunks)]
+    rep = tr.apply(pages, truth)
+    assert rep["page_order"] == [1, 2, 3, 4] and not rep["reordered"]
+
+
+def test_a_page_not_in_the_transcription_is_not_found():
+    chunks = _chunks(n_pages=3)
+    truth = " ".join(" ".join(ls) for ls in chunks[:2])
+    texts = [" ".join(ls) for ls in chunks]
+    found = tr.locate_pages(texts, tr.normalize(truth))
+    assert [f["found"] for f in found] == [True, True, False]
+
+
+def test_pasted_page_transcription_goes_on_its_lines():
+    chunks = _chunks(n_pages=1)
+    p = page([line(i, _noisy(t, i), 100 + 50 * i) for i, t in enumerate(chunks[0])])
+    pasted = "א. " + "\n".join(chunks[0][:3]) + ", " + " ".join(chunks[0][3:]) + "."
+    info = tr.apply_page(p, pasted)
+    assert [l["text"] for l in p["lines"]] == chunks[0]
+    assert info["approved"] + info["suggested"] == 6 and info["numbering"] == 1 and info["marks_removed"] == 2

@@ -62,7 +62,24 @@ def check() -> dict:
                          "best_para_chars": len(paras[best[1]][1]) if best[1] >= 0 else 0,
                          "import": {k: r.get(k) for k in ("written", "protected", "approved", "suggested", "unmatched")},
                          "now_approved": sum(l.get("status") == "approved" for l in lines)})
-        out[ms.name] = {"name": m.get("name"), "file_paragraphs": len(paras), "skipped": sorted(skip),
+        # The import again, as it would run now (a copy: nothing is written), with the pages
+        # placed by their text: page order found, and the counts.
+        import copy
+        pages = [(n, load_json(ms / "pages" / f"{n:04d}.json")) for n in page_numbers(ms)]
+        pages = [(n, p) for n, p in pages if p]
+        for _, p in pages:  # as before the first import: every engine line pending, with what it read
+            p.pop("imported", None)
+            p["removed_lines"] = []
+            for l in p["lines"]:
+                if l.get("source") == "engine" and l.get("engine_text") is not None:
+                    l["text"], l["status"] = l["engine_text"], "pending"
+        again = tr.apply(copy.deepcopy(pages), text, skip=frozenset(skip))
+        main, _, _ = tr.clean(text, frozenset(skip))
+        _, where = tr.text_order(pages, main)
+        out_again = {"page_order": again["page_order"], "reordered": again["reordered"],
+                     "not_found": again["pages_not_found"], "totals": again["totals"],
+                     "where": [{k: w[k] for k in ("page", "share", "margin", "found")} for w in where]}
+        out[ms.name] = {"again": out_again, "name": m.get("name"), "file_paragraphs": len(paras), "skipped": sorted(skip),
                         "pages": rows, "totals": rep.get("totals")}
     secs = time.time() - t0
     usd = round(secs * (CPU * USD_PER_CORE_SEC + MEMORY_MIB / 1024 * USD_PER_GIB_SEC), 6)

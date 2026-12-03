@@ -1250,8 +1250,9 @@ def api():
         check(slug, page)
         body = await request.json()
         fresh(0)
-        files = sorted((_ms_dir(slug) / "transcription").glob("*"))
-        if not files:
+        files = [f for f in sorted((_ms_dir(slug) / "transcription").glob("*")) if f.is_file()]
+        pasted = _ms_dir(slug) / "transcription" / "pages" / f"{page:04d}.txt"
+        if not files and not pasted.exists():
             raise HTTPException(status_code=404, detail="לא הועלה תעתוק לכתב היד הזה.")
         last = _read_json(_ms_dir(slug) / "reports" / "transcription.json", {}) or {}
         skipped = frozenset((last.get("transcription") or {}).get("skipped") or [])
@@ -1263,13 +1264,14 @@ def api():
             raise HTTPException(status_code=409, detail={"message": "page changed since you loaded it",
                                                          "revision": pg["revision"]})
         try:
-            text = tr.read_file(files[-1].read_bytes(), files[-1].name)
-        except Exception as e:  # noqa: BLE001 - a stored file that no longer reads
-            raise HTTPException(status_code=422, detail=f"לא הצלחתי לקרוא את התעתוק השמור: {e}") from e
-        pages = [(int(f.stem), pg if int(f.stem) == page else _read_json(f))
-                 for f in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))]
-        try:
-            info = tr.realign_page(pages, text, page, skip=skipped)
+            if pasted.exists():
+                # The person pasted this page's own transcription: only it is split again.
+                info = {**tr.apply_page(pg, pasted.read_text(encoding="utf-8")), "page": page}
+            else:
+                text = tr.read_file(files[-1].read_bytes(), files[-1].name)
+                pages = [(int(f.stem), pg if int(f.stem) == page else _read_json(f))
+                         for f in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))]
+                info = tr.realign_page(pages, text, page, skip=skipped)
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e)) from e
         if info["changed"]:
@@ -1277,6 +1279,41 @@ def api():
             _write_json(path, pg)
             log(request, "transcription_realign", slug=slug, page=page, changed=info["changed"])
             volume.commit()
+        return {**info, "page_json": pg}
+
+    @web.post("/v1/manuscripts/{slug}/pages/{page}/transcription")
+    async def paste_page_transcription(slug: str, page: int, request: Request):
+        """The person pasted the transcription of this one page. Body: {"revision": n, "text": "..."}.
+        It is cleaned and split over the page's lines in their current order
+        (transcription.apply_page), kept for a later realign of this page, and the page is
+        saved. Returns the counts and the page as saved."""
+        from maatik_engine import transcription as tr
+
+        check(slug, page)
+        body = await request.json()
+        text = body.get("text")
+        if not isinstance(text, str) or not text.strip() or len(text) > tr.MAX_PAGE_CHARS:
+            raise HTTPException(status_code=422, detail="הטקסט ריק או ארוך מדי (עד 50,000 תווים לעמוד).")
+        fresh(0)
+        path = _page_dir(slug) / f"{page:04d}.json"
+        pg = _read_json(path)
+        if pg is None:
+            raise HTTPException(status_code=404, detail="page not recognised yet")
+        if body.get("revision") != pg["revision"]:
+            raise HTTPException(status_code=409, detail={"message": "page changed since you loaded it",
+                                                         "revision": pg["revision"]})
+        try:
+            info = {**tr.apply_page(pg, text), "page": page}
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+        keep = _ms_dir(slug) / "transcription" / "pages"
+        keep.mkdir(parents=True, exist_ok=True)
+        (keep / f"{page:04d}.txt").write_text(text, encoding="utf-8")
+        pg["revision"] += 1
+        _write_json(path, pg)
+        log(request, "transcription_page", slug=slug, page=page, approved=info["approved"],
+            suggested=info["suggested"], unmatched=info["unmatched"])
+        volume.commit()
         return {**info, "page_json": pg}
 
     @web.get("/v1/manuscripts/{slug}/transcription")
