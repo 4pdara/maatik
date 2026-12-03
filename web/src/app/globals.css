@@ -173,7 +173,8 @@ body {
   .phone-bar .btn { min-height: 52px; padding-inline: 0; }
   .phone-bar .btn-primary { font-size: 17px; }
   }
-  @variant bars { body:has(.mobile-nav) { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); } }
+  .mobile-nav-spacer { display: none; }
+  @variant bars { .mobile-nav-spacer { display: block; height: calc(76px + env(safe-area-inset-bottom, 0px)); } }
   @variant phone { .btn { min-height: 48px; } }
   /* the side rail (computer, tablet on its side) */
   .nav-rail { display: none; }
