@@ -54,3 +54,53 @@ def test_delete_missing_and_restore_twice_are_refused(tmp_path):
     (ms / "pages" / "0003.jpg").write_bytes(b"\xff\xd8new")
     with pytest.raises(FileExistsError):
         pagestore.restore_page(ms, 3)
+
+
+def _whole_ms(root, slug, name=None, same_as=None, runs=True):
+    import json as _j
+    d = root / slug / "pages"
+    d.mkdir(parents=True)
+    meta = {k: v for k, v in {"name": name, "same_as": same_as}.items() if v}
+    (root / slug / "manuscript.json").write_text(_j.dumps(meta, ensure_ascii=False))
+    (d / "0001.jpg").write_bytes(b"x" * 1000)
+    (d / "0001.json").write_text("{}")
+    (root / slug / "models").mkdir()
+    (root / slug / "models" / "v1.safetensors").write_bytes(b"m" * 500)
+    if runs:
+        (root / slug / "runs.jsonl").write_text('{"kind": "recognize", "usd": 0.001}\n')
+
+
+def test_delete_manuscript_erases_it_and_keeps_only_the_cost_log(tmp_path):
+    import json as _j
+    from maatik_engine.pagestore import delete_manuscript
+
+    root, logs = tmp_path / "manuscripts", tmp_path / "deleted"
+    _whole_ms(root, "ms-a", name="אגרות")
+    rec = delete_manuscript(root, "ms-a", logs, confirm=" אגרות ", by="owner")
+    assert not (root / "ms-a").exists()
+    assert rec["pages"] == 1 and rec["bytes"] >= 1500 and rec["by"] == "owner"
+    kept = list(logs.glob("ms-a-*.runs.jsonl"))
+    assert len(kept) == 1 and "recognize" in kept[0].read_text()
+    line = _j.loads((logs / "manuscripts.jsonl").read_text().splitlines()[0])
+    assert line["name"] == "אגרות" and line["slug"] == "ms-a"
+
+
+def test_delete_manuscript_needs_the_exact_name_and_no_copies(tmp_path):
+    import pytest
+    from maatik_engine.pagestore import delete_manuscript
+
+    root, logs = tmp_path / "manuscripts", tmp_path / "deleted"
+    _whole_ms(root, "src", name="טולידאנו")
+    _whole_ms(root, "copy", name="עותק", same_as="src")
+    _whole_ms(root, "morocco-a", runs=False)  # no name: the slug is the name
+    with pytest.raises(ValueError):
+        delete_manuscript(root, "src", logs, confirm="טולידאנ")
+    with pytest.raises(PermissionError):
+        delete_manuscript(root, "src", logs, confirm="טולידאנו")
+    assert (root / "src").exists()
+    with pytest.raises(FileNotFoundError):
+        delete_manuscript(root, "nope", logs, confirm="nope")
+    delete_manuscript(root, "copy", logs, confirm="עותק")
+    delete_manuscript(root, "src", logs, confirm="טולידאנו")  # the copy is gone now
+    delete_manuscript(root, "morocco-a", logs, confirm="morocco-a")
+    assert sorted(p.name for p in root.iterdir()) == []

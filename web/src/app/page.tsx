@@ -12,7 +12,8 @@ export const dynamic = "force-dynamic";
 
 interface Row { slug: string; name: string | null; active_model: string | null; pages: number }
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
+  const { deleted } = await searchParams;
   const user = await currentUser();
   if (!user) return <SignInAgain />;
   let rows: Row[] = [];
@@ -33,6 +34,11 @@ export default async function Home() {
           <Link href="/quick" className="btn btn-primary phone:hidden">תעתוק מהיר</Link>
           <NewManuscript />
         </div>
+        {deleted && (
+          <p className="mb-4 border border-line bg-surface px-4 py-3" role="status">
+            כתב היד <bdi className="font-medium">{deleted.slice(0, 120)}</bdi> נמחק מהשרת.
+          </p>
+        )}
         {error && (
           <p className="border border-line bg-surface p-4">
             לא הצלחתי לקרוא את רשימת כתבי היד מהמנוע. {error}

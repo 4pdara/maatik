@@ -7,6 +7,7 @@ import { ManuscriptSettings } from "@/components/ManuscriptSettings";
 import { SCRIPT_TYPES } from "@/lib/labels";
 import { DoubtRun } from "@/components/DoubtRun";
 import { DeletedPages } from "@/components/PageDelete";
+import { ManuscriptDelete } from "@/components/ManuscriptDelete";
 import { PageGrid } from "@/components/PageGrid";
 import { currentUser } from "@/lib/auth-server";
 import { engineFetch, engineJson } from "@/lib/engine-server";
@@ -135,6 +136,7 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
                             isAdmin={user.role === "admin"} />
         <PageGrid slug={slug} pages={pages} isAdmin={user.role === "admin"} />
         {user.role === "admin" && <DeletedPages slug={slug} pages={ms.deleted_pages ?? []} />}
+        {user.role === "admin" && <ManuscriptDelete slug={slug} name={ms.name || slug} pages={pages.length} />}
       </main>
     </>
   );

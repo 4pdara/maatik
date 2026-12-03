@@ -1522,6 +1522,32 @@ def api():
         volume.commit()
         return {"deleted": [e["page"] for e in done], "missing": missing}
 
+    @web.post("/v1/manuscripts/{slug}/delete")
+    async def delete_manuscript(slug: str, request: Request):
+        """Erase a whole manuscript from the Volume, to free its space (admin only; cannot be
+        undone). Body: {"confirm": "<the manuscript's name>"}. Its cost log is kept under
+        /data/deleted (see pagestore.delete_manuscript)."""
+        from maatik_engine import pagestore
+
+        check_slug(slug)
+        body = await request.json()
+        confirm = body.get("confirm")
+        if not isinstance(confirm, str):
+            raise HTTPException(status_code=422, detail="צריך להקליד את שם כתב היד")
+        fresh(0)
+        who = require_admin(request, load_users())
+        try:
+            rec = pagestore.delete_manuscript(DATA / "manuscripts", slug, DATA / "deleted", confirm=confirm, by=who)
+        except FileNotFoundError:
+            raise HTTPException(status_code=404, detail="אין כתב יד כזה")
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        except PermissionError as e:
+            raise HTTPException(status_code=409, detail=str(e))
+        log(request, "manuscript_delete", slug=slug, pages=rec["pages"], bytes=rec["bytes"])
+        volume.commit()
+        return {"deleted": slug, "pages": rec["pages"], "mb": round(rec["bytes"] / 1e6, 1)}
+
     @web.get("/v1/manuscripts/{slug}/pages")
     def list_pages(slug: str):
         from maatik_engine.pagejson import poor_lines

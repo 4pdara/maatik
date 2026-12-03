@@ -78,3 +78,58 @@ def restore_page(ms_dir: Path, n: int, *, by: str | None = None, now: datetime |
     entry["restored_by"] = by
     _save(mpath, m)
     return entry
+
+
+# ---------------------------------------------------------------- whole manuscript
+
+
+def copies_of(ms_root: Path, slug: str) -> list[str]:
+    """Manuscripts made as a copy of this one (same_as): they borrow its model."""
+    return sorted(d.name for d in ms_root.iterdir()
+                  if d.is_dir() and d.name != slug and _load(d / "manuscript.json").get("same_as") == slug)
+
+
+def folder_size(p: Path) -> tuple[int, int]:
+    total = files = 0
+    for f in p.rglob("*"):
+        if f.is_file():
+            total += f.stat().st_size
+            files += 1
+    return total, files
+
+
+def delete_manuscript(ms_root: Path, slug: str, log_dir: Path, *, confirm: str, by: str | None = None,
+                      now: datetime | None = None) -> dict:
+    """Erase a whole manuscript from the Volume (scans, pages, transcriptions, its own models),
+    to free the space. Unlike a page, it cannot be restored. Kept: its cost log (runs.jsonl,
+    CLAUDE.md rule 2) as log_dir/<slug>-<stamp>.runs.jsonl, and one line about it in
+    log_dir/manuscripts.jsonl (name, when, by whom, size), with no text from the pages.
+
+    confirm must be the manuscript's name (or its slug when it has none). A manuscript that
+    has a copy (same_as) is not deleted: the copy borrows its model; delete the copy first."""
+    ms_dir = ms_root / slug
+    if not (ms_dir.is_dir() and ms_dir.parent == ms_root):
+        raise FileNotFoundError(slug)
+    m = _load(ms_dir / "manuscript.json")
+    expected = (m.get("name") or slug).strip()
+    if confirm.strip() != expected:
+        raise ValueError("השם שהוקלד לא תואם את שם כתב היד")
+    copies = copies_of(ms_root, slug)
+    if copies:
+        names = [(_load(ms_root / c / "manuscript.json").get("name") or c) for c in copies]
+        raise PermissionError("יש עותק של כתב היד הזה, והוא משתמש במודל שלו. קודם מוחקים את העותק: " + ", ".join(names))
+    now = now or datetime.now(timezone.utc)
+    stamp = now.strftime("%Y%m%dT%H%M%SZ")
+    size, files = folder_size(ms_dir)
+    pages = len(list((ms_dir / "pages").glob("[0-9][0-9][0-9][0-9].jpg"))) if (ms_dir / "pages").is_dir() else 0
+    log_dir.mkdir(parents=True, exist_ok=True)
+    runs = ms_dir / "runs.jsonl"
+    if runs.exists():
+        shutil.copy2(runs, log_dir / f"{slug}-{stamp}.runs.jsonl")
+    record = {"slug": slug, "name": m.get("name"), "deleted_at": now.isoformat(), "by": by, "pages": pages,
+              "bytes": size, "files": files, "training_permission": m.get("training_permission"),
+              "active_model": m.get("active_model")}
+    with (log_dir / "manuscripts.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    shutil.rmtree(ms_dir)
+    return record
