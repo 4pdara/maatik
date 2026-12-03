@@ -84,7 +84,7 @@ function LayerCard({ layer, names }: { layer: Layer; names: Record<string, strin
 
       {layer.versions.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="num w-full min-w-[640px] border-collapse text-[16px]">
+          <table className="vtable num w-full min-w-[640px] border-collapse text-[16px] phone:min-w-0">
             <thead>
               <tr className="text-[15px] text-muted">
                 {["גרסה", "למד מ-", "נמדד על (בצד)", "לפני", "אחרי", "מצב"].map((h) => <th key={h} className="border-b border-line p-2 text-start font-medium">{h}</th>)}
@@ -93,12 +93,12 @@ function LayerCard({ layer, names }: { layer: Layer; names: Record<string, strin
             <tbody>
               {layer.versions.map((v) => (
                 <tr key={v.version} className={v.version === layer.active ? "bg-accent-tint" : ""}>
-                  <td className="border-b border-line p-2">{v.version}</td>
-                  <td className="border-b border-line p-2">{v.train_manuscripts.length} כתבי יד, {v.train_lines} שורות</td>
-                  <td className="border-b border-line p-2">{v.holdout.map((h) => names[h] ?? h).join(", ")}</td>
-                  <td className="border-b border-line p-2">{pct(v.before.cer)}</td>
-                  <td className={`border-b border-line p-2 ${v.promoted ? "" : "text-danger"}`}>{pct(v.after?.cer)}</td>
-                  <td className="border-b border-line p-2">{v.version === layer.active ? <b>פעילה</b> : v.promoted ? "הוחלפה" : "לא שיפרה"}</td>
+                  <td data-k="גרסה" className="border-b border-line p-2">{v.version}</td>
+                  <td data-k="למד מ-" className="border-b border-line p-2">{v.train_manuscripts.length} כתבי יד, {v.train_lines} שורות</td>
+                  <td data-k="נמדד על (בצד)" className="border-b border-line p-2">{v.holdout.map((h) => names[h] ?? h).join(", ")}</td>
+                  <td data-k="לפני" className="border-b border-line p-2">{pct(v.before.cer)}</td>
+                  <td data-k="אחרי" className={`border-b border-line p-2 ${v.promoted ? "" : "text-danger"}`}>{pct(v.after?.cer)}</td>
+                  <td data-k="מצב" className="border-b border-line p-2">{v.version === layer.active ? <b>פעילה</b> : v.promoted ? "הוחלפה" : "לא שיפרה"}</td>
                 </tr>
               ))}
             </tbody>
