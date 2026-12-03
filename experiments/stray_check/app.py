@@ -35,17 +35,27 @@ def stray_marks(boxes: list, letters: list[int], page_width: float) -> list[int]
     ref_w = median([boxes[i][2] - boxes[i][0] for i in refs])
     ref_start = median([boxes[i][2] for i in refs])  # Hebrew: a line starts at its right edge
     ref_bottom = max(boxes[i][3] for i in refs)
+    ref_top = min(boxes[i][1] for i in refs)
     out = []
     for i, b in enumerate(boxes):
         if not b or i in refs or letters[i] > STRAY_MAX_LETTERS:
             continue
         if b[2] - b[0] >= STRAY_MAX_REL_WIDTH * ref_w:
             continue
-        below = (b[1] + b[3]) / 2 > ref_bottom
-        aligned = abs(b[2] - ref_start) <= STRAY_ALIGN * page_width
-        if below or not aligned:
-            out.append(i)
+        cy = (b[1] + b[3]) / 2
+        if cy < ref_top:  # above the writing: a heading, a page number, a ב"ה
+            continue
+        if abs(b[2] - ref_start) <= STRAY_ALIGN * page_width:  # starts where the lines start
+            continue
+        if cy <= ref_bottom:
+            # Inside the block, at the height of a real line: a piece of that line (split by a
+            # window or a gap in the writing), so text.
+            h = b[3] - b[1]
+            if any(min(b[3], boxes[k][3]) - max(b[1], boxes[k][1]) >= 0.5 * h for k in refs):
+                continue
+        out.append(i)
     return out
+
 
 @app.function(image=image, volumes={DATA.as_posix(): volume}, cpu=1.0, memory=1024, timeout=600)
 def check() -> list:
