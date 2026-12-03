@@ -39,6 +39,10 @@ export function MobileNav() {
   const { hidden, tabs } = useTabs();
   if (hidden) return null;
   return (
+    <>
+    {/* Room at the end of the page for the fixed bar, so the last thing on a long page can be
+        scrolled above it (a padding on the body does not do this: the body is one screen tall). */}
+    <div className="mobile-nav-spacer" aria-hidden="true" />
     <nav aria-label="ניווט" className="mobile-nav">
       {tabs.map((t) => (
         <Link key={t.label} href={t.href} aria-label={t.hint ?? t.label} title={t.hint ?? t.label} aria-current={t.on ? "page" : undefined} className="mobile-tab">
@@ -46,6 +50,7 @@ export function MobileNav() {
         </Link>
       ))}
     </nav>
+    </>
   );
 }
 
