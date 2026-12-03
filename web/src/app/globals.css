@@ -101,7 +101,7 @@ body {
   /* scan with line shapes */
   /* every line found has a thin frame, so a line not yet approved is not mistaken for one the
      engine missed; approved lines are shaded */
-  .ln { fill: transparent; stroke: rgba(30, 53, 87, 0.3); stroke-width: 1.25; cursor: pointer; vector-effect: non-scaling-stroke; }
+  .ln { fill: rgba(30, 53, 87, 0.05); stroke: rgba(30, 53, 87, 0.45); stroke-width: 1.5; cursor: pointer; vector-effect: non-scaling-stroke; }
   .ln:hover { fill: rgba(30, 53, 87, 0.08); stroke: rgba(30, 53, 87, 0.45); }
   .ln-done { fill: rgba(30, 53, 87, 0.13); stroke: rgba(30, 53, 87, 0.4); stroke-width: 2; }
   /* editing a line's box in the scan */
