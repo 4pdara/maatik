@@ -24,6 +24,7 @@ from pathlib import Path
 
 from . import pagejson as pj
 from .calibrate import _write_alto, evaluate, load_json, page_numbers, save_json
+from .split import ensure_split
 from .train import best_weights, finetune
 
 SCRIPT_TYPES = {
@@ -92,10 +93,11 @@ def start_model(models_root: Path, layer: str, base: Path, base_label: str) -> t
 
 
 def eligible(manuscripts: dict[str, dict], layer: str) -> list[str]:
-    """Slugs a layer may learn from: permitted, and of the layer's script type."""
+    """Slugs a layer may learn from: permitted, of the layer's script type, and not a copy of
+    another manuscript (`same_as`: its pages are that manuscript's pages, maybe its test pages)."""
     out = []
     for slug, m in sorted(manuscripts.items()):
-        if m.get("training_permission") not in ALLOWED:
+        if m.get("training_permission") not in ALLOWED or m.get("same_as"):
             continue
         if layer != "general" and layer_name(m.get("script_type")) != layer:
             continue
@@ -113,6 +115,29 @@ def check_plan(eligible_slugs: list[str], holdout: list[str]) -> str | None:
     if not [s for s in eligible_slugs if s not in holdout]:
         return "צריך לפחות כתב יד אחד עם הרשאה לאימון, מלבד אלה שבצד"
     return None
+
+
+def fix_splits(ms_root: Path, slugs: list[str]) -> dict[str, list[int]]:
+    """Rule 6 before a shared model learns from a manuscript: its test pages must already be
+    fixed, so that measuring it later (its own calibration) uses pages no model learned from.
+    Makes the split with the same function as calibration, once, for every manuscript with
+    approved lines and at least 2 pages that has none yet. Returns the splits it made."""
+    made = {}
+    for slug in slugs:
+        ms_dir = ms_root / slug
+        mpath = ms_dir / "manuscript.json"
+        m = load_json(mpath, {}) or {}
+        if m.get("split"):
+            continue
+        pages = page_numbers(ms_dir)
+        if len(pages) < 2:
+            continue
+        if not any(l.get("status") == "approved" for n in pages
+                   for l in (load_json(ms_dir / "pages" / f"{n:04d}.json") or {}).get("lines", [])):
+            continue
+        made[slug] = ensure_split(m, pages)["test"]
+        save_json(mpath, m)
+    return made
 
 
 def collect(ms_root: Path, slugs: list[str], *, skip_test_pages: bool) -> list[tuple[str, int, dict, Path]]:
@@ -155,6 +180,7 @@ def train(ms_root: Path, models_root: Path, layer: str, holdout: list[str], base
     version = f"v{max(versions, default=0) + 1}"
     out = models_root / layer / version
 
+    fix_splits(ms_root, train_slugs)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         train_pages = collect(ms_root, train_slugs, skip_test_pages=True)

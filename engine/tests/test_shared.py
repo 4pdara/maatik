@@ -38,6 +38,8 @@ def test_only_permitted_manuscripts_are_eligible():
         "b": {"training_permission": "public", "script_type": "yemenite"},
         "c": {"training_permission": "none", "script_type": "moroccan"},
         "d": {"script_type": "moroccan"},  # no permission recorded = none
+        # A copy of "a" made for a comparison: its pages may be a's test pages (rule 6).
+        "e": {"training_permission": "owner", "script_type": "moroccan", "same_as": "a"},
     }
     assert shared.eligible(mss, "general") == ["a", "b"]
     assert shared.eligible(mss, "script-moroccan") == ["a"]
@@ -71,3 +73,27 @@ def test_may_borrow_only_a_copy_or_a_permitted_source():
     assert not shared.may_borrow({"same_as": "other"}, "toledano-rh", src)
     assert shared.may_borrow({}, "toledano-rh", dict(src, training_permission="owner"))
     assert shared.may_borrow({}, "toledano-rh", dict(src, training_permission="public"))
+
+
+def test_a_split_is_fixed_before_a_shared_model_learns_from_a_manuscript(tmp_path):
+    import json
+
+    def ms(slug, pages, approved, split=None):
+        d = tmp_path / slug / "pages"
+        d.mkdir(parents=True)
+        (tmp_path / slug / "manuscript.json").write_text(json.dumps({"split": split} if split else {}))
+        for n in range(1, pages + 1):
+            st = "approved" if approved else "pending"
+            (d / f"{n:04d}.json").write_text(json.dumps({"lines": [{"status": st}]}))
+
+    ms("new", 20, True)
+    ms("has", 6, True, split={"test": [3], "train": [1, 2, 4, 5, 6]})
+    ms("nothing-approved", 6, False)
+    ms("one-page", 1, True)
+    made = shared.fix_splits(tmp_path, ["new", "has", "nothing-approved", "one-page"])
+    assert list(made) == ["new"] and len(made["new"]) == 3
+    stored = json.loads((tmp_path / "new" / "manuscript.json").read_text())["split"]
+    assert stored["test"] == made["new"] and len(stored["train"]) == 17
+    assert json.loads((tmp_path / "has" / "manuscript.json").read_text())["split"]["test"] == [3]
+    # Made once: a second call changes nothing.
+    assert shared.fix_splits(tmp_path, ["new"]) == {}
