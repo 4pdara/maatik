@@ -72,14 +72,26 @@ def check() -> list:
             tot["marked"] += len(hit)
             if hit:
                 tot["pages_marked"][int(f.stem)] = len(hit)
+            refs = [k for k, b in enumerate(boxes) if b and letters[k] >= STRAY_REF_LETTERS]
+            done = sum(1 for l in rows if l.get("status") == "approved") / max(1, len(rows))
             for i in hit:
+                b = boxes[i]
+                rs = sorted(boxes[k][2] for k in refs)
+                rl = sorted(boxes[k][0] for k in refs)
+                top = min(boxes[k][1] for k in refs)
+                bot = max(boxes[k][3] for k in refs)
+                cy = (b[1] + b[3]) / 2
+                row = {"p": int(f.stem), "o": rows[i].get("order"), "st": (rows[i].get("status") or "")[:3],
+                       "reg": rows[i].get("region"), "w": round(100 * (b[2] - b[0]) / W, 1), "lt": letters[i],
+                       "pos": "above" if cy < top else ("below" if cy > bot else "in"),
+                       "dS": round(100 * (rs[len(rs) // 2] - b[2]) / W, 1), "dE": round(100 * (b[0] - rl[len(rl) // 2]) / W, 1),
+                       "page_done": round(done, 2)}
                 if rows[i].get("status") == "approved":
                     tot["marked_approved"] += 1
-                    b = boxes[i]
-                    tot["false_alarms"].append({"page": int(f.stem), "order": rows[i].get("order"),
-                                                "w%": round(100 * (b[2] - b[0]) / W, 1),
-                                                "approved_letters": len((rows[i].get("text") or "").replace(" ", "")),
-                                                "engine_letters": letters[i]})
+                    row["appr_lt"] = len((rows[i].get("text") or "").replace(" ", ""))
+                    tot["false_alarms"].append(row)
+                else:
+                    tot.setdefault("others", []).append(row)
         out.append(tot)
     return out
 
