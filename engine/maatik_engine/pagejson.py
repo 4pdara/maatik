@@ -196,12 +196,7 @@ def from_kraken_alto(alto_xml: str | bytes, image_file: str, model_version: str)
     # with (almost) nothing read in it. It is kept, marked "decoration / not text", so it does
     # not get in the way of proofreading, the transcription or the reading order; the person
     # can turn it back into text.
-    W = float(page.get("WIDTH") or 0) or 1.0
-    for l in lines:
-        xs = [p[0] for p in (l["boundary"] or l["baseline"])] or [0]
-        if (max(xs) - min(xs)) < NOISE_MAX_WIDTH * W and len(l["engine_text"].replace(" ", "")) <= NOISE_MAX_LETTERS:
-            l["region"] = "decoration"
-    mark_stray_lines(lines, W)
+    mark_not_text(lines, float(page.get("WIDTH") or 0) or 1.0)
     # Kraken orders lines top to bottom, interleaving side-by-side columns.
     lines = reading_order(lines)
     return {
@@ -214,6 +209,21 @@ def from_kraken_alto(alto_xml: str | bytes, image_file: str, model_version: str)
         },
         "lines": lines,
     }
+
+
+def mark_not_text(lines: list[dict], page_width: float) -> int:
+    """Everything the engine marks "decoration / not text" by itself after finding the lines:
+    specks (NOISE_*) and pieces of signatures, flourishes and blots (STRAY_*). Uses only what
+    the engine read (engine_text), never the person's text. Returns how many were marked.
+    engine/scripts/check_approved.py runs this on every approved line before each deploy."""
+    n = 0
+    for l in lines:
+        xs = [p[0] for p in (l.get("boundary") or l.get("baseline") or [])] or [0]
+        if ((max(xs) - min(xs)) < NOISE_MAX_WIDTH * page_width
+                and len((l.get("engine_text") or "").replace(" ", "")) <= NOISE_MAX_LETTERS):
+            l["region"] = "decoration"
+            n += 1
+    return n + mark_stray_lines(lines, page_width)
 
 
 def mark_stray_lines(lines: list[dict], page_width: float) -> int:
