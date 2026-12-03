@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, CheckCheck, ChevronDown, ClipboardPaste, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
+import { Check, CheckCheck, ChevronDown, ClipboardPaste, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { EngineError, exportUrl, getPage, imageUrl, newLineId, pastePageTranscription, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
-import { clampPoint, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
+import { addArea, clampPoint, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, PageSummary, Point, Region } from "@/lib/types";
@@ -77,7 +77,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const [pasteText, setPasteText] = useState("");
   const [pasteBusy, setPasteBusy] = useState(false);
   // Changing the active line's box on the scan; the engine then reads that line again.
-  const [boxEdit, setBoxEdit] = useState<{ id: string; box: Quad } | null>(null);
+  /** Changing the active line's frame: four corners (box), or, once the person drew an area onto
+   *  it, the line's outline with that area (outline); draw: drawing is on. */
+  const [boxEdit, setBoxEdit] = useState<{ id: string; box: Quad; start: Quad; outline?: Point[]; draw?: boolean } | null>(null);
   const [boxBusy, setBoxBusy] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
@@ -516,7 +518,26 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     // A frame shaped freely before (four corners) is shown as it is; otherwise the line's box.
     const own = active.boundary.length === 4 ? quadFrom(active.boundary.map((p) => [Math.round(p[0]), Math.round(p[1])])) : null;
     const b = lineBox(active);
-    setBoxEdit({ id: active.id, box: own ?? quadOf([Math.round(b.x), Math.round(b.y), Math.round(b.x + b.w), Math.round(b.y + b.h)]) });
+    const q = own ?? quadOf([Math.round(b.x), Math.round(b.y), Math.round(b.x + b.w), Math.round(b.y + b.h)]);
+    setBoxEdit({ id: active.id, box: q, start: q });
+  }
+  /** Drawing on: the outline starts from the line's own outline (or from the frame, if its
+   *  corners were moved), and each loop drawn adds its area to it. */
+  function startDrawArea() {
+    setBoxEdit((x) => {
+      if (!x) return x;
+      const line = lines.find((l) => l.id === x.id);
+      const moved = JSON.stringify(x.box) !== JSON.stringify(x.start);
+      const base = x.outline ?? (moved || !line || line.boundary.length < 3 ? x.box.map((p) => [...p] as Point) : line.boundary.map((p) => [Math.round(p[0]), Math.round(p[1])] as Point));
+      return { ...x, outline: base, draw: true };
+    });
+  }
+  function addLoop(loop: Point[]) {
+    const x = boxEdit;
+    if (!x?.outline) return;
+    const next = addArea(x.outline, loop);
+    if (!next) { toast.show("צייר את התוספת כך שתתחיל בתוך השורה או צמוד אליה, ותקיף את המילה."); return; }
+    setBoxEdit({ ...x, outline: next });
   }
   async function saveBox() {
     if (!boxEdit || boxBusy) return;
@@ -524,7 +545,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     try {
       if (!(await flush())) { toast.show("לא הצלחתי לשמור קודם את השינויים בעמוד. נסה שוב."); return; }
       const rev = pageRef.current!.revision;
-      const { job_id } = await rereadLineBox(slug, pageNo, boxEdit.id, rev, boxOf(boxEdit.box) ?? boxEdit.box);
+      const { job_id } = await rereadLineBox(slug, pageNo, boxEdit.id, rev,
+        boxEdit.outline ? { polygon: boxEdit.outline } : boxOf(boxEdit.box) ?? boxEdit.box);
       const r = await waitForJob<{ status: string; revision: number; line?: Line }>(job_id);
       if (r.status === "conflict" || !r.line) {
         toast.show("העמוד השתנה בינתיים ממקום אחר. טוען אותו מחדש; נסה שוב.", 6000);
@@ -717,8 +739,15 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         <div className="flex flex-wrap items-center gap-3 border border-accent bg-accent-tint px-3 py-2 text-[15px]" role="status">
           <span className="min-w-0 flex-[1_1_260px]">
             {boxBusy ? "קורא את השורה מחדש עם המודל של כתב היד…"
-              : "גרור את הקצוות או הפינות של המסגרת כך שכל השורה בתוכה, ורק היא. כל פינה זזה לבד, כך שאפשר להטות את המסגרת לשורה עקומה או לחתימה. הגדלה עוזרת לדייק; החצים מזיזים קצה שנבחר."}
+              : boxEdit.draw
+                ? "צייר עם העכבר (או באצבע) לולאה סביב המילה שחסרה: התחל בתוך השורה, הקף את המילה וחזור. השורה נשארת כמו שהיא, ורק השטח שציירת מתווסף לה. אפשר לצייר כמה תוספות."
+                : "גרור את הקצוות או הפינות של המסגרת כך שכל השורה בתוכה, ורק היא. כל פינה זזה לבד, כך שאפשר להטות את המסגרת לשורה עקומה או לחתימה. מילה שנשארה בחוץ? \"צייר תוספת\". הגדלה עוזרת לדייק; החצים מזיזים קצה שנבחר."}
           </span>
+          {!boxEdit.draw
+            ? <button className="btn" onClick={startDrawArea} disabled={boxBusy}><PenLine {...ICON} /> צייר תוספת</button>
+            : <button className="btn" onClick={() => setBoxEdit((x) => (x ? { ...x, outline: undefined, draw: false } : x))} disabled={boxBusy}>
+                <Undo2 {...ICON} /> בטל את הציור
+              </button>}
           <button className="btn btn-primary" onClick={saveBox} disabled={boxBusy}><Check {...ICON} /> {boxBusy ? "קורא…" : "שמור וקרא את השורה מחדש"}</button>
           <button className="link" onClick={() => setBoxEdit(null)} disabled={boxBusy}>ביטול</button>
         </div>
@@ -857,7 +886,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             <ScanView src={scanSrc} width={page.image.width} height={page.image.height} lines={lines}
                       activeId={activeId} zoom={zoom} showOrder={showOrder || tool === "order"} drawing={drawing ?? (tool === "split" ? [] : null)} frameRef={scanBox}
                       onPick={pickLine} onPoint={(pt) => (tool === "split" ? splitAt(pt) : addPoint(pt))}
-                      box={boxEdit && boxEdit.id === activeId ? boxEdit.box : null}
+                      box={boxEdit && boxEdit.id === activeId && !boxEdit.outline ? boxEdit.box : null}
+                      outline={boxEdit && boxEdit.id === activeId ? boxEdit.outline ?? null : null}
+                      onLasso={boxEdit?.draw && !boxBusy ? addLoop : null}
                       onBox={(b) => setBoxEdit((x) => (x ? { ...x, box: b } : x))} />
           </section>
 

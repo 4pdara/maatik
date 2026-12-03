@@ -172,3 +172,69 @@ export function windowGroups(lines: Line[], pageWidth: number): string[][] {
   });
   return [...groups.values()].map((g) => g.sort((x, y) => (box.get(y.id)!.x + box.get(y.id)!.w) - (box.get(x.id)!.x + box.get(x.id)!.w)).map((l) => l.id));
 }
+
+// ---------------------------------------------------------------- drawing an area onto a line
+
+/** Where a vertical line at x crosses a polygon's edges: the y's. */
+function crossingsAt(poly: Point[], x: number): number[] {
+  const ys: number[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    if ((a[0] <= x && x <= b[0]) || (b[0] <= x && x <= a[0])) {
+      if (a[0] === b[0]) ys.push(a[1], b[1]);
+      else ys.push(a[1] + ((x - a[0]) / (b[0] - a[0])) * (b[1] - a[1]));
+    }
+  }
+  return ys;
+}
+
+function inside(poly: Point[], [x, y]: Point): boolean {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+}
+
+/** Douglas–Peucker: fewer points along a chain, none further than `tol` from the original. */
+function simplify(chain: Point[], tol: number): Point[] {
+  if (chain.length < 3) return chain;
+  const [a, b] = [chain[0], chain[chain.length - 1]];
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  let far = 0, at = 0;
+  for (let i = 1; i < chain.length - 1; i++) {
+    const d = Math.abs((b[0] - a[0]) * (a[1] - chain[i][1]) - (a[0] - chain[i][0]) * (b[1] - a[1])) / len;
+    if (d > far) { far = d; at = i; }
+  }
+  if (far <= tol) return [a, b];
+  return [...simplify(chain.slice(0, at + 1), tol).slice(0, -1), ...simplify(chain.slice(at), tol)];
+}
+
+/** A line's outline with an area the person drew around a word it missed. Column by column
+ *  across the page, the new outline runs from the highest to the lowest point of the two, so the
+ *  line keeps its own shape where nothing was added and takes in the drawn area where it was.
+ *  Null when the drawn area neither touches the line nor overlaps it: an area apart from the
+ *  line would join it across whatever lies between them. */
+export function addArea(base: Point[], add: Point[]): Point[] | null {
+  if (base.length < 3 || add.length < 3) return null;
+  const box = (ps: Point[]) => [Math.min(...ps.map((p) => p[0])), Math.min(...ps.map((p) => p[1])),
+                                 Math.max(...ps.map((p) => p[0])), Math.max(...ps.map((p) => p[1]))];
+  const [ax0, ay0, ax1, ay1] = box(base), [bx0, , bx1] = box(add);
+  const near = Math.max(8, 0.25 * (ay1 - ay0));
+  const touches = add.some((p) => inside(base, p)) || base.some((p) => inside(add, p))
+    || add.some((p) => p[0] >= ax0 - near && p[0] <= ax1 + near && p[1] >= ay0 - near && p[1] <= ay1 + near);
+  if (!touches) return null;
+  const lo = Math.min(ax0, bx0), hi = Math.max(ax1, bx1);
+  const xs = new Set<number>([...base, ...add].map((p) => Math.round(p[0])));
+  for (let x = Math.ceil(lo); x <= hi; x += 4) xs.add(x);
+  const top: Point[] = [], bottom: Point[] = [];
+  for (const x of [...xs].sort((p, q) => p - q)) {
+    const ys = [...crossingsAt(base, x), ...crossingsAt(add, x)];
+    if (!ys.length) continue;
+    top.push([x, Math.round(Math.min(...ys))]);
+    bottom.push([x, Math.round(Math.max(...ys))]);
+  }
+  if (top.length < 2) return null;
+  return [...simplify(top, 1.5), ...simplify(bottom.reverse(), 1.5)];
+}

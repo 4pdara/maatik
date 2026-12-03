@@ -31,12 +31,15 @@ export function boxOf(q: Quad): Box4 | null {
 }
 
 export function ScanView({
-  src, width, height, lines, activeId, zoom, showOrder, drawing, onPick, onPoint, frameRef, box, onBox,
+  src, width, height, lines, activeId, zoom, showOrder, drawing, onPick, onPoint, frameRef, box, onBox, outline, onLasso,
 }: {
   src: string; width: number; height: number; lines: Line[]; activeId: string | null; zoom: number;
   showOrder: boolean; drawing: Point[] | null; onPick: (id: string) => void; onPoint: (p: Point) => void;
   /** Editing the active line's box: the frame with handles, and where a drag moves it. */
   box?: Quad | null; onBox?: (b: Quad) => void;
+  /** The active line's outline as the person is drawing it (no handles then), and, while drawing
+   *  is on, the loop drawn with the mouse or a finger around an area to add to it. */
+  outline?: Point[] | null; onLasso?: ((loop: Point[]) => void) | null;
   /** The scroll box, for scrolling it together with the transcription. */
   frameRef?: React.MutableRefObject<HTMLDivElement | null>;
 }) {
@@ -54,6 +57,7 @@ export function ScanView({
     return () => ro.disconnect();
   }, [width, zoom]);
   const drag = useRef<{ edge: string; start: Point; box: Quad } | null>(null);
+  const [loop, setLoop] = useState<Point[] | null>(null);
 
   function toImage(e: { clientX: number; clientY: number }): Point | null {
     const m = svg.current?.getScreenCTM();
@@ -97,17 +101,32 @@ export function ScanView({
 
   return (
     // The scan is a picture, not text: it is laid out left to right so scrolling maths is simple.
-    <div ref={(el) => { frame.current = el; if (frameRef) frameRef.current = el; }} dir="ltr" className={`relative min-h-0 flex-1 overflow-auto border border-line bg-scan ${drawing ? "cursor-crosshair" : ""}`}>
+    <div ref={(el) => { frame.current = el; if (frameRef) frameRef.current = el; }} dir="ltr" className={`relative min-h-0 flex-1 overflow-auto border border-line bg-scan ${drawing || onLasso ? "cursor-crosshair" : ""}`}>
       <div className="relative" style={{ width: `${zoom * 100}%` }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={src} alt="סריקת העמוד" className="block h-auto w-full max-w-none select-none" draggable={false} />
         <svg ref={svg} viewBox={`0 0 ${width} ${height}`} className="absolute inset-0 h-full w-full" onClick={click}
-             role="group" aria-label="השורות על הסריקה">
+             role="group" aria-label="השורות על הסריקה" style={onLasso ? { touchAction: "none" } : undefined}
+             onPointerDown={onLasso ? (e) => {
+               const p = toImage(e);
+               if (!p) return;
+               e.preventDefault();
+               (e.currentTarget as Element).setPointerCapture(e.pointerId);
+               setLoop([[Math.round(Math.max(0, Math.min(width, p[0]))), Math.round(Math.max(0, Math.min(height, p[1])))]]);
+             } : undefined}
+             onPointerMove={onLasso ? (e) => {
+               const p = toImage(e);
+               if (!p || !loop) return;
+               const last = loop[loop.length - 1];
+               const q: Point = [Math.round(Math.max(0, Math.min(width, p[0]))), Math.round(Math.max(0, Math.min(height, p[1])))];
+               if (Math.hypot(q[0] - last[0], q[1] - last[1]) >= 3 * k) setLoop([...loop, q]);
+             } : undefined}
+             onPointerUp={onLasso ? () => { if (loop && loop.length >= 3) onLasso(loop); setLoop(null); } : undefined}>
           {lines.map((l, i) => (
             <polygon key={l.id} points={(l.boundary.length ? l.boundary : l.baseline).map((p) => p.join(",")).join(" ")}
                      className={`ln ${l.status === "approved" ? "ln-done" : ""} ${l.source === "manual" ? "ln-manual" : ""} ${l.region === "decoration" ? "ln-deco" : ""} ${l.region === "signature" ? "ln-sig" : ""} ${l.id === activeId ? "ln-on" : ""}`}
                      onClick={(e) => { if (!drawing && !box) { e.stopPropagation(); onPick(l.id); } }}
-                     style={drawing || box ? { pointerEvents: "none" } : undefined}>
+                     style={drawing || box || outline || onLasso ? { pointerEvents: "none" } : undefined}>
               <title>{`שורה ${i + 1}`}</title>
             </polygon>
           ))}
@@ -118,6 +137,8 @@ export function ScanView({
             const b = lineBox(l);
             return <text key={l.id} className="ord" x={b.x + b.w + 10} y={b.y + b.h * 0.72}>{i + 1}</text>;
           })}
+          {outline && <polygon className="box-edit" points={outline.map((p) => p.join(",")).join(" ")} />}
+          {loop && loop.length > 1 && <polyline className="lasso" points={loop.map((p) => p.join(",")).join(" ")} />}
           {drawing && drawing.length === 1 && <circle cx={drawing[0][0]} cy={drawing[0][1]} r={8} fill="var(--accent)" />}
           {box && onBox && (() => {
             const [tr, tl, bl, br] = box;
