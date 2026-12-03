@@ -109,3 +109,23 @@ def test_page_text_leaves_out_folio_and_catchword_and_regions_round_trip_alto():
     assert "רמא" not in text and "בשמים" not in text and "שחרית" in text
     back = pj.from_alto(pj.to_alto(dict(p, schema_version=1)))
     assert {l["id"]: l["region"] for l in back["lines"]} == {l["id"]: l["region"] for l in p["lines"]}
+
+
+def test_realign_page_after_the_lines_were_put_in_order():
+    # The engine numbered the lines wrongly (2 before 1), so the import put each text on the
+    # wrong line. The person puts the lines in order; the transcription is split again.
+    other = page([line(0, BODY[0], 100, status="approved")])
+    other["lines"][0]["text"] = TRUTH[0]
+    p = page([line(1, BODY[2], 100), line(2, BODY[1], 150), line(3, BODY[3], 200)])
+    tr.apply([(1, other), (2, p)], " ".join(TRUTH))
+    assert p["lines"][0]["text"] != TRUTH[2]        # the wrong order gave the wrong texts
+    p["lines"][0]["order"], p["lines"][1]["order"] = 1, 0   # the person's new order
+    rev = p["revision"]
+    info = tr.realign_page([(1, other), (2, p)], " ".join(TRUTH), target=2)
+    by_id = {l["id"]: l for l in p["lines"]}
+    assert by_id["l_000000000002"]["text"] == TRUTH[1]
+    assert by_id["l_000000000001"]["text"] == TRUTH[2]
+    assert by_id["l_000000000003"]["text"] == TRUTH[3]
+    assert info["changed"] >= 2 and info["lines"] == 3
+    assert all(by_id[i]["engine_text"] for i in by_id)            # the engine's reading is kept
+    assert other["lines"][0]["text"] == TRUTH[0] and p["revision"] == rev   # the caller writes

@@ -153,3 +153,46 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
         "pages_protected": [p["page"] for p in per_page.values() if p["protected"]],
         "model_alone": {"models": models, **score(all_pairs)} if all_pairs else None,
     }
+
+
+def realign_page(pages: list[tuple[int, dict]], text: str, target: int) -> dict:
+    """Split the transcription over the lines of one page again, in the page's current order
+    (after the person put its lines in reading order: the import split it in the old order).
+
+    The whole manuscript takes part in the alignment, so the page's share of the transcription
+    is found as in the import. On the target page what the engine read is the guide (its texts
+    were put on the wrong lines); on the other pages, approved text, as in the import. Only the
+    target page is changed: its main lines get their text again, approved where the alignment
+    is solid and pending otherwise. A line nothing fits gets back what the engine read, pending."""
+    main, _ = prepare_transcription(unicodedata.normalize("NFC", text))
+    if _hebrew_letters(main) < 20:
+        raise ValueError("לא נמצא טקסט עברי בתעתוק שהועלה.")
+    order: list[tuple[int, dict]] = []
+    for n, page in pages:
+        for l in sorted(page["lines"], key=lambda l: l["order"]):
+            if l["region"] == "main":
+                order.append((n, l))
+
+    def anchor(n: int, l: dict) -> str:
+        if n == target or l["status"] != "approved":
+            return l.get("engine_text") or l["text"]
+        return l["text"]
+
+    matches = align_lines([anchor(n, l) for n, l in order], main) if order else []
+    info = {"page": target, "lines": 0, "approved": 0, "suggested": 0, "unmatched": 0, "changed": 0}
+    for (n, l), m in zip(order, matches):
+        if n != target:
+            continue
+        info["lines"] += 1
+        before = (l["text"], l["status"])
+        seen = normalize(l.get("engine_text") or l["text"])
+        if not m.text or len(m.text) > MAX_STRETCH * max(len(seen), 8):
+            info["unmatched"] += 1
+            if l["source"] == "engine" and l.get("engine_text"):
+                l["text"], l["status"] = l["engine_text"], "pending"
+        else:
+            l["text"] = m.text
+            l["status"] = "approved" if m.confident else "pending"
+            info["approved" if m.confident else "suggested"] += 1
+        info["changed"] += (l["text"], l["status"]) != before
+    return info

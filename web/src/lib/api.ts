@@ -49,6 +49,13 @@ export const rereadLineBox = (slug: string, page: number, lineId: string, revisi
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision, box }),
   });
 
+/** Split the uploaded transcription over the page's lines again, in their current order. */
+export const realignPage = (slug: string, page: number, revision: number) =>
+  call<{ changed: number; approved: number; suggested: number; unmatched: number; lines: number; page_json: Page }>(
+    `v1/manuscripts/${slug}/pages/${page}/realign`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision }),
+    });
+
 /** Ask about a job until it is done (about every second, at most `limitMs`). */
 export async function waitForJob<T>(jobId: string, limitMs = 5 * 60_000): Promise<T> {
   const until = Date.now() + limitMs;

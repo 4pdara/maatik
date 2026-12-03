@@ -50,6 +50,8 @@ export interface Manuscript {
   training_permission?: string;
   /** Pages moved aside (maatik_engine/pagestore.py); they can be restored. */
   deleted_pages?: DeletedPage[];
+  /** A transcription file was brought in (the editor can split it over a page again). */
+  has_transcription?: boolean;
 }
 
 export interface DeletedPage {

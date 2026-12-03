@@ -1067,7 +1067,8 @@ def api():
                 "active_model": m.get("active_model"), "split": m.get("split"),
                 "page_labels": m.get("page_labels", {}), "script_type": m.get("script_type"),
                 "training_permission": m.get("training_permission", "none"),
-                "deleted_pages": [d for d in m.get("deleted_pages", []) if not d.get("restored_at")]}
+                "deleted_pages": [d for d in m.get("deleted_pages", []) if not d.get("restored_at")],
+                "has_transcription": any((d / "transcription").glob("*"))}
 
     @web.put("/v1/manuscripts/{slug}/meta")
     async def put_meta(slug: str, request: Request):
@@ -1231,6 +1232,43 @@ def api():
             approved=rep["totals"]["approved"], suggested=rep["totals"]["suggested"])
         volume.commit()
         return rep
+
+    @web.post("/v1/manuscripts/{slug}/pages/{page}/realign")
+    async def realign_transcription(slug: str, page: int, request: Request):
+        """Split the last transcription brought in over this page's lines again, in their
+        current order (after the person put them in reading order). Body: {"revision": n}.
+        Returns the page as saved."""
+        from maatik_engine import transcription as tr
+
+        check(slug, page)
+        body = await request.json()
+        fresh(0)
+        files = sorted((_ms_dir(slug) / "transcription").glob("*"))
+        if not files:
+            raise HTTPException(status_code=404, detail="לא הועלה תעתוק לכתב היד הזה.")
+        path = _page_dir(slug) / f"{page:04d}.json"
+        pg = _read_json(path)
+        if pg is None:
+            raise HTTPException(status_code=404, detail="page not recognised yet")
+        if body.get("revision") != pg["revision"]:
+            raise HTTPException(status_code=409, detail={"message": "page changed since you loaded it",
+                                                         "revision": pg["revision"]})
+        try:
+            text = tr.read_file(files[-1].read_bytes(), files[-1].name)
+        except Exception as e:  # noqa: BLE001 - a stored file that no longer reads
+            raise HTTPException(status_code=422, detail=f"לא הצלחתי לקרוא את התעתוק השמור: {e}") from e
+        pages = [(int(f.stem), pg if int(f.stem) == page else _read_json(f))
+                 for f in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))]
+        try:
+            info = tr.realign_page(pages, text, page)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+        if info["changed"]:
+            pg["revision"] += 1
+            _write_json(path, pg)
+            log(request, "transcription_realign", slug=slug, page=page, changed=info["changed"])
+            volume.commit()
+        return {**info, "page_json": pg}
 
     @web.get("/v1/manuscripts/{slug}/transcription")
     def last_transcription_import(slug: str):

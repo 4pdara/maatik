@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
-import { EngineError, exportUrl, getPage, imageUrl, newLineId, rereadLineBox, savePage, waitForJob } from "@/lib/api";
+import { EngineError, exportUrl, getPage, imageUrl, newLineId, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
 import { clampPoint, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { useScrollSync } from "@/lib/scroll-sync";
@@ -67,6 +67,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
    *  top of the page), and the lines clicked so far, in order. */
   const [orderFrom, setOrderFrom] = useState<string | null>(null);
   const [placed, setPlaced] = useState<string[]>([]);
+  /** After the lines were put in order on a manuscript with an uploaded transcription: offer
+   *  to split the transcription over them again (it was split in the old order). */
+  const [realignAsk, setRealignAsk] = useState(false);
+  const [realignBusy, setRealignBusy] = useState(false);
   // Changing the active line's box on the scan; the engine then reads that line again.
   const [boxEdit, setBoxEdit] = useState<{ id: string; box: Box4 } | null>(null);
   const [boxBusy, setBoxBusy] = useState(false);
@@ -428,6 +432,34 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     setPlaced([]);
     setTool("order");
   }
+  function finishOrder() {
+    setTool(null);
+    if (placed.length > 0 && manuscript.has_transcription) setRealignAsk(true);
+    else toast.show("הסדר נשמר.");
+  }
+  /** The transcription again over this page's lines, in their order now. One undo brings back
+   *  the texts as they were. */
+  async function realign() {
+    if (realignBusy) return;
+    setRealignBusy(true);
+    try {
+      if (!(await flush())) { toast.show("לא הצלחתי לשמור קודם את השינויים בעמוד. נסה שוב."); return; }
+      const p = pageRef.current!;
+      const r = await realignPage(slug, pageNo, p.revision);
+      history.current.push(p.lines);
+      const next = { ...p, revision: r.page_json.revision, lines: sortLines(r.page_json.lines) };
+      pageRef.current = next;
+      setPage(next);
+      setRealignAsk(false);
+      toast.show(r.changed === 0 ? "התעתוק כבר היה משובץ נכון. לא השתנה כלום."
+        : `התעתוק שובץ מחדש: ${r.approved} שורות אושרו, ${r.suggested} מחכות לבדיקה${r.unmatched ? `, ב-${r.unmatched} לא נמצא טקסט מתאים` : ""}. Ctrl+Z מחזיר.`, 9000);
+    } catch (e) {
+      if (e instanceof EngineError && e.status === 409) { toast.show("העמוד השתנה בינתיים. טוען אותו מחדש; נסה שוב.", 6000); await reload(); }
+      else toast.show(`השיבוץ נכשל: ${(e as Error).message}`, 7000);
+    } finally {
+      setRealignBusy(false);
+    }
+  }
   /** The clicked line comes right after the last line placed. The others keep their order. */
   function placeNext(id: string) {
     if (placed.includes(id) || id === orderFrom) { toast.show("השורה הזו כבר במקומה. לחץ על השורה שבאה אחריה."); return; }
@@ -504,6 +536,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     if (keysOpen) { if (e.key === "Escape") setKeysOpen(false); return; }
     const inField = (e.target as HTMLElement)?.id === "line-field";
     if (e.key === "Escape" && drawing) { setDrawing(null); toast.show("ההוספה בוטלה."); return; }
+    if (e.key === "Escape" && tool === "order") { finishOrder(); return; }
     if (e.key === "Escape" && tool) { setTool(null); return; }
     if (e.key === "Escape" && boxEdit && !boxBusy) { setBoxEdit(null); return; }
     if (e.altKey && e.key === "ArrowDown") { e.preventDefault(); go(idx + 1); return; }
@@ -610,10 +643,21 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     <PageTools pending={pending.length} doubt={pendingDoubt} confirm={confirmPage}
                onAsk={() => setConfirmPage(true)} onCancel={() => setConfirmPage(false)}
                onApprove={approvePage} onNextDoubt={nextDoubt} onOrder={() => startOrder(null)}
+               onRealign={manuscript.has_transcription ? () => setRealignAsk(true) : undefined}
                layoutChecked={!!page.layout_checked} onLayoutChecked={setLayoutChecked} />
   );
   const toolBanners = (
     <>
+      {realignAsk && !tool && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border border-accent bg-accent-tint px-3 py-2 text-[15px]" role="status">
+          <span className="min-w-0 flex-[1_1_260px]">
+            {placed.length > 0 ? "הסדר נשמר. " : ""}התעתוק שהועלה שובץ בשורות לפי הסדר הקודם שלהן, ולכן כשמשנים את הסדר הטקסטים עוברים יחד עם השורות.
+            לשבץ אותו מחדש לפי הסדר של עכשיו? הטקסט בשורות העמוד הזה יוחלף (Ctrl+Z מחזיר).
+          </span>
+          <button className="btn btn-primary" onClick={realign} disabled={realignBusy}><ListOrdered {...ICON} /> {realignBusy ? "משבץ…" : "שבץ את התעתוק מחדש"}</button>
+          <button className="link" onClick={() => setRealignAsk(false)} disabled={realignBusy}>לא צריך</button>
+        </div>
+      )}
       {tool === "order" && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border border-accent bg-accent-tint px-3 py-2 text-[15px]" role="status">
           <span className="min-w-0 flex-[1_1_260px]">
@@ -624,7 +668,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             {placed.length > 0 && <> סודרו <span className="num">{placed.length}</span>.</>}
             {" "}שורות שלא תלחץ עליהן יבואו אחרי, באותו סדר.
           </span>
-          <button className="btn btn-primary" onClick={() => { setTool(null); toast.show("הסדר נשמר."); }}><Check {...ICON} /> סיום</button>
+          <button className="btn btn-primary" onClick={finishOrder}><Check {...ICON} /> סיום</button>
           <button className="link" onClick={undo} disabled={placed.length === 0}>בטל לחיצה</button>
         </div>
       )}
@@ -756,7 +800,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       )}
 
       {page && mode === "side" && (
-        <main className={`gutter grid min-h-0 flex-1 grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] gap-7 py-4 max-lg:grid-cols-1 lg:grid-rows-[minmax(0,1fr)] ${tool === "order" ? "bars:pb-[80px]" : ""}`}>
+        <main className={`gutter grid min-h-0 flex-1 grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] gap-7 py-4 max-lg:grid-cols-1 lg:grid-rows-[minmax(0,1fr)] ${tool === "order" || realignAsk ? "bars:pb-[80px]" : ""}`}>
           <section className="flex min-h-0 min-w-0 flex-col gap-3 max-lg:h-[48dvh]" aria-label="הסריקה">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <ViewSwitch view={view} onChange={changeView} />
@@ -815,7 +859,14 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             {placed.length > 0 && <> · סודרו <span className="num">{placed.length}</span></>}
           </span>
           <button className="btn" onClick={undo} disabled={placed.length === 0}>בטל לחיצה</button>
-          <button className="btn btn-primary" onClick={() => { setTool(null); toast.show("הסדר נשמר."); }}><Check {...ICON} /> סיום</button>
+          <button className="btn btn-primary" onClick={finishOrder}><Check {...ICON} /> סיום</button>
+        </div>
+      )}
+      {realignAsk && !tool && (
+        <div className="order-bar" role="group" aria-label="שיבוץ התעתוק">
+          <span className="min-w-0 flex-[1_1_200px]">לשבץ את התעתוק מחדש לפי הסדר החדש?</span>
+          <button className="btn" onClick={() => setRealignAsk(false)} disabled={realignBusy}>לא צריך</button>
+          <button className="btn btn-primary" onClick={realign} disabled={realignBusy}>{realignBusy ? "משבץ…" : "שבץ מחדש"}</button>
         </div>
       )}
       {searchOpen !== null && (
@@ -1250,8 +1301,8 @@ function PageText({ lines, activeId, onPick }: { lines: Line[]; activeId: string
 }
 
 /** Page-wide actions: jump between the words the engine was unsure of, and approve what is left. */
-function PageTools({ pending, doubt, confirm, onAsk, onCancel, onApprove, onNextDoubt, onOrder, layoutChecked, onLayoutChecked }: {
-  pending: number; doubt: number; confirm: boolean; onOrder: () => void;
+function PageTools({ pending, doubt, confirm, onAsk, onCancel, onApprove, onNextDoubt, onOrder, onRealign, layoutChecked, onLayoutChecked }: {
+  pending: number; doubt: number; confirm: boolean; onOrder: () => void; onRealign?: () => void;
   onAsk: () => void; onCancel: () => void; onApprove: () => void; onNextDoubt: () => void;
   layoutChecked: boolean; onLayoutChecked: (on: boolean) => void;
 }) {
@@ -1279,6 +1330,11 @@ function PageTools({ pending, doubt, confirm, onAsk, onCancel, onApprove, onNext
       <button className="btn" onClick={onOrder} title="לוחצים על השורות לפי סדר הקריאה הנכון, מהראשונה">
         <ListOrdered {...ICON} /> סדר את השורות
       </button>
+      {onRealign && (
+        <button className="btn" onClick={onRealign} title="הטקסט מהתעתוק שהועלה, מחולק שוב על השורות של העמוד לפי הסדר שלהן עכשיו">
+          שבץ מחדש את התעתוק
+        </button>
+      )}
       <label className="inline-flex cursor-pointer items-center gap-2 text-[15px]"
              title="סמן אחרי שתיקנת את השורות בעמוד: איחוד, פיצול, הוספה, מחיקה וסוגי שורות. עמודים כאלה ילמדו את מודל זיהוי השורות.">
         <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={layoutChecked}
