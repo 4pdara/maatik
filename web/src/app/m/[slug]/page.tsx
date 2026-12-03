@@ -3,11 +3,8 @@ import { FreshOnReturn } from "@/components/FreshOnReturn";
 import { SignInAgain } from "@/components/SignInAgain";
 import { TopBar } from "@/components/TopBar";
 import { ManuscriptActions } from "@/components/ManuscriptActions";
-import { ManuscriptSettings } from "@/components/ManuscriptSettings";
 import { SCRIPT_TYPES } from "@/lib/labels";
 import { DoubtRun } from "@/components/DoubtRun";
-import { DeletedPages } from "@/components/PageDelete";
-import { ManuscriptDelete } from "@/components/ManuscriptDelete";
 import { PageGrid } from "@/components/PageGrid";
 import { currentUser } from "@/lib/auth-server";
 import { engineFetch, engineJson } from "@/lib/engine-server";
@@ -132,11 +129,7 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
           </div>
         </section>
 
-        <ManuscriptSettings slug={slug} name={ms.name || slug} scriptType={ms.script_type ?? null} permission={ms.training_permission ?? "none"}
-                            isAdmin={user.role === "admin"} />
         <PageGrid slug={slug} pages={pages} isAdmin={user.role === "admin"} />
-        {user.role === "admin" && <DeletedPages slug={slug} pages={ms.deleted_pages ?? []} />}
-        {user.role === "admin" && <ManuscriptDelete slug={slug} name={ms.name || slug} pages={pages.length} />}
       </main>
     </>
   );

@@ -1,17 +1,38 @@
-import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { FreshOnReturn } from "@/components/FreshOnReturn";
 import { SignInAgain } from "@/components/SignInAgain";
 import { NewManuscript } from "@/components/NewManuscript";
 import { ContinueCard } from "@/components/ContinueCard";
 import { TopBar } from "@/components/TopBar";
-import { engineJson } from "@/lib/engine-server";
+import { ManuscriptMenu } from "@/components/ManuscriptMenu";
+import type { PageSummary } from "@/lib/types";
+import { engineFetch, engineJson } from "@/lib/engine-server";
 import { currentUser } from "@/lib/auth-server";
 import { SCRIPT_TYPES } from "@/lib/labels";
 
 export const dynamic = "force-dynamic";
 
 interface Row { slug: string; name: string | null; active_model: string | null; reads_with?: string; pages: number }
+
+/** What a card shows besides the name: the first page (its scan), and the lines approved. */
+interface Progress { first: number | null; lines: number; approved: number; recognized: number }
+async function progress(slug: string): Promise<Progress | null> {
+  try {
+    const r = await engineFetch(`/v1/manuscripts/${slug}/pages`);
+    if (!r.ok) return null;
+    const pages = (await r.json()) as PageSummary[];
+    return {
+      first: pages.length ? Math.min(...pages.map((p) => p.page)) : null,
+      lines: pages.reduce((a, p) => a + p.lines, 0), approved: pages.reduce((a, p) => a + p.approved, 0),
+      recognized: pages.filter((p) => p.recognized).length,
+    };
+  } catch { return null; }
+}
+function stateOf(p: Progress | null): { text: string; cls: string } {
+  if (!p || p.recognized === 0) return { text: "לא זוהה", cls: "mscard-chip idle" };
+  if (p.lines > 0 && p.approved === p.lines) return { text: "הוגה", cls: "mscard-chip done" };
+  return p.approved > 0 ? { text: "בהגהה", cls: "mscard-chip" } : { text: "טרם הוגה", cls: "mscard-chip idle" };
+}
 
 /** Which model reads the manuscript: its own calibrated one, else the script type's, else the general one, else the base. */
 function modelLabel(r: Row): string {
@@ -33,11 +54,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
   } catch (e) {
     error = (e as Error).message;
   }
+  // One small request per manuscript, all at once (the engine answers in about 0.1 s each).
+  const prog = await Promise.all(rows.map((r) => progress(r.slug)));
   return (
     <>
       <TopBar user={user} />
       <FreshOnReturn id="home" />
-      <main className="gutter mx-auto max-w-[900px] py-8 phone:py-5">
+      <main className="gutter mx-auto max-w-[1180px] py-8 phone:py-5">
         <ContinueCard />
         <div className="mb-6 flex flex-wrap items-center gap-4">
           <h1 className="title m-0 flex-1">כתבי היד</h1>
@@ -57,19 +80,38 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
         {!error && rows.length === 0 && (
           <p className="text-muted">אין עדיין כתבי יד. מעלים סריקות עם engine/scripts/engine_client.py upload.</p>
         )}
-        {rows.length > 0 && <div className="mb-2 text-[13px] font-semibold text-muted">כל כתבי היד</div>}
-        <ul className="m-0 grid list-none border border-line bg-surface p-0">
-          {rows.map((r) => (
-            <li key={r.slug} className="border-b border-line last:border-b-0">
-              <Link href={`/m/${r.slug}`} className="flex items-center gap-4 px-4 py-3.5 text-ink no-underline hover:bg-paper active:bg-accent-tint">
-                <span className="grid min-w-0 flex-1 gap-0.5">
-                  <span className="font-text text-[20px] font-medium leading-7">{r.name ?? r.slug}</span>
+        {rows.length > 0 && <div className="mb-2.5 text-[13px] font-semibold text-muted">כל כתבי היד · <span className="num">{rows.length}</span></div>}
+        <ul className="mscards">
+          {rows.map((r, i) => {
+            const p = prog[i];
+            const st = stateOf(p);
+            const share = p && p.lines ? Math.round((100 * p.approved) / p.lines) : 0;
+            return (
+              <li key={r.slug} className="mscard">
+                <div className="mscard-scan" aria-hidden="true">
+                  {p?.first != null && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={`/api/engine/v1/manuscripts/${r.slug}/pages/${p.first}/thumb`} alt="" loading="lazy" />
+                  )}
+                </div>
+                <div className="mscard-body">
+                  <div className="flex items-start gap-1">
+                    {/* The whole card opens the manuscript; the ⋮ sits above that link. */}
+                    <Link href={`/m/${r.slug}`} className="mscard-link font-text text-[20px] font-medium leading-7 text-ink no-underline">{r.name ?? r.slug}</Link>
+                    <ManuscriptMenu slug={r.slug} name={r.name ?? r.slug} pages={r.pages} isAdmin={user.role === "admin"} />
+                  </div>
                   <span className="eyebrow num text-[13.5px]">{r.pages === 1 ? "עמוד אחד" : `${r.pages} עמודים`} · {modelLabel(r)}</span>
-                </span>
-                <ChevronLeft size={20} strokeWidth={1.6} className="flex-none text-muted" aria-hidden="true" />
-              </Link>
-            </li>
-          ))}
+                  {p && p.lines > 0 && (
+                    <span className="block h-[5px] overflow-hidden rounded-full bg-line" aria-hidden="true"><span className="block h-full bg-accent" style={{ width: `${share}%` }} /></span>
+                  )}
+                  <span className="flex items-center justify-between gap-2 text-[13px] text-muted">
+                    <span className="num">{p && p.lines > 0 ? `${p.approved} / ${p.lines} שורות` : ""}</span>
+                    <span className={st.cls}>{st.text}</span>
+                  </span>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       </main>
     </>

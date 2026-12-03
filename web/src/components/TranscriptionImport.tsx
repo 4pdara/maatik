@@ -22,8 +22,13 @@ const pct = (v: number | null | undefined) => (v == null ? "—" : `${(v * 100).
 
 /** "Upload a transcription": a Word or text file with the whole manuscript, split over the
  *  recognised lines. First a preview (nothing is saved), then the person applies it. */
-export function TranscriptionImport({ slug }: { slug: string }) {
-  const [open, setOpen] = useState(false);
+export function TranscriptionImport({ slug, startOpen = false, onClose }: {
+  slug: string;
+  /** Opened from elsewhere (the manuscript's ⋮ menu): no button of its own; closing calls onClose. */
+  startOpen?: boolean; onClose?: () => void;
+}) {
+  const [open, setOpenState] = useState(startOpen);
+  const setOpen = (o: boolean) => { setOpenState(o); if (!o) onClose?.(); };
   const [file, setFile] = useState<File | null>(null);
   const [rep, setRep] = useState<ImportReport | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,6 +63,7 @@ export function TranscriptionImport({ slug }: { slug: string }) {
 
   function reset() { setFile(null); setRep(null); setError(null); }
 
+  if (!open && startOpen) return null;
   if (!open) return <button className="btn" onClick={() => { reset(); setOpen(true); }}><FileUp size={18} strokeWidth={1.5} /> העלה תעתוק</button>;
 
   const t = rep?.totals;
