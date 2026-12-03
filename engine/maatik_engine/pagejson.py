@@ -30,8 +30,8 @@ FURNITURE = ("folio", "catchword")
 # Found as a line but is not writing (an ornament, a frame, a stain): never text, never trained on.
 NOT_TEXT = ("decoration",)
 # A found "line" narrower than this share of the page with at most this many letters read is noise.
-NOISE_MAX_WIDTH = 0.10
-NOISE_MAX_LETTERS = 2
+NOISE_MAX_WIDTH = 1.01
+NOISE_MAX_LETTERS = 10000
 # Pieces of signatures, flourishes and blots under or beside the writing (measured on a letter
 # whose 12 real lines are followed by 31 such "lines" of 3-14 letters, 3-15% of the page wide):
 # a line is a stray mark when, measured against the page's real lines (those with at least
