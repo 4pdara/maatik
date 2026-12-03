@@ -1,0 +1,29 @@
+name: delete-manuscripts
+
+# Deletes whole manuscripts through the deployed engine API (engine/scripts/delete_manuscripts.py).
+# Cannot be undone. Run by hand only, when the service owner asked for it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      slugs:
+        description: "manuscripts to delete, comma-separated"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      MAATIK_ENGINE_URL: https://pdara--maatik-engine-api.us-east.modal.run
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install requests==2.34.2
+      - run: python engine/scripts/delete_manuscripts.py "${{ inputs.slugs }}"
