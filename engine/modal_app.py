@@ -1080,9 +1080,10 @@ def api():
             raise HTTPException(status_code=404, detail="no such manuscript")
         m = _read_json(path, {})
         if "name" in body:
-            if not isinstance(body["name"], str) or not (1 <= len(body["name"]) <= 200):
-                raise HTTPException(status_code=422, detail="bad name")
-            m["name"] = body["name"]
+            name = " ".join(body["name"].split()) if isinstance(body["name"], str) else ""
+            if not (1 <= len(name) <= 200):
+                raise HTTPException(status_code=422, detail="השם צריך להיות בין 1 ל-200 תווים")
+            m["name"] = name
         if "script_type" in body:
             from maatik_engine import shared
 

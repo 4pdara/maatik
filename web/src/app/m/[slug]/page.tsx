@@ -132,7 +132,7 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
           </div>
         </section>
 
-        <ManuscriptSettings slug={slug} scriptType={ms.script_type ?? null} permission={ms.training_permission ?? "none"}
+        <ManuscriptSettings slug={slug} name={ms.name || slug} scriptType={ms.script_type ?? null} permission={ms.training_permission ?? "none"}
                             isAdmin={user.role === "admin"} />
         <PageGrid slug={slug} pages={pages} isAdmin={user.role === "admin"} />
         {user.role === "admin" && <DeletedPages slug={slug} pages={ms.deleted_pages ?? []} />}

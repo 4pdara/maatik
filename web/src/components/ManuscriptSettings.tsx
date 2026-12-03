@@ -1,14 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { PERMISSIONS, SCRIPT_TYPES } from "@/lib/labels";
 
 export { PERMISSIONS, SCRIPT_TYPES };
 
-/** Script type (which shared model reads it) and whether it may teach the shared models. */
-export function ManuscriptSettings({ slug, scriptType, permission, isAdmin }: {
-  slug: string; scriptType: string | null; permission: string; isAdmin: boolean;
+/** Display name, script type (which shared model reads it) and whether it may teach the shared models. */
+export function ManuscriptSettings({ slug, name, scriptType, permission, isAdmin }: {
+  slug: string; name: string; scriptType: string | null; permission: string; isAdmin: boolean;
 }) {
+  const router = useRouter();
+  const [saved, setSaved] = useState(name);
+  const [draft, setDraft] = useState(name);
   const [st, setSt] = useState(scriptType ?? "");
   const [perm, setPerm] = useState(permission);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -23,6 +27,12 @@ export function ManuscriptSettings({ slug, scriptType, permission, isAdmin }: {
     return true;
   }
 
+  const clean = draft.trim().replace(/\s+/g, " ");
+  async function rename() {
+    if (!clean || clean === saved) return;
+    if (await save({ name: clean })) { setSaved(clean); setDraft(clean); router.refresh(); }
+  }
+
   return (
     <details className="border border-line bg-surface px-4 py-3">
       <summary className="cursor-pointer">
@@ -30,6 +40,15 @@ export function ManuscriptSettings({ slug, scriptType, permission, isAdmin }: {
         <span className="eyebrow">· סוג כתב: {st ? SCRIPT_TYPES[st] : "לא נקבע"} · לימוד המודל הכללי: {perm === "none" ? "לא" : "כן"}</span>
       </summary>
       <div className="mt-3 grid max-w-[620px] gap-4">
+        <form className="grid gap-1" onSubmit={(e) => { e.preventDefault(); rename(); }}>
+          <label htmlFor="ms-name">שם התצוגה</label>
+          <div className="flex flex-wrap gap-2">
+            <input id="ms-name" className="min-w-0 flex-1 basis-[240px] border border-line bg-paper px-2 py-1"
+                   value={draft} maxLength={200} onChange={(e) => setDraft(e.target.value)} />
+            <button type="submit" className="btn" disabled={!clean || clean === saved}>שמור שם</button>
+          </div>
+          <span className="eyebrow">השם שמופיע ברשימה ובראש הדף. הכתובת של כתב היד, הדפים והמודלים לא משתנים.</span>
+        </form>
         <label className="grid gap-1">
           <span>סוג הכתב</span>
           <select className="border border-line bg-paper px-2 py-1" value={st}
