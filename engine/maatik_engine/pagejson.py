@@ -24,11 +24,14 @@ from .layout import reading_order
 
 SCHEMA_VERSION = 1
 ALTO_NS = "http://www.loc.gov/standards/alto/ns-v4#"
-REGIONS = ("main", "margin", "interlinear", "heading", "folio", "catchword", "decoration")
+REGIONS = ("main", "margin", "interlinear", "heading", "folio", "catchword", "decoration", "signature")
 # Page furniture: on the page, but not part of the running text that is delivered.
 FURNITURE = ("folio", "catchword")
 # Found as a line but is not writing (an ornament, a frame, a stain): never text, never trained on.
 NOT_TEXT = ("decoration",)
+# A signature (a name, often with a drawing, upright or slanted): part of the delivered text,
+# marked as a signature, but not a line of running writing, so it never teaches the model.
+SIGNATURE = ("signature",)
 # A found "line" narrower than this share of the page with at most this many letters read is noise.
 NOISE_MAX_WIDTH = 0.10
 NOISE_MAX_LETTERS = 2
@@ -137,6 +140,22 @@ def rect_geometry(line: dict, x0: float, y0: float, x1: float, y1: float, width:
         base.reverse()
     boundary = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
     return {"baseline": base, "boundary": boundary}
+
+
+def quad_geometry(line: dict, quad: list, width: int, height: int) -> dict:
+    """New geometry for a line whose frame the person shaped freely in the editor: four corners
+    (top right, top left, bottom left, bottom right), each moved on its own, so the frame can
+    be slanted or uneven. The boundary is the four corners; the baseline runs from the right
+    edge to the left edge (the writing direction), four fifths of the way down each edge."""
+    c = lambda v, hi: int(round(max(0, min(hi, v))))
+    pts = [[c(x, width), c(y, height)] for x, y in quad]
+    # Shoelace area: a frame folded onto itself or squeezed to a sliver is not a line.
+    area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1]))) / 2
+    if area < 64:
+        raise ValueError("the frame is too small")
+    tr, tl, bl, br = pts
+    at = lambda top, bottom: [c(top[0] + 0.8 * (bottom[0] - top[0]), width), c(top[1] + 0.8 * (bottom[1] - top[1]), height)]
+    return {"baseline": [at(tr, br), at(tl, bl)], "boundary": pts}
 
 
 def poor_lines(page: dict | None) -> bool:
@@ -394,7 +413,7 @@ def from_alto(alto_xml: str | bytes) -> dict:
 
 def approved_lines(page: dict) -> list[dict]:
     return [l for l in page["lines"] if l["status"] == "approved" and l["text"].strip()
-            and l.get("region") not in NOT_TEXT]
+            and l.get("region") not in NOT_TEXT + SIGNATURE]
 
 
 def training_page(page: dict) -> dict:
@@ -485,4 +504,4 @@ def page_text(page: dict, *, approved_only: bool = False) -> str:
              if l.get("region") not in FURNITURE + NOT_TEXT]
     if approved_only:
         lines = [l for l in lines if l["status"] == "approved"]
-    return "\n".join(l["text"] for l in lines)
+    return "\n".join(f"[חתימה: {l['text']}]" if l.get("region") == "signature" else l["text"] for l in lines)

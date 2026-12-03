@@ -52,7 +52,8 @@ def check() -> dict:
                 l["region"] = "main"
             mark_not_text(found, float(page["image"]["width"]))
             for l in found:
-                if l.get("status") != "approved" or was[l["id"]] == "decoration":
+                # Ornaments and signatures are not running text: the stray rule may mark them.
+                if l.get("status") != "approved" or was[l["id"]] in ("decoration", "signature"):
                     continue
                 row["approved_engine_lines"] += 1
                 if l["region"] != "decoration":

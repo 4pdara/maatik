@@ -1,6 +1,6 @@
 // Page JSON, schema 1 (docs/SPEC.md, "מבנה הנתונים").
 export type Point = [number, number];
-export type Region = "main" | "margin" | "interlinear" | "heading" | "folio" | "catchword" | "decoration";
+export type Region = "main" | "margin" | "interlinear" | "heading" | "folio" | "catchword" | "decoration" | "signature";
 
 export interface Word {
   text: string;
@@ -107,6 +107,7 @@ export interface Training {
 export const REGION_LABEL: Record<Region, string> = {
   main: "גוף", margin: "שוליים", interlinear: "בין השורות",
   heading: "כותרת", folio: "מספר עמוד", catchword: "מילת קישור", decoration: "עיטור / לא טקסט",
+  signature: "חתימה",
 };
 /** On the page but not part of the delivered text. */
 export const FURNITURE: Region[] = ["folio", "catchword"];

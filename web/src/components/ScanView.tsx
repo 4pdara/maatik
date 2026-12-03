@@ -8,6 +8,27 @@ import { DoubtContext, wordMarks } from "./doubt";
 /** The whole scan with every line's shape on it. The active line is framed, and the
  *  view scrolls to it whenever it changes. In drawing mode clicks become points. */
 export type Box4 = [number, number, number, number]; // x0, y0, x1, y1 in image pixels
+/** A line's frame as four corners, each moved on its own: top right, top left, bottom left,
+ *  bottom right (image pixels). A rectangle is the usual case; a slanted or uneven frame fits
+ *  a slanted line or a signature. */
+export type Quad = [Point, Point, Point, Point];
+export const quadOf = ([x0, y0, x1, y1]: Box4): Quad => [[x1, y0], [x0, y0], [x0, y1], [x1, y1]];
+/** Four corner points of a frame in any order, as a Quad: around the centre in turn, starting
+ *  from the upper right one (so a slanted frame keeps its shape). */
+export function quadFrom(points: Point[]): Quad {
+  const cx = points.reduce((s, p) => s + p[0], 0) / points.length;
+  const cy = points.reduce((s, p) => s + p[1], 0) / points.length;
+  // Angles with y pointing up: upper right ~45°, upper left ~135°, lower left ~225°, lower right ~315°.
+  const turn = [...points].sort((a, b) => Math.atan2(cy - a[1], a[0] - cx) - Math.atan2(cy - b[1], b[0] - cx));
+  const first = turn.reduce((best, p, i) => (p[0] - p[1] > turn[best][0] - turn[best][1] ? i : best), 0);
+  return [0, 1, 2, 3].map((i) => turn[(first + i) % 4]) as Quad;
+}
+
+/** The quad as a box, when it still is an upright rectangle. */
+export function boxOf(q: Quad): Box4 | null {
+  const [tr, tl, bl, br] = q;
+  return tr[1] === tl[1] && bl[1] === br[1] && tl[0] === bl[0] && tr[0] === br[0] ? [tl[0], tl[1], br[0], br[1]] : null;
+}
 
 export function ScanView({
   src, width, height, lines, activeId, zoom, showOrder, drawing, onPick, onPoint, frameRef, box, onBox,
@@ -15,7 +36,7 @@ export function ScanView({
   src: string; width: number; height: number; lines: Line[]; activeId: string | null; zoom: number;
   showOrder: boolean; drawing: Point[] | null; onPick: (id: string) => void; onPoint: (p: Point) => void;
   /** Editing the active line's box: the frame with handles, and where a drag moves it. */
-  box?: Box4 | null; onBox?: (b: Box4) => void;
+  box?: Quad | null; onBox?: (b: Quad) => void;
   /** The scroll box, for scrolling it together with the transcription. */
   frameRef?: React.MutableRefObject<HTMLDivElement | null>;
 }) {
@@ -32,7 +53,7 @@ export function ScanView({
     ro.observe(el);
     return () => ro.disconnect();
   }, [width, zoom]);
-  const drag = useRef<{ edge: string; start: Point; box: Box4 } | null>(null);
+  const drag = useRef<{ edge: string; start: Point; box: Quad } | null>(null);
 
   function toImage(e: { clientX: number; clientY: number }): Point | null {
     const m = svg.current?.getScreenCTM();
@@ -40,14 +61,18 @@ export function ScanView({
     const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
     return [pt.x, pt.y];
   }
-  function moved(b: Box4, edge: string, dx: number, dy: number): Box4 {
-    let [x0, y0, x1, y1] = b;
-    if (edge.includes("w")) x0 = Math.min(x1 - 10, x0 + dx);
-    if (edge.includes("e")) x1 = Math.max(x0 + 10, x1 + dx);
-    if (edge.includes("n")) y0 = Math.min(y1 - 10, y0 + dy);
-    if (edge.includes("s")) y1 = Math.max(y0 + 10, y1 + dy);
+  /** A corner moves on its own, freely; a side moves its two corners, straight across. */
+  function moved(b: Quad, edge: string, dx: number, dy: number): Quad {
+    const corner: Record<string, number> = { ne: 0, nw: 1, sw: 2, se: 3 };
+    const side: Record<string, [number, number, "x" | "y"]> = { n: [0, 1, "y"], s: [2, 3, "y"], e: [0, 3, "x"], w: [1, 2, "x"] };
     const c = (v: number, hi: number) => Math.round(Math.max(0, Math.min(hi, v)));
-    return [c(x0, width), c(y0, height), c(x1, width), c(y1, height)];
+    const q = b.map((p) => [...p]) as Quad;
+    if (edge in corner) { const i = corner[edge]; q[i] = [q[i][0] + dx, q[i][1] + dy]; }
+    else {
+      const [i, j, axis] = side[edge];
+      for (const n of [i, j]) q[n] = axis === "x" ? [q[n][0] + dx, q[n][1]] : [q[n][0], q[n][1] + dy];
+    }
+    return q.map(([x, y]) => [c(x, width), c(y, height)]) as Quad;
   }
   const active = lines.find((l) => l.id === activeId) ?? null;
 
@@ -80,7 +105,7 @@ export function ScanView({
              role="group" aria-label="השורות על הסריקה">
           {lines.map((l, i) => (
             <polygon key={l.id} points={(l.boundary.length ? l.boundary : l.baseline).map((p) => p.join(",")).join(" ")}
-                     className={`ln ${l.status === "approved" ? "ln-done" : ""} ${l.source === "manual" ? "ln-manual" : ""} ${l.region === "decoration" ? "ln-deco" : ""} ${l.id === activeId ? "ln-on" : ""}`}
+                     className={`ln ${l.status === "approved" ? "ln-done" : ""} ${l.source === "manual" ? "ln-manual" : ""} ${l.region === "decoration" ? "ln-deco" : ""} ${l.region === "signature" ? "ln-sig" : ""} ${l.id === activeId ? "ln-on" : ""}`}
                      onClick={(e) => { if (!drawing && !box) { e.stopPropagation(); onPick(l.id); } }}
                      style={drawing || box ? { pointerEvents: "none" } : undefined}>
               <title>{`שורה ${i + 1}`}</title>
@@ -95,21 +120,22 @@ export function ScanView({
           })}
           {drawing && drawing.length === 1 && <circle cx={drawing[0][0]} cy={drawing[0][1]} r={8} fill="var(--accent)" />}
           {box && onBox && (() => {
-            const [x0, y0, x1, y1] = box;
+            const [tr, tl, bl, br] = box;
+            const mid = (a: Point, b: Point) => ({ x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 });
             const hs = 14 * k; // handle size: 14 screen pixels
             const handles: { edge: string; x: number; y: number; label: string; cursor: string }[] = [
-              { edge: "e", x: x1, y: (y0 + y1) / 2, label: "הקצה הימני (תחילת השורה)", cursor: "ew-resize" },
-              { edge: "w", x: x0, y: (y0 + y1) / 2, label: "הקצה השמאלי (סוף השורה)", cursor: "ew-resize" },
-              { edge: "n", x: (x0 + x1) / 2, y: y0, label: "הקצה העליון", cursor: "ns-resize" },
-              { edge: "s", x: (x0 + x1) / 2, y: y1, label: "הקצה התחתון", cursor: "ns-resize" },
-              { edge: "ne", x: x1, y: y0, label: "הפינה הימנית העליונה", cursor: "nesw-resize" },
-              { edge: "nw", x: x0, y: y0, label: "הפינה השמאלית העליונה", cursor: "nwse-resize" },
-              { edge: "se", x: x1, y: y1, label: "הפינה הימנית התחתונה", cursor: "nwse-resize" },
-              { edge: "sw", x: x0, y: y1, label: "הפינה השמאלית התחתונה", cursor: "nesw-resize" },
+              { edge: "e", ...mid(tr, br), label: "הקצה הימני (תחילת השורה)", cursor: "ew-resize" },
+              { edge: "w", ...mid(tl, bl), label: "הקצה השמאלי (סוף השורה)", cursor: "ew-resize" },
+              { edge: "n", ...mid(tr, tl), label: "הקצה העליון", cursor: "ns-resize" },
+              { edge: "s", ...mid(bl, br), label: "הקצה התחתון", cursor: "ns-resize" },
+              { edge: "ne", x: tr[0], y: tr[1], label: "הפינה הימנית העליונה, זזה לבד", cursor: "move" },
+              { edge: "nw", x: tl[0], y: tl[1], label: "הפינה השמאלית העליונה, זזה לבד", cursor: "move" },
+              { edge: "se", x: br[0], y: br[1], label: "הפינה הימנית התחתונה, זזה לבד", cursor: "move" },
+              { edge: "sw", x: bl[0], y: bl[1], label: "הפינה השמאלית התחתונה, זזה לבד", cursor: "move" },
             ];
             return (
               <g>
-                <rect className="box-edit" x={x0} y={y0} width={x1 - x0} height={y1 - y0} />
+                <polygon className="box-edit" points={box.map((p) => p.join(",")).join(" ")} />
                 {handles.map((h) => (
                   <rect key={h.edge} className="box-handle" x={h.x - hs / 2} y={h.y - hs / 2} width={hs} height={hs}
                         tabIndex={0} role="slider" aria-label={`${h.label}. החצים מזיזים אותו`} aria-valuenow={Math.round(h.edge.includes("e") || h.edge.includes("w") ? h.x : h.y)}

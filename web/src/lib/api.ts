@@ -43,10 +43,13 @@ export const recognizeAll = (slug: string) =>
 export const recognizePage = (slug: string, page: number) =>
   call<{ job_id: string }>(`v1/manuscripts/${slug}/pages/${page}/recognize`, { method: "POST" });
 
-/** A line's new box (image pixels), after which the engine reads that line again (a job). */
-export const rereadLineBox = (slug: string, page: number, lineId: string, revision: number, box: [number, number, number, number]) =>
+/** A line's new frame (image pixels), after which the engine reads that line again (a job):
+ *  a box [x0, y0, x1, y1], or four free corners (top right, top left, bottom left, bottom right). */
+export const rereadLineBox = (slug: string, page: number, lineId: string, revision: number,
+                              shape: [number, number, number, number] | [number, number][]) =>
   call<{ job_id: string }>(`v1/manuscripts/${slug}/pages/${page}/lines/${lineId}/box`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision, box }),
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(typeof shape[0] === "number" ? { revision, box: shape } : { revision, quad: shape }),
   });
 
 /** Split the uploaded transcription over the page's lines again, in their current order. */

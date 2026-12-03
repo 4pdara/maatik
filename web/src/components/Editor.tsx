@@ -10,7 +10,7 @@ import { useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, PageSummary, Point, Region } from "@/lib/types";
 import { REGION_LABEL } from "@/lib/types";
 import { DoubtContext, MarkedText, firstDoubtSpan, wordMarks } from "./doubt";
-import { ScanView, type Box4 } from "./ScanView";
+import { ScanView, boxOf, quadFrom, quadOf, type Quad } from "./ScanView";
 import { StripScan, useNarrow } from "./StripView";
 import { createPortal } from "react-dom";
 import { LAST_KEY } from "./MobileNav";
@@ -72,7 +72,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const [realignAsk, setRealignAsk] = useState(false);
   const [realignBusy, setRealignBusy] = useState(false);
   // Changing the active line's box on the scan; the engine then reads that line again.
-  const [boxEdit, setBoxEdit] = useState<{ id: string; box: Box4 } | null>(null);
+  const [boxEdit, setBoxEdit] = useState<{ id: string; box: Quad } | null>(null);
   const [boxBusy, setBoxBusy] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
@@ -483,8 +483,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     setMode("side");
     setDrawing(null);
     setTool(null);
+    // A frame shaped freely before (four corners) is shown as it is; otherwise the line's box.
+    const own = active.boundary.length === 4 ? quadFrom(active.boundary.map((p) => [Math.round(p[0]), Math.round(p[1])])) : null;
     const b = lineBox(active);
-    setBoxEdit({ id: active.id, box: [Math.round(b.x), Math.round(b.y), Math.round(b.x + b.w), Math.round(b.y + b.h)] });
+    setBoxEdit({ id: active.id, box: own ?? quadOf([Math.round(b.x), Math.round(b.y), Math.round(b.x + b.w), Math.round(b.y + b.h)]) });
   }
   async function saveBox() {
     if (!boxEdit || boxBusy) return;
@@ -492,7 +494,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     try {
       if (!(await flush())) { toast.show("לא הצלחתי לשמור קודם את השינויים בעמוד. נסה שוב."); return; }
       const rev = pageRef.current!.revision;
-      const { job_id } = await rereadLineBox(slug, pageNo, boxEdit.id, rev, boxEdit.box);
+      const { job_id } = await rereadLineBox(slug, pageNo, boxEdit.id, rev, boxOf(boxEdit.box) ?? boxEdit.box);
       const r = await waitForJob<{ status: string; revision: number; line?: Line }>(job_id);
       if (r.status === "conflict" || !r.line) {
         toast.show("העמוד השתנה בינתיים ממקום אחר. טוען אותו מחדש; נסה שוב.", 6000);
@@ -684,7 +686,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         <div className="flex flex-wrap items-center gap-3 border border-accent bg-accent-tint px-3 py-2 text-[15px]" role="status">
           <span className="min-w-0 flex-[1_1_260px]">
             {boxBusy ? "קורא את השורה מחדש עם המודל של כתב היד…"
-              : "גרור את הקצוות או הפינות של המסגרת כך שכל השורה בתוכה, ורק היא. הגדלה עוזרת לדייק; החצים מזיזים קצה שנבחר."}
+              : "גרור את הקצוות או הפינות של המסגרת כך שכל השורה בתוכה, ורק היא. כל פינה זזה לבד, כך שאפשר להטות את המסגרת לשורה עקומה או לחתימה. הגדלה עוזרת לדייק; החצים מזיזים קצה שנבחר."}
           </span>
           <button className="btn btn-primary" onClick={saveBox} disabled={boxBusy}><Check {...ICON} /> {boxBusy ? "קורא…" : "שמור וקרא את השורה מחדש"}</button>
           <button className="link" onClick={() => setBoxEdit(null)} disabled={boxBusy}>ביטול</button>

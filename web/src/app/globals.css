@@ -116,6 +116,7 @@ body {
   .ln-on { fill: rgba(223, 230, 240, 0.55); stroke: var(--accent); stroke-width: 2.5; }
   .ln-manual { stroke-dasharray: 6 4; stroke: rgba(30, 53, 87, 0.5); }
   .ln-deco { stroke-dasharray: 2 4; stroke: rgba(106, 96, 84, 0.6); fill: rgba(106, 96, 84, 0.08); }
+  .ln-sig { stroke-dasharray: 8 3 2 3; stroke: rgba(30, 53, 87, 0.55); }
   .wbox { fill: rgba(247, 231, 191, 0.35); stroke: var(--doubt-line); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
   .wbox-high { fill: rgba(155, 44, 31, 0.10); stroke: var(--danger); stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; }
   .ord { font-family: var(--font-ui); font-size: 22px; font-weight: 700; fill: var(--accent); paint-order: stroke; stroke: var(--scan-bg); stroke-width: 5px; pointer-events: none; }

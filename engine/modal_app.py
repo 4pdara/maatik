@@ -297,7 +297,7 @@ def _active_weights(slug: str) -> tuple[Path, str]:
 
 
 @app.function(volumes={DATA.as_posix(): volume}, cpu=WORKER_CPU, memory=WORKER_MEMORY_MIB, timeout=600)
-def reread_line(slug: str, page: int, line_id: str, box: list[float], revision: int,
+def reread_line(slug: str, page: int, line_id: str, box: list, revision: int,
                 started_by: str | None = None) -> dict:
     """A line's box was changed in the editor: store the new outline and read that line again
     with the manuscript's current model. Only this line changes."""
@@ -318,7 +318,10 @@ def reread_line(slug: str, page: int, line_id: str, box: list[float], revision: 
     if idx is None:
         raise ValueError("no such line")
     W, H = current["image"]["width"], current["image"]["height"]
-    line = dict(current["lines"][idx], **pj.rect_geometry(current["lines"][idx], *box, W, H))
+    # A box [x0, y0, x1, y1], or a free frame of four corners [[x, y], ...].
+    geo = (pj.quad_geometry(current["lines"][idx], box, W, H) if isinstance(box[0], list)
+           else pj.rect_geometry(current["lines"][idx], *box, W, H))
+    line = dict(current["lines"][idx], **geo)
     current["lines"][idx] = line
     weights, model_version = _active_weights(slug)
     record = {"kind": "reread-line", "slug": slug, "page": page, "line": line_id, "model": model_version,
@@ -1527,14 +1530,22 @@ def api():
     @web.post("/v1/manuscripts/{slug}/pages/{page}/lines/{line_id}/box")
     async def set_line_box(slug: str, page: int, line_id: str, request: Request):
         """New box for a line (dragged in the editor), then the engine reads that line again.
-        Body: {"revision": n, "box": [x0, y0, x1, y1]} in image pixels. Returns a job id; the
+        Body: {"revision": n, "box": [x0, y0, x1, y1]} or {"revision": n, "quad": [[x, y] x4]} (corners
+        top right, top left, bottom left, bottom right) in image pixels. Returns a job id; the
         job's result is {"status": "ok", "revision", "line"} or {"status": "conflict", "revision"}."""
         check(slug, page)
         if not re.fullmatch(r"l_[0-9a-f]{12}", line_id):
             raise HTTPException(status_code=400, detail="bad line id")
         body = await request.json()
         box = body.get("box")
-        if not (isinstance(box, list) and len(box) == 4 and all(isinstance(v, (int, float)) for v in box)):
+        quad = body.get("quad")
+        num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+        if quad is not None:
+            if not (isinstance(quad, list) and len(quad) == 4
+                    and all(isinstance(p, list) and len(p) == 2 and all(num(v) for v in p) for p in quad)):
+                raise HTTPException(status_code=422, detail="quad must be four [x, y] corners")
+            box = [[float(v) for v in p] for p in quad]
+        elif not (isinstance(box, list) and len(box) == 4 and all(num(v) for v in box)):
             raise HTTPException(status_code=422, detail="box must be [x0, y0, x1, y1]")
         if not isinstance(body.get("revision"), int):
             raise HTTPException(status_code=422, detail="revision missing")

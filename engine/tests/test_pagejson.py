@@ -136,3 +136,27 @@ def test_apply_reread_keeps_text_a_person_gave():
     approved = dict(raw, status="approved")
     r = apply_reread(approved, words, "v1")
     assert r["text"] == "לחג הסוכות" and r["engine_text"] == "דרוש לחג הסוכות" and r["model_version"] == "v1"
+
+
+def test_signature_is_delivered_as_a_signature_but_never_trained_on(page):
+    page["lines"][2]["region"] = "signature"
+    assert [l["text"] for l in pj.training_page(page)["lines"]] == ["שלום עליכם"]
+    assert pj.page_text(page).splitlines()[-1] == "[חתימה: תוספת]"
+    assert pj.check_line(page["lines"][2], 1200, 800) is None
+    alto = pj.to_alto(page)
+    assert pj.from_alto(alto)["lines"][2]["region"] == "signature"
+
+
+def test_quad_geometry_free_corners_and_baseline_right_to_left():
+    from maatik_engine.pagejson import quad_geometry
+
+    # A slanted frame: the left side is lower than the right.
+    g = quad_geometry({}, [[900, 100], [200, 160], [210, 260], [905, 200]], 1000, 800)
+    assert g["boundary"] == [[900, 100], [200, 160], [210, 260], [905, 200]]
+    (rx, ry), (lx, ly) = g["baseline"]
+    assert rx > lx and ly > ry          # right to left, and it follows the slant
+    assert 100 < ry < 200 and 160 < ly < 260
+    clamped = quad_geometry({}, [[1100, -5], [0, 0], [0, 50], [1100, 50]], 1000, 800)
+    assert clamped["boundary"][0] == [1000, 0]
+    with pytest.raises(ValueError):
+        quad_geometry({}, [[10, 10], [5, 10], [5, 12], [10, 12]], 1000, 800)

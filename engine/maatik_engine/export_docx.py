@@ -19,7 +19,7 @@ from docx.shared import Pt, RGBColor
 FONT = "David"  # ships with Windows and Office; Word substitutes if missing
 BODY_PT = 14
 NOTE_PT = 12
-REGION_NOTE = {"margin": "בשוליים", "interlinear": "בין השורות"}
+REGION_NOTE = {"margin": "בשוליים", "interlinear": "בין השורות", "signature": "חתימה"}
 
 
 def _rtl_run_props(rpr, size_pt: float | None = None, bold: bool | None = None) -> None:
