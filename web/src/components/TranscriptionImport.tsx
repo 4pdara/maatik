@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FileUp, X } from "lucide-react";
+import { ClipboardPaste, FileUp, X } from "lucide-react";
 
 interface Score { cer: number | null; wer: number | null; lines: number; chars: number; words: number }
 interface PageRep {
@@ -20,6 +20,8 @@ export interface ImportReport {
   pages: PageRep[];
   totals: { lines: number; approved: number; suggested: number; unmatched: number; heading: number; folio: number; catchword: number };
   pages_written: number; pages_protected: number[];
+  /** The pages in the order their text comes in the transcription; reordered: not by page number. */
+  page_order?: number[]; reordered?: boolean; pages_not_found?: number[];
   model_alone: (Score & { models: string[] }) | null;
 }
 
@@ -40,6 +42,9 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
   const [error, setError] = useState<string | null>(null);
   /** Paragraphs left out of the alignment (not on the pages). Null until the first preview. */
   const [skip, setSkip] = useState<number[] | null>(null);
+  /** Text pasted instead of a file (sent as a text file). */
+  const [pasting, setPasting] = useState(false);
+  const [pasted, setPasted] = useState("");
   const router = useRouter();
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -78,7 +83,13 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
     }
   }
 
-  function reset() { setFile(null); setRep(null); setError(null); setSkip(null); }
+  function reset() { setFile(null); setRep(null); setError(null); setSkip(null); setPasting(false); setPasted(""); }
+  function previewPasted() {
+    if (!pasted.trim() || busy) return;
+    const f = new File([pasted], "תעתוק-מודבק.txt", { type: "text/plain;charset=utf-8" });
+    setFile(f); setRep(null); setError(null); setSkip(null);
+    void send(f, true, null);
+  }
   function toggle(i: number) {
     if (!file || busy || !skip) return;
     const next = skip.includes(i) ? skip.filter((x) => x !== i) : [...skip, i];
@@ -98,7 +109,8 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
         </header>
         <div className="grid gap-5 px-7 pb-7 pt-5 phone:px-4">
           <p className="m-0">
-            קובץ Word או טקסט עם התעתוק של כתב היד, בלי צורך בסימון עמודים או שורות. התעתוק מתחלק לשורות שזוהו בכל העמודים, לפי הסדר.
+            קובץ Word או טקסט עם התעתוק של כתב היד, או טקסט שמדביקים, בלי צורך בסימון עמודים או שורות. התעתוק מתחלק לשורות שזוהו בכל העמודים.
+            גם אם הסריקות עלו לא לפי הסדר, כל עמוד מקבל את החלק של התעתוק שלו.
             שורה שהחלוקה בה ודאית מאושרת ונכנסת לאימון. שורה לא ודאית מקבלת את הטקסט כהצעה, ומחכה שתאשר אותה בעורך.
           </p>
           <p className="eyebrow m-0">
@@ -106,13 +118,31 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
             מספור בתחילת פסקה (א., ב.), מה שבסוגריים מרובעים והערות שוליים. גרש וגרשיים נשארים. הקובץ שלך לא משתנה.
           </p>
           <div className="flex flex-wrap items-center gap-3">
-            <label className={`btn ${file ? "" : "btn-primary"} cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-accent`}>
-              <FileUp size={18} strokeWidth={1.5} /> {file ? "בחר קובץ אחר" : "בחר קובץ Word או טקסט"}
+            <label className={`btn ${file || pasting ? "" : "btn-primary"} cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-accent`}>
+              <FileUp size={18} strokeWidth={1.5} /> {file && !pasting ? "בחר קובץ אחר" : "בחר קובץ Word או טקסט"}
               <input type="file" className="sr-only" accept=".docx,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
-                     disabled={busy} onChange={(e) => { const f = e.target.files?.[0] ?? null; setFile(f); setRep(null); setError(null); setSkip(null); if (f) void send(f, true, null); e.target.value = ""; }} />
+                     disabled={busy} onChange={(e) => { const f = e.target.files?.[0] ?? null; setPasting(false); setFile(f); setRep(null); setError(null); setSkip(null); if (f) void send(f, true, null); e.target.value = ""; }} />
             </label>
-            {file && <span className="font-medium [overflow-wrap:anywhere]" dir="auto">{file.name}</span>}
+            {!pasting && (
+              <button className="btn" disabled={busy} onClick={() => { setPasting(true); setFile(null); setRep(null); setError(null); setSkip(null); }}>
+                <ClipboardPaste size={18} strokeWidth={1.5} /> הדבק טקסט
+              </button>
+            )}
+            {file && !pasting && <span className="font-medium [overflow-wrap:anywhere]" dir="auto">{file.name}</span>}
           </div>
+          {pasting && (
+            <div className="grid gap-3">
+              <textarea className="field min-h-[200px] w-full font-text text-[19px] leading-8" dir="rtl" autoFocus
+                        value={pasted} onChange={(e) => setPasted(e.target.value)} disabled={busy}
+                        aria-label="התעתוק של כתב היד" placeholder="הדבק כאן את התעתוק של כל כתב היד (Ctrl+V)" />
+              <div className="flex flex-wrap items-center gap-3">
+                <button className="btn btn-primary" disabled={busy || !pasted.trim()} onClick={previewPasted}>
+                  {rep ? "הצג שוב עם הטקסט הזה" : "הצג תצוגה מקדימה"}
+                </button>
+                <span className="eyebrow">לתעתוק של עמוד אחד: "הדבק תעתוק לעמוד" בעורך.</span>
+              </div>
+            </div>
+          )}
           {busy && <p className="eyebrow m-0" role="status">{rep && !rep.dry_run ? "שומר…" : "משבץ את התעתוק בשורות…"}</p>}
           {error && <p className="m-0 border border-danger p-3 text-danger" role="alert">{error}</p>}
 
@@ -132,6 +162,18 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
                   <p className="num m-0">
                     <b>המודל לבד, לפני התעתוק:</b> {pct(rep.model_alone.cer)} שגיאות באותיות, {pct(rep.model_alone.wer)} במילים,
                     {" "}על {rep.model_alone.lines} השורות שאושרו ({rep.model_alone.models.join(", ")}).
+                  </p>
+                )}
+                {rep.reordered && rep.page_order && (
+                  <p className="m-0">
+                    העמודים לא מסודרים לפי התעתוק. כל עמוד שובץ לפי המקום של הטקסט שלו בתעתוק, בסדר הזה:
+                    {" "}<span className="num">{rep.page_order.join(", ")}</span>.
+                  </p>
+                )}
+                {rep.pages_not_found && rep.pages_not_found.length > 0 && (
+                  <p className="m-0">
+                    לא מצאתי בוודאות את המקום בתעתוק של עמודים <span className="num">{rep.pages_not_found.join(", ")}</span>.
+                    הם שובצו אחרי העמוד שלפניהם במספור. כדאי לבדוק אותם, או להדביק להם את התעתוק בעורך ("הדבק תעתוק לעמוד").
                   </p>
                 )}
                 {rep.pages_protected.length > 0 && (

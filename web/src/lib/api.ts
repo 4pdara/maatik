@@ -59,6 +59,14 @@ export const realignPage = (slug: string, page: number, revision: number) =>
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision }),
     });
 
+/** The person's own transcription of this one page (pasted), split over its lines in their order. */
+export const pastePageTranscription = (slug: string, page: number, revision: number, text: string) =>
+  call<{ changed: number; approved: number; suggested: number; unmatched: number; lines: number;
+         unused_tail_chars: number; marks_removed: number; page_json: Page }>(
+    `v1/manuscripts/${slug}/pages/${page}/transcription`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision, text }),
+    });
+
 /** Ask about a job until it is done (about every second, at most `limitMs`). */
 export async function waitForJob<T>(jobId: string, limitMs = 5 * 60_000): Promise<T> {
   const until = Date.now() + limitMs;

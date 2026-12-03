@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
-import { EngineError, exportUrl, getPage, imageUrl, newLineId, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
+import { Check, CheckCheck, ChevronDown, ClipboardPaste, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
+import { EngineError, exportUrl, getPage, imageUrl, newLineId, pastePageTranscription, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
 import { clampPoint, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { useScrollSync } from "@/lib/scroll-sync";
@@ -15,6 +15,7 @@ import { StripScan, useNarrow } from "./StripView";
 import { createPortal } from "react-dom";
 import { LAST_KEY } from "./MobileNav";
 import { Sheet } from "./MobileMenu";
+import { Modal } from "./Modal";
 import { SearchDialog } from "./SearchDialog";
 import { TopBar, type BarUser } from "./TopBar";
 import { TrainButton } from "./TrainButton";
@@ -71,6 +72,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
    *  to split the transcription over them again (it was split in the old order). */
   const [realignAsk, setRealignAsk] = useState(false);
   const [realignBusy, setRealignBusy] = useState(false);
+  /** "Paste this page's transcription": the window, and what is typed in it. */
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState("");
+  const [pasteBusy, setPasteBusy] = useState(false);
   // Changing the active line's box on the scan; the engine then reads that line again.
   const [boxEdit, setBoxEdit] = useState<{ id: string; box: Quad } | null>(null);
   const [boxBusy, setBoxBusy] = useState(false);
@@ -460,6 +465,31 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       setRealignBusy(false);
     }
   }
+  /** The person's own transcription of this page, pasted: split over its lines in their order
+   *  now. One undo brings back the texts as they were. */
+  async function pastePage() {
+    if (pasteBusy || !pasteText.trim()) return;
+    setPasteBusy(true);
+    try {
+      if (!(await flush())) { toast.show("לא הצלחתי לשמור קודם את השינויים בעמוד. נסה שוב."); return; }
+      const p = pageRef.current!;
+      const r = await pastePageTranscription(slug, pageNo, p.revision, pasteText);
+      history.current.push(p.lines);
+      const next = { ...p, revision: r.page_json.revision, lines: sortLines(r.page_json.lines) };
+      pageRef.current = next;
+      setPage(next);
+      setPasteOpen(false);
+      setPasteText("");
+      toast.show(`התעתוק שובץ בעמוד: ${r.approved} שורות אושרו, ${r.suggested} מחכות לבדיקה`
+        + `${r.unmatched ? `, ב-${r.unmatched} לא נמצא טקסט מתאים` : ""}`
+        + `${r.unused_tail_chars > 40 ? `. סוף הטקסט (${r.unused_tail_chars} אותיות) לא שובץ: אולי הוא מהעמוד הבא` : ""}. Ctrl+Z מחזיר.`, 10000);
+    } catch (e) {
+      if (e instanceof EngineError && e.status === 409) { toast.show("העמוד השתנה בינתיים. טוען אותו מחדש; נסה שוב.", 6000); await reload(); }
+      else toast.show(`השיבוץ נכשל: ${(e as Error).message}`, 7000);
+    } finally {
+      setPasteBusy(false);
+    }
+  }
   /** The clicked line comes right after the last line placed. The others keep their order. */
   function placeNext(id: string) {
     if (placed.includes(id) || id === orderFrom) { toast.show("השורה הזו כבר במקומה. לחץ על השורה שבאה אחריה."); return; }
@@ -534,7 +564,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // ---------------------------------------------------------------- keyboard
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e: KeyboardEvent) => {
-    if (trainOpen || searchOpen !== null) return;
+    if (trainOpen || searchOpen !== null || pasteOpen) return;
     if (keysOpen) { if (e.key === "Escape") setKeysOpen(false); return; }
     const inField = (e.target as HTMLElement)?.id === "line-field";
     if (e.key === "Escape" && drawing) { setDrawing(null); toast.show("ההוספה בוטלה."); return; }
@@ -646,6 +676,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                onAsk={() => setConfirmPage(true)} onCancel={() => setConfirmPage(false)}
                onApprove={approvePage} onNextDoubt={nextDoubt} onOrder={() => startOrder(null)}
                onRealign={manuscript.has_transcription ? () => setRealignAsk(true) : undefined}
+               onPaste={() => setPasteOpen(true)}
                layoutChecked={!!page.layout_checked} onLayoutChecked={setLayoutChecked} />
   );
   const toolBanners = (
@@ -876,6 +907,26 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                       beforeReplace={flush}
                       afterReplace={async (revs) => { if (String(pageNo) in revs) await reload(); }}
                       onPickHere={(id) => { setSearchOpen(null); setActiveId(id); lastEdited.current = null; focusField(); }} />
+      )}
+      {pasteOpen && (
+        <Modal title={`תעתוק לעמוד ${pageNo}`} wide onClose={() => { if (!pasteBusy) { setPasteOpen(false); focusField(); } }}>
+          <p className="m-0">
+            הדבק כאן את התעתוק של העמוד הזה בלבד. אין צורך בשבירת שורות: הטקסט מתחלק לבד בין השורות של העמוד, לפי הסדר שלהן עכשיו.
+            שורה שהחלוקה בה ודאית מאושרת, ושורה לא ודאית מחכה לבדיקה.
+          </p>
+          <p className="eyebrow m-0">
+            הטקסט בשורות העמוד יוחלף (Ctrl+Z מחזיר). יורדים ממנו פיסוק, מספרי עמודים, מספור בתחילת פסקה ומה שבסוגריים מרובעים. גרש וגרשיים נשארים.
+          </p>
+          <textarea className="field min-h-[220px] w-full font-text text-[19px] leading-8" dir="rtl" autoFocus
+                    value={pasteText} onChange={(e) => setPasteText(e.target.value)} disabled={pasteBusy}
+                    aria-label={`התעתוק של עמוד ${pageNo}`} placeholder="הדבק כאן (Ctrl+V)" />
+          <div className="flex flex-wrap items-center gap-3">
+            <button className="btn btn-primary" onClick={pastePage} disabled={pasteBusy || !pasteText.trim()}>
+              <ClipboardPaste {...ICON} /> {pasteBusy ? "משבץ…" : "שבץ בשורות העמוד"}
+            </button>
+            <button className="btn btn-quiet" onClick={() => setPasteOpen(false)} disabled={pasteBusy}>ביטול</button>
+          </div>
+        </Modal>
       )}
       {keysOpen && <KeysDialog onClose={() => { setKeysOpen(false); focusField(); }} />}
       <Toast state={toast} />
@@ -1303,8 +1354,8 @@ function PageText({ lines, activeId, onPick }: { lines: Line[]; activeId: string
 }
 
 /** Page-wide actions: jump between the words the engine was unsure of, and approve what is left. */
-function PageTools({ pending, doubt, confirm, onAsk, onCancel, onApprove, onNextDoubt, onOrder, onRealign, layoutChecked, onLayoutChecked }: {
-  pending: number; doubt: number; confirm: boolean; onOrder: () => void; onRealign?: () => void;
+function PageTools({ pending, doubt, confirm, onAsk, onCancel, onApprove, onNextDoubt, onOrder, onRealign, onPaste, layoutChecked, onLayoutChecked }: {
+  pending: number; doubt: number; confirm: boolean; onOrder: () => void; onRealign?: () => void; onPaste: () => void;
   onAsk: () => void; onCancel: () => void; onApprove: () => void; onNextDoubt: () => void;
   layoutChecked: boolean; onLayoutChecked: (on: boolean) => void;
 }) {
@@ -1337,6 +1388,9 @@ function PageTools({ pending, doubt, confirm, onAsk, onCancel, onApprove, onNext
           שבץ מחדש את התעתוק
         </button>
       )}
+      <button className="btn" onClick={onPaste} title="מדביקים את התעתוק של העמוד הזה, והוא מתחלק בין השורות">
+        <ClipboardPaste {...ICON} /> הדבק תעתוק לעמוד
+      </button>
       <label className="inline-flex cursor-pointer items-center gap-2 text-[15px]"
              title="סמן אחרי שתיקנת את השורות בעמוד: איחוד, פיצול, הוספה, מחיקה וסוגי שורות. עמודים כאלה ילמדו את מודל זיהוי השורות.">
         <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={layoutChecked}
