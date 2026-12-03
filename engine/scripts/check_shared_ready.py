@@ -67,7 +67,7 @@ def check() -> dict:
     # Line finding per page (numbers only): how many lines, and how wide they are against the page.
     layout = {}
     for slug, m in mss.items():
-        rows = []
+        per_page = []
         for n in page_numbers(root / slug):
             page = load_json(root / slug / "pages" / f"{n:04d}.json") or {}
             W, H = (page.get("image") or {}).get("width") or 1, (page.get("image") or {}).get("height") or 1
@@ -80,12 +80,12 @@ def check() -> dict:
                     heights.append((max(ys) - min(ys)) / H)
             widths.sort(); heights.sort()
             med = lambda v: round(v[len(v) // 2], 3) if v else None
-            rows.append({"page": n, "w": W, "h": H, "lines": len(widths), "median_width": med(widths),
+            per_page.append({"page": n, "w": W, "h": H, "lines": len(widths), "median_width": med(widths),
                          "narrow_lt_15pct": sum(w < 0.15 for w in widths), "median_height": med(heights),
                          "chars": sum(len(l.get("engine_text") or "") for l in page.get("lines", [])),
                          "model": next((l.get("model_version") for l in page.get("lines", []) if l.get("model_version")), None)})
         images = sorted(p.stem for p in (root / slug / "pages").glob("[0-9][0-9][0-9][0-9].jpg"))
-        layout[slug] = {"name": m.get("name"), "images": len(images), "pages": rows}
+        layout[slug] = {"name": m.get("name"), "images": len(images), "pages": per_page}
     layers = ["general"] + [shared.layer_name(t) for t in shared.SCRIPT_TYPES]
     return {"manuscripts": rows,
             "eligible": {l: shared.eligible(mss, l) for l in layers if shared.eligible(mss, l)},
