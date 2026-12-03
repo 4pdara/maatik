@@ -1011,30 +1011,49 @@ function MoreMenu({ items, region, onRegion, lineNo, compact = false, extra }: {
   const box = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  // On a computer the menu is drawn over the whole page, next to the button (not inside the
+  // list of lines, which scrolls and would cut it): above the button if there is room, else below.
+  const [pos, setPos] = useState<{ top: number; end: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!open || narrow) { setPos(null); return; }
+    const b = button.current?.getBoundingClientRect(), m = sheet.current;
+    if (!b || !m) return;
+    const h = m.offsetHeight;
+    const top = b.top - h - 6 >= 8 ? b.top - h - 6 : Math.min(b.bottom + 6, innerHeight - h - 8);
+    setPos({ top: Math.max(8, top), end: Math.max(8, b.left) });
+  }, [open, narrow]);
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => { const t = e.target as Node; if (!box.current?.contains(t) && !sheet.current?.contains(t)) setOpen(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); button.current?.focus(); } };
+    // The button moved away from the menu (the page or the list scrolled, the window changed): close.
+    const moved = (e: Event) => { if (!narrow && !sheet.current?.contains(e.target as Node)) setOpen(false); };
     addEventListener("mousedown", away);
     addEventListener("keydown", esc, true);
+    addEventListener("scroll", moved, true);
+    addEventListener("resize", moved);
     (sheet.current ?? box.current)?.querySelector<HTMLElement>("[role=menuitem]:not(:disabled)")?.focus({ preventScroll: true });
-    return () => { removeEventListener("mousedown", away); removeEventListener("keydown", esc, true); };
-  }, [open]);
+    return () => { removeEventListener("mousedown", away); removeEventListener("keydown", esc, true); removeEventListener("scroll", moved, true); removeEventListener("resize", moved); };
+  }, [open, narrow]);
   return (
     <div ref={box} className="relative phone:contents">
       <button ref={button} className={compact ? "btn btn-icon" : "btn w-full phone:px-2"} aria-haspopup="menu" aria-expanded={open} aria-label={compact ? "עוד פעולות" : undefined} onClick={() => setOpen((o) => !o)}>
         <MoreHorizontal {...ICON} />{compact ? null : " עוד פעולות"}
       </button>
-      {open && (narrow ? createPortal(
+      {open && createPortal(
         <>
-          <div className="fixed inset-0 z-[55] bg-[rgba(34,29,22,0.32)] desk:hidden" aria-hidden="true" onClick={() => setOpen(false)} />
+          {narrow && <div className="fixed inset-0 z-[55] bg-[rgba(34,29,22,0.32)]" aria-hidden="true" onClick={() => setOpen(false)} />}
           <div ref={sheet} role="menu" aria-label={`פעולות על שורה ${lineNo}`}
-               className="absolute bottom-[calc(100%+6px)] end-0 z-30 grid w-[300px] border border-line bg-surface p-1.5 shadow-[var(--pop-shadow)]
-                          phone:fixed phone:inset-x-0 phone:bottom-0 phone:z-[56] phone:w-auto phone:border-x-0 phone:border-b-0 phone:px-3 phone:pb-[calc(12px+env(safe-area-inset-bottom,0px))] phone:pt-2">
-            <div className="flex items-center justify-between px-2.5 pb-1 desk:hidden">
-              <b className="text-[17px]">פעולות על שורה <span className="num">{lineNo}</span></b>
-              <button type="button" className="btn btn-quiet btn-icon" onClick={() => setOpen(false)} aria-label="סגור"><X {...ICON} /></button>
-            </div>
+               style={narrow ? undefined : { top: pos?.top ?? -9999, insetInlineEnd: pos?.end ?? 0, visibility: pos ? "visible" : "hidden" }}
+               className={narrow
+                 ? "fixed inset-x-0 bottom-0 z-[56] grid max-h-[88dvh] overflow-auto border-t border-line bg-surface px-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-2 shadow-[var(--pop-shadow)]"
+                 : "fixed z-[56] grid w-[300px] border border-line bg-surface p-1.5 shadow-[var(--pop-shadow)]"}>
+            {narrow && (
+              <div className="flex items-center justify-between px-2.5 pb-1">
+                <b className="text-[17px]">פעולות על שורה <span className="num">{lineNo}</span></b>
+                <button type="button" className="btn btn-quiet btn-icon" onClick={() => setOpen(false)} aria-label="סגור"><X {...ICON} /></button>
+              </div>
+            )}
             {items.map((it, i) => it === "sep" ? <hr key={i} className="my-1 border-line" /> : (
               <button key={i} role="menuitem" disabled={it.disabled} title={it.hint}
                       className={`flex min-h-11 items-center gap-3 px-2.5 text-start hover:bg-accent-tint disabled:opacity-40 phone:min-h-12 ${it.danger ? "text-danger" : ""}`}
@@ -1052,36 +1071,8 @@ function MoreMenu({ items, region, onRegion, lineNo, compact = false, extra }: {
               </select>
             </label>
           </div>
-        </>
-        , document.body) : (
-        <>
-          <div className="fixed inset-0 z-[55] bg-[rgba(34,29,22,0.32)] desk:hidden" aria-hidden="true" onClick={() => setOpen(false)} />
-          <div ref={sheet} role="menu" aria-label={`פעולות על שורה ${lineNo}`}
-               className="absolute bottom-[calc(100%+6px)] end-0 z-30 grid w-[300px] border border-line bg-surface p-1.5 shadow-[var(--pop-shadow)]
-                          phone:fixed phone:inset-x-0 phone:bottom-0 phone:z-[56] phone:w-auto phone:border-x-0 phone:border-b-0 phone:px-3 phone:pb-[calc(12px+env(safe-area-inset-bottom,0px))] phone:pt-2">
-            <div className="flex items-center justify-between px-2.5 pb-1 desk:hidden">
-              <b className="text-[17px]">פעולות על שורה <span className="num">{lineNo}</span></b>
-              <button type="button" className="btn btn-quiet btn-icon" onClick={() => setOpen(false)} aria-label="סגור"><X {...ICON} /></button>
-            </div>
-            {items.map((it, i) => it === "sep" ? <hr key={i} className="my-1 border-line" /> : (
-              <button key={i} role="menuitem" disabled={it.disabled} title={it.hint}
-                      className={`flex min-h-11 items-center gap-3 px-2.5 text-start hover:bg-accent-tint disabled:opacity-40 phone:min-h-12 ${it.danger ? "text-danger" : ""}`}
-                      onClick={() => { setOpen(false); it.onClick(); }}>
-                {it.icon}<span className="min-w-0 flex-1">{it.label}</span>{it.hint === "Ctrl+Z" && <span className="eyebrow text-[13px] phone:hidden" dir="ltr">Ctrl+Z</span>}
-              </button>
-            ))}
-            {extra && <><hr className="my-1 border-line" /><div className="grid gap-1.5 px-2.5 py-1.5"><span className="text-[13px] text-muted">תצוגת הסריקה</span>{extra}</div></>}
-            <hr className="my-1 border-line" />
-            <label className="flex min-h-11 items-center gap-3 px-2.5 phone:min-h-12" title="כותרת, מספר עמוד ומילת קישור לא נכנסים לתעתוק הרציף">
-              <Tag {...ICON} /><span className="whitespace-nowrap">סוג השורה</span>
-              <select className="min-w-0 flex-1 border border-line bg-paper px-2 py-1.5 text-[15px] text-ink" value={region}
-                      onChange={(e) => { onRegion(e.target.value as Region); setOpen(false); }}>
-                {(Object.keys(REGION_LABEL) as Region[]).map((r) => <option key={r} value={r}>{REGION_LABEL[r]}</option>)}
-              </select>
-            </label>
-          </div>
-        </>
-      ))}
+        </>,
+        document.body)}
     </div>
   );
 }
