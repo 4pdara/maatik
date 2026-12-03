@@ -1,0 +1,28 @@
+name: storage-report
+
+# Read-only: space used in the Volume, per folder and per manuscript (engine/scripts/storage_report.py).
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "engine/scripts/storage_report.py"
+      - ".github/workflows/storage-report.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/storage_report.py
