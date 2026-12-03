@@ -1,0 +1,37 @@
+name: mark-stray
+
+# Marks pieces of signatures and blots as "not text" on pages already read and not worked on
+# (engine/scripts/mark_stray_lines.py). Numbers only. Run by hand.
+
+on:
+  workflow_dispatch:
+    inputs:
+      slugs:
+        description: "manuscripts, comma-separated"
+        required: true
+      dry:
+        description: "only count, change nothing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  mark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: |
+          ARGS="--slug ${{ inputs.slugs }}"
+          if [ "${{ inputs.dry }}" = "true" ]; then ARGS="$ARGS --dry"; fi
+          modal run engine/scripts/mark_stray_lines.py $ARGS

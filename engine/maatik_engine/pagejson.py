@@ -32,6 +32,20 @@ NOT_TEXT = ("decoration",)
 # A found "line" narrower than this share of the page with at most this many letters read is noise.
 NOISE_MAX_WIDTH = 0.10
 NOISE_MAX_LETTERS = 2
+# Pieces of signatures, flourishes and blots under or beside the writing (measured on a letter
+# whose 12 real lines are followed by 31 such "lines" of 3-14 letters, 3-15% of the page wide):
+# a line is a stray mark when, measured against the page's real lines (those with at least
+# STRAY_REF_LETTERS letters), it is narrower than STRAY_MAX_REL_WIDTH of their median width,
+# has at most STRAY_MAX_LETTERS letters and does not start at their right edge (within
+# STRAY_ALIGN of the page width). Kept as text all the same: anything above the first real line
+# (a heading, a page number, a ב"ה), and a piece inside the block that ends where the lines end
+# or sits at the height of a real line (a line split by a window). Measured on every page in the Volume against the lines people
+# had approved (see STATUS.md).
+STRAY_REF_LETTERS = 20
+STRAY_MIN_REFS = 2
+STRAY_MAX_REL_WIDTH = 0.20
+STRAY_MAX_LETTERS = 14
+STRAY_ALIGN = 0.015
 UNSURE_BELOW = 0.8
 
 ET.register_namespace("", ALTO_NS)
@@ -187,6 +201,7 @@ def from_kraken_alto(alto_xml: str | bytes, image_file: str, model_version: str)
         xs = [p[0] for p in (l["boundary"] or l["baseline"])] or [0]
         if (max(xs) - min(xs)) < NOISE_MAX_WIDTH * W and len(l["engine_text"].replace(" ", "")) <= NOISE_MAX_LETTERS:
             l["region"] = "decoration"
+    mark_stray_lines(lines, W)
     # Kraken orders lines top to bottom, interleaving side-by-side columns.
     lines = reading_order(lines)
     return {
@@ -199,6 +214,62 @@ def from_kraken_alto(alto_xml: str | bytes, image_file: str, model_version: str)
         },
         "lines": lines,
     }
+
+
+def mark_stray_lines(lines: list[dict], page_width: float) -> int:
+    """Mark as "decoration" the lines that are pieces of signatures, flourishes or blots (see
+    stray_marks), among those not marked already. Returns how many were marked."""
+    rows = [l for l in lines if l.get("region") != "decoration"]
+    boxes = []
+    for l in rows:
+        pts = l.get("boundary") or l.get("baseline") or []
+        boxes.append([min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)]
+                     if pts else None)
+    letters = [len((l.get("engine_text") or "").replace(" ", "")) for l in rows]
+    hit = stray_marks(boxes, letters, page_width)
+    for i in hit:
+        rows[i]["region"] = "decoration"
+    return len(hit)
+
+
+def stray_marks(boxes: list, letters: list[int], page_width: float) -> list[int]:
+    """Indexes of found "lines" that are pieces of signatures, flourishes or blots (see
+    STRAY_*). boxes are [x0, y0, x1, y1] (or None), letters the count read in each line."""
+    refs = [i for i, b in enumerate(boxes) if b and letters[i] >= STRAY_REF_LETTERS]
+    if len(refs) < STRAY_MIN_REFS:
+        return []
+
+    def median(v):
+        v = sorted(v)
+        n = len(v)
+        return v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2
+
+    ref_w = median([boxes[i][2] - boxes[i][0] for i in refs])
+    ref_start = median([boxes[i][2] for i in refs])  # Hebrew: a line starts at its right edge
+    ref_end = median([boxes[i][0] for i in refs])
+    ref_bottom = max(boxes[i][3] for i in refs)
+    ref_top = min(boxes[i][1] for i in refs)
+    out = []
+    for i, b in enumerate(boxes):
+        if not b or i in refs or letters[i] > STRAY_MAX_LETTERS:
+            continue
+        if b[2] - b[0] >= STRAY_MAX_REL_WIDTH * ref_w:
+            continue
+        cy = (b[1] + b[3]) / 2
+        if cy < ref_top:  # above the writing: a heading, a page number, a ב"ה
+            continue
+        if abs(b[2] - ref_start) <= STRAY_ALIGN * page_width:  # starts where the lines start
+            continue
+        if cy <= ref_bottom:
+            # Inside the block, ending where the lines end, or at the height of a real line: a
+            # piece of a line (split by a window or a gap in the writing), so text.
+            if abs(b[0] - ref_end) <= STRAY_ALIGN * page_width:
+                continue
+            h = b[3] - b[1]
+            if any(min(b[3], boxes[k][3]) - max(b[1], boxes[k][1]) >= 0.5 * h for k in refs):
+                continue
+        out.append(i)
+    return out
 
 
 # ---------------------------------------------------------------- to ALTO

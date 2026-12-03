@@ -49,3 +49,32 @@ def test_specks_are_marked_not_text_and_go_last():
     regions = [(l["engine_text"], l["region"]) for l in page["lines"]]
     assert regions[:3] == [("שלום עולם הזה", "main"), ("ועוד שורה ארוכה", "main"), ("סוף הקטע", "main")]
     assert [r for _, r in regions[3:]] == ["decoration", "decoration"]
+
+
+def _stray(pct_rows):
+    """pct_rows: (x0, y0, x1, y1, letters) in percent of a 100-wide page."""
+    from maatik_engine.pagejson import stray_marks
+    return stray_marks([r[:4] for r in pct_rows], [r[4] for r in pct_rows], 100.0)
+
+
+def test_signature_pieces_under_a_letter_are_stray():
+    # Measured on a letter (Iggerot 1, page 2): 12 real lines, then pieces of signatures.
+    real = [(10.2 + (i % 2) * 0.5, 9.7 + 2.2 * i, 89.6, 12.6 + 2.2 * i, 80) for i in range(11)]
+    real.append((36.7, 34.0, 89.9, 37.3, 58))
+    junk = [(79.2, 37.6, 83.7, 41.0, 3), (45.2, 37.2, 58.1, 40.6, 13), (48.7, 58.0, 63.7, 61.1, 14),
+            (78.3, 58.8, 87.6, 61.0, 8), (9.4, 40.1, 16.7, 43.8, 6), (29.5, 36.1, 35.7, 39.1, 4)]
+    assert _stray(real + junk) == list(range(12, 18))
+
+
+def test_short_real_lines_stay_text():
+    # Measured (Iggerot 2, page 14): ends of paragraphs start at the block's right edge.
+    real = [(5.0, 4.4 + 2 * i, 36.1, 7.6 + 2 * i, 66) for i in range(10)]
+    short = [(28.2, 12.9, 36.2, 15.7, 14), (30.0, 30.0, 36.1, 33.3, 14)]
+    above = [(48.0, 0.5, 52.0, 2.5, 3)]  # a ב"ה above the writing
+    piece_end = [(5.0, 10.6, 9.0, 12.0, 3)]  # end of a line split by a window, at the left edge
+    piece_mid = [(15.0, 20.5, 20.0, 23.4, 5)]  # inside the block at a real line's height
+    assert _stray(real + short + above + piece_end + piece_mid) == []
+
+
+def test_no_rule_without_enough_real_lines():
+    assert _stray([(8.5, 36.9, 97.4, 69.8, 51), (59.4, 63.0, 88.8, 100.0, 15), (10, 80, 14, 90, 3)]) == []
