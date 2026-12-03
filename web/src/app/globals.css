@@ -232,4 +232,14 @@ body {
     .mscard-scan { aspect-ratio: auto; height: 100%; min-height: 112px; border-bottom: 0; border-inline-start: 1px solid var(--line); order: 2; }
     .msmenu-item { min-height: 52px; }
   }
+
+  /* a table that on a phone becomes one small card per row, each value with its column's name (data-k) */
+  @variant phone {
+    .vtable, .vtable tbody, .vtable tr, .vtable td { display: block; }
+    .vtable thead { display: none; }
+    .vtable tr { border: 1px solid var(--line); margin-bottom: 8px; padding: 6px 12px; }
+    .vtable td { display: flex; justify-content: space-between; gap: 14px; border: 0; padding: 4px 0; text-align: start; }
+    .vtable td::before { content: attr(data-k); flex: none; color: var(--ink-muted); font-size: 14px; }
+  }
 }
+
