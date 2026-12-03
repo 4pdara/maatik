@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
+import { Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { EngineError, exportUrl, getPage, imageUrl, newLineId, rereadLineBox, savePage, waitForJob } from "@/lib/api";
 import { clampPoint, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
@@ -62,7 +62,11 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const [drawing, setDrawing] = useState<Point[] | null>(null);
   // Fixing the lines the engine found: merge the active line with one the person picks,
   // or cut it in two where the person clicks on the scan.
-  const [tool, setTool] = useState<"merge" | "split" | null>(null);
+  const [tool, setTool] = useState<"merge" | "split" | "order" | null>(null);
+  /** Putting lines in order by clicking them: the line the new order continues from (null: the
+   *  top of the page), and the lines clicked so far, in order. */
+  const [orderFrom, setOrderFrom] = useState<string | null>(null);
+  const [placed, setPlaced] = useState<string[]>([]);
   // Changing the active line's box on the scan; the engine then reads that line again.
   const [boxEdit, setBoxEdit] = useState<{ id: string; box: Box4 } | null>(null);
   const [boxBusy, setBoxBusy] = useState(false);
@@ -240,6 +244,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     if (!prev) { toast.show("אין מה לבטל."); return; }
     lastEdited.current = null;
     change(prev, { record: false });
+    if (tool === "order") setPlaced((ps) => ps.slice(0, -1));
     if (!prev.some((l) => l.id === activeId)) setActiveId(prev[0]?.id ?? null);
     toast.show("בוטל.");
   }
@@ -414,6 +419,27 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     focusField();
     toast.show("השורה פוצלה לשתיים. בדוק את הטקסט של כל חלק. Ctrl+Z מבטל.", 6000);
   }
+  /** Put the lines in reading order by clicking them, from the given line on (null: from the top). */
+  function startOrder(fromId: string | null) {
+    setMode("side");
+    setDrawing(null);
+    setBoxEdit(null);
+    setOrderFrom(fromId);
+    setPlaced([]);
+    setTool("order");
+  }
+  /** The clicked line comes right after the last line placed. The others keep their order. */
+  function placeNext(id: string) {
+    if (placed.includes(id) || id === orderFrom) { toast.show("השורה הזו כבר במקומה. לחץ על השורה שבאה אחריה."); return; }
+    const last = placed[placed.length - 1] ?? orderFrom;
+    const rest = lines.filter((l) => l.id !== id);
+    const at = last ? rest.findIndex((l) => l.id === last) + 1 : 0;
+    const moved = lines.find((l) => l.id === id)!;
+    const next = [...rest.slice(0, at), moved, ...rest.slice(at)].map((l, i) => ({ ...l, order: i }));
+    change(next);
+    setPlaced([...placed, id]);
+    setActiveId(id);
+  }
   function startTool(t: "merge" | "split") {
     if (t === "split") setMode("side");
     setDrawing(null);
@@ -467,6 +493,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   }
   const pickLine = (id: string) => {
     if (tool === "merge") { mergeWith(id); return; }
+    if (tool === "order") { placeNext(id); return; }
     setActiveId(id); lastEdited.current = null; focusField();
   };
 
@@ -575,19 +602,33 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     line: active!, index: idx, total: lines.length,
     onApprove: approve, onUnsure: leaveUnsure, onPrev: () => go(idx - 1), onMissing: startDrawing, onDelete: remove,
     onRegion: setRegion, onUndo: undo, onMergeNext: mergeNext, onMergePick: () => startTool("merge"),
-    onSplit: () => startTool("split"), onBox: startBox, windowHint,
+    onSplit: () => startTool("split"), onBox: startBox, onOrder: () => startOrder(active?.id ?? null), windowHint,
     // Select the word now (not a frame later), so the first key typed already replaces it.
     onPickWord: (span: [number, number]) => { field.current?.focus({ preventScroll: true }); field.current?.setSelectionRange(span[0], span[1]); },
   };
   const pageTools = page && (
     <PageTools pending={pending.length} doubt={pendingDoubt} confirm={confirmPage}
                onAsk={() => setConfirmPage(true)} onCancel={() => setConfirmPage(false)}
-               onApprove={approvePage} onNextDoubt={nextDoubt}
+               onApprove={approvePage} onNextDoubt={nextDoubt} onOrder={() => startOrder(null)}
                layoutChecked={!!page.layout_checked} onLayoutChecked={setLayoutChecked} />
   );
   const toolBanners = (
     <>
-      {tool && (
+      {tool === "order" && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border border-accent bg-accent-tint px-3 py-2 text-[15px]" role="status">
+          <span className="min-w-0 flex-[1_1_260px]">
+            <b className="font-semibold">סידור השורות:</b>{" "}
+            {!(placed[placed.length - 1] ?? orderFrom)
+              ? "לחץ, בסריקה או ברשימה, על השורה הראשונה בעמוד, ואחריה על השנייה, לפי סדר הקריאה."
+              : <>לחץ, בסריקה או ברשימה, על השורה שבאה אחרי שורה <span className="num">{lines.findIndex((l) => l.id === (placed[placed.length - 1] ?? orderFrom)) + 1}</span>, ואחריה על הבאה.</>}
+            {placed.length > 0 && <> סודרו <span className="num">{placed.length}</span>.</>}
+            {" "}שורות שלא תלחץ עליהן יבואו אחרי, באותו סדר.
+          </span>
+          <button className="btn btn-primary" onClick={() => { setTool(null); toast.show("הסדר נשמר."); }}><Check {...ICON} /> סיום</button>
+          <button className="link" onClick={undo} disabled={placed.length === 0}>בטל לחיצה</button>
+        </div>
+      )}
+      {tool && tool !== "order" && (
         <div className="flex flex-wrap items-center gap-3 border border-accent bg-accent-tint px-3 py-2 text-[15px]" role="status">
           <span>{tool === "merge"
             ? "לחץ על השורה שצריך לאחד עם השורה המסומנת, בסריקה או ברשימה."
@@ -715,7 +756,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       )}
 
       {page && mode === "side" && (
-        <main className="gutter grid min-h-0 flex-1 grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] gap-7 py-4 max-lg:grid-cols-1 lg:grid-rows-[minmax(0,1fr)]">
+        <main className={`gutter grid min-h-0 flex-1 grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] gap-7 py-4 max-lg:grid-cols-1 lg:grid-rows-[minmax(0,1fr)] ${tool === "order" ? "bars:pb-[80px]" : ""}`}>
           <section className="flex min-h-0 min-w-0 flex-col gap-3 max-lg:h-[48dvh]" aria-label="הסריקה">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <ViewSwitch view={view} onChange={changeView} />
@@ -737,7 +778,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             </div>
             {toolBanners}
             <ScanView src={scanSrc} width={page.image.width} height={page.image.height} lines={lines}
-                      activeId={activeId} zoom={zoom} showOrder={showOrder} drawing={drawing ?? (tool === "split" ? [] : null)} frameRef={scanBox}
+                      activeId={activeId} zoom={zoom} showOrder={showOrder || tool === "order"} drawing={drawing ?? (tool === "split" ? [] : null)} frameRef={scanBox}
                       onPick={pickLine} onPoint={(pt) => (tool === "split" ? splitAt(pt) : addPoint(pt))}
                       box={boxEdit && boxEdit.id === activeId ? boxEdit.box : null}
                       onBox={(b) => setBoxEdit((x) => (x ? { ...x, box: b } : x))} />
@@ -767,6 +808,16 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         </main>
       )}
 
+      {tool === "order" && (
+        <div className="order-bar" role="group" aria-label="סידור השורות">
+          <span className="min-w-0 flex-1">
+            לחץ על השורה שבאה אחרי שורה <span className="num">{lines.findIndex((l) => l.id === (placed[placed.length - 1] ?? orderFrom)) + 1 || "—"}</span>
+            {placed.length > 0 && <> · סודרו <span className="num">{placed.length}</span></>}
+          </span>
+          <button className="btn" onClick={undo} disabled={placed.length === 0}>בטל לחיצה</button>
+          <button className="btn btn-primary" onClick={() => { setTool(null); toast.show("הסדר נשמר."); }}><Check {...ICON} /> סיום</button>
+        </div>
+      )}
       {searchOpen !== null && (
         <SearchDialog slug={slug} pageNo={pageNo} initial={searchOpen} onClose={() => { setSearchOpen(null); focusField(); }}
                       beforeReplace={flush}
@@ -912,11 +963,11 @@ const keep = (e: React.MouseEvent) => e.preventDefault();
 /** Under the field: the words to look at, what the model read, and the actions. The primary
  *  action is always first; rare actions (merge, split, the line's box, its kind, delete) wait
  *  under "more actions". */
-export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, windowHint, onPickWord, fixedBar = false, mobileExtra }: {
+export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, windowHint, onPickWord, fixedBar = false, mobileExtra }: {
   line: Line; index: number; total: number;
   onApprove: () => void; onUnsure: () => void; onPrev: () => void;
   onMissing: () => void; onDelete: () => void; onRegion: (r: Region) => void; onUndo: () => void;
-  onMergeNext: () => void; onMergePick: () => void; onSplit: () => void; onBox?: () => void;
+  onMergeNext: () => void; onMergePick: () => void; onSplit: () => void; onBox?: () => void; onOrder?: () => void;
   /** This line is one piece of a line cut by a window in the writing. */
   windowHint?: { numbers: number[]; onMerge: () => void } | null;
   /** Select a word in the field, so typing replaces it. */
@@ -969,6 +1020,7 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
           { label: "אחד עם שורה שאבחר", icon: <Combine {...ICON} />, onClick: onMergePick },
           { label: "פצל לשתיים", icon: <Scissors {...ICON} />, onClick: onSplit },
           ...(onBox ? [{ label: "התאם את גבולות השורה", icon: <Crop {...ICON} />, onClick: onBox, hint: "מילה נשארה מחוץ לשורה? המנוע יקרא אותה מחדש" }] : []),
+          ...(onOrder ? [{ label: "סדר את השורות מכאן", icon: <ListOrdered {...ICON} />, onClick: onOrder, hint: "השורות לא בסדר? לוחצים עליהן לפי סדר הקריאה" }] : []),
           "sep",
           { label: "בטל את הפעולה האחרונה", icon: <Undo2 {...ICON} />, onClick: onUndo, hint: "Ctrl+Z" },
           "sep",
@@ -990,6 +1042,7 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
           { label: "אחד עם שורה שאבחר", icon: <Combine {...ICON} />, onClick: onMergePick },
           { label: "פצל לשתיים", icon: <Scissors {...ICON} />, onClick: onSplit },
           ...(onBox ? [{ label: "התאם את גבולות השורה", icon: <Crop {...ICON} />, onClick: onBox, hint: "מילה נשארה מחוץ לשורה? המנוע יקרא אותה מחדש" }] : []),
+          ...(onOrder ? [{ label: "סדר את השורות מכאן", icon: <ListOrdered {...ICON} />, onClick: onOrder, hint: "השורות לא בסדר? לוחצים עליהן לפי סדר הקריאה" }] : []),
           "sep",
           { label: "בטל את הפעולה האחרונה", icon: <Undo2 {...ICON} />, onClick: onUndo, hint: "Ctrl+Z" },
           "sep",
@@ -1206,8 +1259,8 @@ function PageText({ lines, activeId, onPick }: { lines: Line[]; activeId: string
 }
 
 /** Page-wide actions: jump between the words the engine was unsure of, and approve what is left. */
-function PageTools({ pending, doubt, confirm, onAsk, onCancel, onApprove, onNextDoubt, layoutChecked, onLayoutChecked }: {
-  pending: number; doubt: number; confirm: boolean;
+function PageTools({ pending, doubt, confirm, onAsk, onCancel, onApprove, onNextDoubt, onOrder, layoutChecked, onLayoutChecked }: {
+  pending: number; doubt: number; confirm: boolean; onOrder: () => void;
   onAsk: () => void; onCancel: () => void; onApprove: () => void; onNextDoubt: () => void;
   layoutChecked: boolean; onLayoutChecked: (on: boolean) => void;
 }) {
@@ -1231,6 +1284,9 @@ function PageTools({ pending, doubt, confirm, onAsk, onCancel, onApprove, onNext
       </button>
       <button className="btn" onClick={onAsk} disabled={pending === 0}>
         <CheckCheck {...ICON} /> אשר את כל העמוד
+      </button>
+      <button className="btn" onClick={onOrder} title="לוחצים על השורות לפי סדר הקריאה הנכון, מהראשונה">
+        <ListOrdered {...ICON} /> סדר את השורות
       </button>
       <label className="inline-flex cursor-pointer items-center gap-2 text-[15px]"
              title="סמן אחרי שתיקנת את השורות בעמוד: איחוד, פיצול, הוספה, מחיקה וסוגי שורות. עמודים כאלה ילמדו את מודל זיהוי השורות.">
@@ -1267,7 +1323,7 @@ const KEYS: [string[][], string][] = [
   [[["Alt", "3"]], "למילה המסופקת הבאה"],
   [[["Alt", "F"]], "חיפוש והחלפה בכל כתב היד"],
   [[["Ctrl", "Z"]], "בטל את הפעולה האחרונה (מחוץ לשדה העריכה)"],
-  [[["Esc"]], "בטל כלי פתוח (איחוד, פיצול, גבולות שורה, הוספת שורה)"],
+  [[["Esc"]], "בטל כלי פתוח (איחוד, פיצול, גבולות שורה, הוספת שורה, סידור השורות)"],
   [[["←"], ["→"], ["↑"], ["↓"]], "בגבולות שורה: הזז את הידית שנבחרה (עם Shift: צעד גדול)"],
   [[["?"]], "החלון הזה"],
 ];

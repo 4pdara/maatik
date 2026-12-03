@@ -173,6 +173,14 @@ body {
   .phone-bar .btn { min-height: 52px; padding-inline: 0; }
   .phone-bar .btn-primary { font-size: 17px; }
   }
+  /* the editor's "put the lines in order" bar, above the bottom bar */
+  .order-bar { display: none; }
+  @variant bars { .order-bar {
+    position: fixed; inset-inline: 0; bottom: calc(60px + env(safe-area-inset-bottom, 0px)); z-index: 39;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    padding: 8px max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px));
+    background: var(--accent-tint); border-top: 1px solid var(--accent); font-size: 15px;
+  } }
   .mobile-nav-spacer { display: none; }
   @variant bars { .mobile-nav-spacer { display: block; height: calc(76px + env(safe-area-inset-bottom, 0px)); } }
   @variant phone { .btn { min-height: 48px; } }
