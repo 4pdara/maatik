@@ -213,3 +213,15 @@ def test_pasted_page_transcription_goes_on_its_lines():
     info = tr.apply_page(p, pasted)
     assert [l["text"] for l in p["lines"]] == chunks[0]
     assert info["approved"] + info["suggested"] == 6 and info["numbering"] == 1 and info["marks_removed"] == 2
+
+
+def test_a_short_page_goes_into_the_part_of_the_text_no_other_page_took():
+    chunks = _chunks(n_pages=3)
+    short = ["שלמה גדלה תקמב"]  # too short to look for in the whole text
+    parts = [chunks[0], short, chunks[1], chunks[2]]
+    truth = " ".join(" ".join(ls) for ls in parts)
+    scanned = [3, 1, 0, 2]  # page 2 is the short one, and the order is scrambled
+    pages = [(n + 1, page([line(i, t, 100 + 50 * i) for i, t in enumerate(parts[c])])) for n, c in enumerate(scanned)]
+    order, where = tr.text_order(pages, tr.normalize(truth))
+    assert order == [3, 2, 4, 1]
+    assert where[1]["placed"] == "gap"

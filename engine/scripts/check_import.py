@@ -21,6 +21,26 @@ image = (modal.Image.debian_slim(python_version="3.12")
 volume = modal.Volume.from_name("maatik-data")
 
 
+def _line_cer(pages: list[dict]) -> dict:
+    """How far each line's text is from what the engine read on it (numbers only): a line that
+    got its own text is about as far as the engine's errors; one that got another line's text
+    is far (over 60%)."""
+    from maatik_engine.metrics import edit_distance, normalize
+
+    cers = []
+    for p in pages:
+        for l in (p or {}).get("lines", []):
+            if l.get("region") != "main" or l.get("source") != "engine" or not l.get("engine_text"):
+                continue
+            ref, hyp = normalize(l["text"]), normalize(l["engine_text"])
+            if ref == hyp:
+                continue
+            cers.append(edit_distance(hyp, ref) / max(len(ref), 1))
+    cers.sort()
+    return {"lines": len(cers), "median": round(cers[len(cers) // 2], 3) if cers else None,
+            "over_60pct": sum(c > 0.6 for c in cers)}
+
+
 @app.function(image=image, volumes={DATA.as_posix(): volume}, cpu=CPU, memory=MEMORY_MIB, timeout=900)
 def check() -> dict:
     from rapidfuzz import fuzz
@@ -73,12 +93,15 @@ def check() -> dict:
             for l in p["lines"]:
                 if l.get("source") == "engine" and l.get("engine_text") is not None:
                     l["text"], l["status"] = l["engine_text"], "pending"
-        again = tr.apply(copy.deepcopy(pages), text, skip=frozenset(skip))
+        again_pages = copy.deepcopy(pages)
+        again = tr.apply(again_pages, text, skip=frozenset(skip))
         main, _, _ = tr.clean(text, frozenset(skip))
         _, where = tr.text_order(pages, main)
         out_again = {"page_order": again["page_order"], "reordered": again["reordered"],
                      "not_found": again["pages_not_found"], "totals": again["totals"],
-                     "where": [{k: w[k] for k in ("page", "share", "margin", "found")} for w in where]}
+                     "where": [{k: w.get(k) for k in ("page", "share", "margin", "found", "placed", "gap_share")} for w in where],
+                     "line_cer": _line_cer([p for _, p in again_pages]), "line_cer_stored": _line_cer(
+                         [load_json(ms / "pages" / f"{n:04d}.json") for n in page_numbers(ms)])}
         out[ms.name] = {"again": out_again, "name": m.get("name"), "file_paragraphs": len(paras), "skipped": sorted(skip),
                         "pages": rows, "totals": rep.get("totals")}
     secs = time.time() - t0

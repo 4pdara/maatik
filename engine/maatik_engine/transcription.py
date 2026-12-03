@@ -112,59 +112,103 @@ _FOUND_SHARE = 0.15     # at least this share of the page's letter triples in it
 _FOUND_MARGIN = 1.35    # and this many times more than in the best window elsewhere
 
 
+class _Index:
+    """Letter triples of the transcription (spaces left out, so the engine's spacing does not
+    matter), with where each one is."""
+
+    def __init__(self, main: str):
+        self.pos, flat = [], []
+        for i, ch in enumerate(main):
+            if ch != " ":
+                self.pos.append(i)
+                flat.append(ch)
+        self.flat = "".join(flat)
+        self.at: dict[str, list[int]] = {}
+        for k in range(len(self.flat) - _GRAM + 1):
+            self.at.setdefault(self.flat[k:k + _GRAM], []).append(k)
+        self.common = max(30, len(self.flat) // 400)
+
+    def hits(self, text: str) -> tuple[list[int], int, int]:
+        """(sorted places in the transcription, as positions in `main`, of the page's triples;
+        how many distinct triples the page has; its length without spaces)."""
+        t = normalize(text).replace(" ", "")
+        grams = {t[k:k + _GRAM] for k in range(len(t) - _GRAM + 1)}
+        places = sorted(self.pos[p] for g in grams for p in self.at.get(g, ()) if len(self.at[g]) <= self.common)
+        return places, len(grams), len(t)
+
+
+def _best_window(hits: list[int], width: int) -> tuple[int, int, int]:
+    """(hits in the best window of `width`, its start, hits in the best window not overlapping it)."""
+    best, best_at, j, counts = 0, 0, 0, []
+    for i, h in enumerate(hits):
+        while hits[j] < h - width:
+            j += 1
+        counts.append((hits[j], i - j + 1))
+        if i - j + 1 > best:
+            best, best_at = i - j + 1, hits[j]
+    elsewhere = max((c for at, c in counts if at > best_at + width or at + width < best_at), default=0)
+    return best, best_at, elsewhere
+
+
 def locate_pages(page_texts: list[str], main: str) -> list[dict]:
     """Where each page's text (what the engine read) sits in the transcription.
 
-    Letter triples (spaces left out, so the engine's spacing does not matter) of the page are
-    looked up in the transcription; the window of the page's length with the most of them is
-    where the page is. A page counts as found when that window has a fair share of its triples
-    and clearly more than any window that does not overlap it. Returns, per page, {"start"
-    (position in `main`, or None), "share", "margin", "found"}."""
-    pos, flat = [], []
-    for i, ch in enumerate(main):
-        if ch != " ":
-            pos.append(i)
-            flat.append(ch)
-    flat = "".join(flat)
-    index: dict[str, list[int]] = {}
-    for k in range(len(flat) - _GRAM + 1):
-        index.setdefault(flat[k:k + _GRAM], []).append(k)
-    common = max(30, len(flat) // 400)
+    The page's letter triples are looked up in the transcription; the window of the page's
+    length with the most of them is where the page is. A page counts as found when that window
+    has a fair share of its triples and clearly more than any window that does not overlap it.
+    Returns, per page, {"start" (position in `main`), "end", "share", "margin", "found"}."""
+    idx = _Index(main)
     out = []
     for text in page_texts:
-        t = normalize(text).replace(" ", "")
-        grams = {t[k:k + _GRAM] for k in range(len(t) - _GRAM + 1)}
-        hits = sorted(p for g in grams for p in index.get(g, ()) if len(index[g]) <= common)
-        if len(t) < 20 or not hits or not flat:
-            out.append({"start": None, "share": 0.0, "margin": 0.0, "found": False})
+        hits, grams, length = idx.hits(text)
+        if length < 20 or not hits:
+            out.append({"start": None, "end": None, "share": 0.0, "margin": 0.0, "found": False})
             continue
-        width = max(int(len(t) * 1.15), 30)
-        best, best_at, j = 0, 0, 0
-        counts = []  # (window start, hits in it)
-        for i, h in enumerate(hits):
-            while hits[j] < h - width:
-                j += 1
-            counts.append((hits[j], i - j + 1))
-            if i - j + 1 > best:
-                best, best_at = i - j + 1, hits[j]
-        elsewhere = max((c for at, c in counts if at > best_at + width or at + width < best_at), default=0)
-        share = best / max(len(grams), 1)
-        margin = best / max(elsewhere, 1)
-        out.append({"start": pos[min(best_at, len(pos) - 1)], "share": round(share, 3),
+        width = max(int(length * 1.15), 30)
+        best, best_at, elsewhere = _best_window(hits, width)
+        share, margin = best / max(grams, 1), best / max(elsewhere, 1)
+        out.append({"start": best_at, "end": best_at + int(length * 1.15), "share": round(share, 3),
                     "margin": round(margin, 2), "found": share >= _FOUND_SHARE and margin >= _FOUND_MARGIN})
     return out
 
 
 def text_order(pages: list[tuple[int, dict]], main: str) -> tuple[list[int], list[dict]]:
-    """The pages in the order their text comes in the transcription. A page that was not found
-    keeps its place after the page numbered before it. Returns (page numbers in text order,
-    where each page was found, in page-number order)."""
+    """The pages in the order their text comes in the transcription.
+
+    First the pages whose place is clear (locate_pages). Then each other page goes into the part
+    of the transcription that no placed page took (a gap) where most of its triples are: a short
+    page is hard to find in the whole text, but easy among the few parts left. A page that fits
+    no gap keeps its place after the page numbered before it. Returns (page numbers in text
+    order, where each page was found, in page-number order; "placed": "text", "gap" or "number")."""
     texts = [" ".join(l.get("engine_text") or l["text"] for l in sorted(p["lines"], key=lambda l: l["order"])
                       if l["region"] == "main") for _, p in pages]
     found = locate_pages(texts, main)
+    spans = sorted((f["start"], f["end"]) for f in found if f["found"])
+    gaps, at = [], 0
+    for a, b in spans:
+        if a - at >= 20:
+            gaps.append((at, a))
+        at = max(at, b)
+    if len(main) - at >= 20:
+        gaps.append((at, len(main)))
+    idx = _Index(main) if gaps else None
     keys, last = [], -1.0
-    for (n, _), f in zip(pages, found):
-        last = float(f["start"]) if f["found"] else last + 1e-3
+    for (n, _), text, f in zip(pages, texts, found):
+        if f["found"]:
+            f["placed"], last = "text", float(f["start"])
+        else:
+            best = None
+            if idx:
+                hits, grams, _ = idx.hits(text)
+                for a, b in gaps:
+                    inside = [h for h in hits if a <= h < b]
+                    share = len(inside) / max(grams, 1)
+                    if share >= _FOUND_SHARE and (best is None or share > best[0]):
+                        best = (share, inside[len(inside) // 2] if inside else a)
+            if best:
+                f["placed"], f["gap_share"], last = "gap", round(best[0], 3), float(best[1])
+            else:
+                f["placed"], last = "number", last + 1e-3
         keys.append((last, n))
     return [n for _, n in sorted(keys)], [{"page": n, **f} for (n, _), f in zip(pages, found)]
 
@@ -264,7 +308,7 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
         "totals": {k: sum(p[k] for p in per_page.values())
                    for k in ("lines", "approved", "suggested", "unmatched", "heading", "folio", "catchword")},
         "page_order": in_text, "reordered": in_text != [n for n, _ in pages],
-        "pages_not_found": [w["page"] for w in where if not w["found"]],
+        "pages_not_found": [w["page"] for w in where if w["placed"] == "number"],
         "pages_written": sum(1 for p in per_page.values() if p["written"]),
         "pages_protected": [p["page"] for p in per_page.values() if p["protected"]],
         "model_alone": {"models": models, **score(all_pairs)} if all_pairs else None,
