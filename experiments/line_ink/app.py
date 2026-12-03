@@ -31,7 +31,9 @@ def ink(slug: str, n: int) -> dict:
         x0, x1 = max(0, min(p[0] for p in b)), min(W, max(p[0] for p in b))
         y0, y1 = max(0, min(p[1] for p in b)), min(H, max(p[1] for p in b))
         box = dark[y0:y1, x0:x1]
-        rows.append({"n": i + 1, "box": [x0, y0, x1, y1], "w%": round(100 * (x1 - x0) / W), "h_px": y1 - y0,
+        confs = [w["confidence"] for w in l.get("words", []) if w.get("confidence") is not None]
+        rows.append({"n": i + 1, "w%": round(100 * (x1 - x0) / W, 1), "h_px": y1 - y0, "region": l.get("region"),
+                     "conf": round(sum(confs) / len(confs), 2) if confs else None, "words": len(l.get("words", [])),
                      "ink%": round(100 * float(box.mean()), 1) if box.size else None,
                      "letters": len((l.get("engine_text") or "").replace(" ", "")), "status": l.get("status"),
                      "model": l.get("model_version")})

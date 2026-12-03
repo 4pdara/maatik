@@ -25,4 +25,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install modal==1.6.4
-      - run: modal run experiments/line_ink/app.py --pages ms-20261202-3599:5,ms-20261202-3599:4,ms-20261202-3599:16
+      - run: modal run experiments/line_ink/app.py --pages ms-20261202-5fbc:2,ms-20261202-374a:7,ms-20261202-374a:14,ms-20261202-3599:16
