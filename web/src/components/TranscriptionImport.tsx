@@ -11,7 +11,12 @@ interface PageRep {
 }
 export interface ImportReport {
   file: string; at: string; dry_run: boolean;
-  transcription: { chars: number; words: number; notes_in_brackets: number; unused_tail_chars: number; unused_tail_start: string };
+  transcription: {
+    chars: number; words: number; notes_in_brackets: number; unused_tail_chars: number; unused_tail_start: string;
+    /** What was taken out before the alignment (maatik_engine/transcription.clean). */
+    paragraphs?: { i: number; start: string; letters: number; suggest_skip: boolean; skipped: boolean }[];
+    page_numbers?: number; numbering?: number; marks_removed?: number; skipped?: number[];
+  };
   pages: PageRep[];
   totals: { lines: number; approved: number; suggested: number; unmatched: number; heading: number; folio: number; catchword: number };
   pages_written: number; pages_protected: number[];
@@ -33,6 +38,8 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
   const [rep, setRep] = useState<ImportReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Paragraphs left out of the alignment (not on the pages). Null until the first preview. */
+  const [skip, setSkip] = useState<number[] | null>(null);
   const router = useRouter();
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -44,14 +51,24 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
     return () => removeEventListener("keydown", onKey);
   }, [open, busy]);
 
-  async function send(f: File, dryRun: boolean) {
+  async function send(f: File, dryRun: boolean, leaveOut: number[] | null) {
     setBusy(true); setError(null);
     try {
-      const r = await fetch(`/api/engine/v1/manuscripts/${slug}/transcription?filename=${encodeURIComponent(f.name)}&dry_run=${dryRun}`, {
-        method: "POST", headers: { "Content-Type": f.type || "application/octet-stream" }, body: await f.arrayBuffer(),
+      const post = (out: number[]) => fetch(`/api/engine/v1/manuscripts/${slug}/transcription?filename=${encodeURIComponent(f.name)}&dry_run=${dryRun}&skip=${out.join(",")}`, {
+        method: "POST", headers: { "Content-Type": f.type || "application/octet-stream" }, body: f,
       });
-      const data = await r.json().catch(() => ({}));
+      let r = await post(leaveOut ?? []);
+      let data = await r.json().catch(() => ({}));
+      // The first preview: leave out at once what looks like it is not on the pages, and show
+      // the preview without it (the person can bring any of it back).
+      const suggested = (data as ImportReport).transcription?.paragraphs?.filter((p) => p.suggest_skip).map((p) => p.i) ?? [];
+      if (r.ok && leaveOut === null && suggested.length) {
+        r = await post(suggested);
+        data = await r.json().catch(() => ({}));
+        leaveOut = suggested;
+      }
       if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : `שגיאה ${r.status}`);
+      setSkip(leaveOut ?? []);
       setRep(data as ImportReport);
       if (!dryRun) router.refresh();
     } catch (e) {
@@ -61,7 +78,12 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
     }
   }
 
-  function reset() { setFile(null); setRep(null); setError(null); }
+  function reset() { setFile(null); setRep(null); setError(null); setSkip(null); }
+  function toggle(i: number) {
+    if (!file || busy || !skip) return;
+    const next = skip.includes(i) ? skip.filter((x) => x !== i) : [...skip, i];
+    void send(file, true, next);
+  }
 
   if (!open && startOpen) return null;
   if (!open) return <button className="btn" onClick={() => { reset(); setOpen(true); }}><FileUp size={18} strokeWidth={1.5} /> העלה תעתוק</button>;
@@ -79,11 +101,15 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
             קובץ Word או טקסט עם התעתוק של כתב היד, בלי צורך בסימון עמודים או שורות. התעתוק מתחלק לשורות שזוהו בכל העמודים, לפי הסדר.
             שורה שהחלוקה בה ודאית מאושרת ונכנסת לאימון. שורה לא ודאית מקבלת את הטקסט כהצעה, ומחכה שתאשר אותה בעורך.
           </p>
+          <p className="eyebrow m-0">
+            לפני השיבוץ יורדים מהטקסט: פיסוק שהוספת (פסיק, נקודה, נקודה-פסיק, סימני שאלה וקריאה, סוגריים עגולים ו-·), מספרי עמודים בשורה לבד,
+            מספור בתחילת פסקה (א., ב.), מה שבסוגריים מרובעים והערות שוליים. גרש וגרשיים נשארים. הקובץ שלך לא משתנה.
+          </p>
           <div className="flex flex-wrap items-center gap-3">
             <label className={`btn ${file ? "" : "btn-primary"} cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-accent`}>
               <FileUp size={18} strokeWidth={1.5} /> {file ? "בחר קובץ אחר" : "בחר קובץ Word או טקסט"}
               <input type="file" className="sr-only" accept=".docx,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
-                     disabled={busy} onChange={(e) => { const f = e.target.files?.[0] ?? null; setFile(f); setRep(null); setError(null); if (f) void send(f, true); e.target.value = ""; }} />
+                     disabled={busy} onChange={(e) => { const f = e.target.files?.[0] ?? null; setFile(f); setRep(null); setError(null); setSkip(null); if (f) void send(f, true, null); e.target.value = ""; }} />
             </label>
             {file && <span className="font-medium [overflow-wrap:anywhere]" dir="auto">{file.name}</span>}
           </div>
@@ -118,6 +144,33 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
                   </p>
                 )}
               </section>
+              {rep.transcription.paragraphs && rep.transcription.paragraphs.length > 0 && (
+                <section className="grid gap-2">
+                  <h3 className="subtitle m-0">פסקאות שלא כתובות בכתב היד</h3>
+                  <p className="m-0 text-[15px]">
+                    סמן כותרת, פרטי קטלוג או הערה שלך שלא מופיעים בסריקות. הן יישארו מחוץ לשיבוץ, והתצוגה מתעדכנת.
+                    {rep.transcription.paragraphs.some((p) => p.suggest_skip) && " מה שנראה כזה כבר סומן."}
+                  </p>
+                  <p className="num eyebrow m-0">
+                    ירדו מהטקסט: {rep.transcription.marks_removed ?? 0} סימני פיסוק · {rep.transcription.page_numbers ?? 0} מספרי עמודים · {rep.transcription.numbering ?? 0} מספורים בתחילת פסקה
+                  </p>
+                  <ul className="m-0 grid max-h-[260px] list-none overflow-auto border border-line p-0">
+                    {rep.transcription.paragraphs.map((p) => {
+                      const out = skip?.includes(p.i) ?? false;
+                      return (
+                        <li key={p.i} className="border-b border-line last:border-b-0">
+                          <label className={`flex cursor-pointer items-baseline gap-3 px-3 py-2 ${out ? "bg-surface text-muted" : ""}`}>
+                            <input type="checkbox" className="h-[18px] w-[18px] shrink-0 translate-y-[3px] accent-[var(--accent)]" checked={out}
+                                   disabled={busy} onChange={() => toggle(p.i)} aria-label={`לא בכתב היד: ${p.start.slice(0, 40)}`} />
+                            <span className={`min-w-0 flex-1 truncate font-text text-[17px] ${out ? "line-through" : ""}`} dir="auto">{p.start}</span>
+                            <span className="num shrink-0 text-[13px] text-muted">{p.letters} אותיות</span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              )}
               <div className="overflow-x-auto">
                 <table className="num w-full min-w-[560px] border-collapse text-[16px]">
                   <thead><tr className="text-[15px] text-muted">
@@ -143,7 +196,7 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
               <div className="flex flex-wrap items-center gap-3">
                 {rep.dry_run ? (
                   <>
-                    <button className="btn btn-primary" disabled={busy || !file || rep.pages_written === 0} onClick={() => file && void send(file, false)}>
+                    <button className="btn btn-primary" disabled={busy || !file || rep.pages_written === 0} onClick={() => file && void send(file, false, skip ?? [])}>
                       שמור את השיבוץ ב-<span className="num">{rep.pages_written}</span> עמודים
                     </button>
                     <button className="btn btn-quiet" disabled={busy} onClick={() => setOpen(false)}>ביטול</button>

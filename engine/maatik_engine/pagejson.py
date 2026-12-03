@@ -15,6 +15,7 @@ per line, as compact JSON in its DESCRIPTION, referenced from the line's TAGREFS
 from __future__ import annotations
 
 import json
+import re
 import unicodedata
 import uuid
 import xml.etree.ElementTree as ET
@@ -416,10 +417,29 @@ def approved_lines(page: dict) -> list[dict]:
             and l.get("region") not in NOT_TEXT + SIGNATURE]
 
 
+# Marks a transcriber adds that are not written in the manuscripts (the owner's list,
+# 03.12.2026). They stay in the delivered text; the model never learns them. Geresh and
+# gershayim (ר', ר"ה) are written in the manuscripts and are kept.
+EDITORIAL_MARKS = ",.;?!()·"
+_EDITORIAL = re.compile("[" + re.escape(EDITORIAL_MARKS) + "]")
+
+
+def without_editorial_marks(text: str) -> str:
+    """The text with the transcriber's punctuation taken out (a mark becomes a space, so
+    "גנח,החכם" stays two words), and the spaces made single."""
+    return " ".join(_EDITORIAL.sub(" ", text).split())
+
+
 def training_page(page: dict) -> dict:
-    """Copy of the page holding only approved lines: what ketos may learn from."""
+    """Copy of the page holding only approved lines, as ketos may learn from them: without the
+    punctuation a transcriber added (lines left with nothing are dropped)."""
     p = deepcopy(page)
-    p["lines"] = approved_lines(p)
+    lines = []
+    for l in approved_lines(p):
+        l["text"] = without_editorial_marks(l["text"])
+        if l["text"]:
+            lines.append(l)
+    p["lines"] = lines
     return p
 
 

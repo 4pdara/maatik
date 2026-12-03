@@ -27,6 +27,7 @@ from datetime import datetime, timezone
 from .align import align_lines, prepare_transcription
 from .layout import furniture_kinds
 from .metrics import normalize, score
+from .pagejson import EDITORIAL_MARKS, without_editorial_marks
 
 MAX_BYTES = 20 * 1024 * 1024
 # A chunk much longer than what the engine read is not this line's text (e.g. the rest of a
@@ -60,6 +61,49 @@ def _hebrew_letters(s: str) -> int:
     return len(re.findall(r"[א-ת]", s))
 
 
+# A paragraph that is only a number: the transcriber's page number, not text.
+_PAGE_NUMBER = re.compile(r"^\d{1,4}$")
+# Numbering the transcriber put at the start of a paragraph: "א. ", "טז. ", "3) ".
+_NUMBERING = re.compile(r"^(?:[א-ת]{1,3}|\d{1,3})[.)]\s+")
+# Short paragraphs before the text proper (a title, years) are likely not on the page.
+_OPENING_SHORT = 12
+_OPENING_ENDS = 60
+
+
+def clean(text: str, skip: frozenset[int] | set[int] = frozenset()) -> tuple[str, list[str], dict]:
+    """The transcription as it is aligned with the lines: without the paragraphs the person
+    left out (`skip`: paragraph numbers), page numbers, numbering at the start of paragraphs,
+    notes in square brackets and the transcriber's punctuation. Returns (text, notes, report);
+    the report lists the paragraphs, with the ones that look like they are not on the pages
+    (a catalogue line, a title, years) suggested for leaving out."""
+    paras, kept = [], []
+    page_numbers = numbering = 0
+    opening = True
+    for i, raw in enumerate(text.split("\n")):
+        p = unicodedata.normalize("NFC", raw).strip()
+        if not p:
+            continue
+        if _PAGE_NUMBER.match(p):
+            page_numbers += 1
+            continue
+        letters = _hebrew_letters(p)
+        latin = bool(re.search(r"[A-Za-z]", p))
+        if letters >= _OPENING_ENDS:
+            opening = False
+        paras.append({"i": i, "start": p[:90], "letters": letters,
+                      "suggest_skip": latin or (opening and letters < _OPENING_SHORT), "skipped": i in skip})
+        if i in skip:
+            continue
+        p, n = _NUMBERING.subn("", p, count=1)
+        numbering += n
+        kept.append(p)
+    main, notes = prepare_transcription("\n".join(kept))
+    marks = sum(main.count(m) for m in EDITORIAL_MARKS)
+    main = without_editorial_marks(main)
+    return main, notes, {"paragraphs": paras, "page_numbers": page_numbers, "numbering": numbering,
+                         "marks_removed": marks, "skipped": sorted(skip)}
+
+
 def writable(page: dict) -> bool:
     """A page nobody has worked on, or whose only work is a previous import."""
     imported = page.get("imported") or {}
@@ -69,12 +113,13 @@ def writable(page: dict) -> bool:
         l["status"] == "pending" and l["source"] == "engine" for l in page["lines"])
 
 
-def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: str | None = None) -> dict:
+def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: str | None = None,
+          skip: frozenset[int] | set[int] = frozenset()) -> dict:
     """Align `text` over the pages and write it into the page dicts, in place.
 
     pages: (page number, page JSON) in page order. Returns the report; every changed page
     gets a new revision and an "imported" stamp."""
-    main, notes = prepare_transcription(unicodedata.normalize("NFC", text))
+    main, notes, cleaning = clean(text, skip)
     if _hebrew_letters(main) < 20:
         raise ValueError("לא נמצא בקובץ טקסט עברי לשיבוץ.")
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -145,7 +190,7 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
     return {
         "file": file_name, "at": now, "by": by,
         "transcription": {"chars": len(main), "words": len(main.split()), "notes_in_brackets": len(notes),
-                          "unused_tail_chars": len(leftover), "unused_tail_start": leftover[:120]},
+                          "unused_tail_chars": len(leftover), "unused_tail_start": leftover[:120], **cleaning},
         "pages": [per_page[n] for n, _ in pages],
         "totals": {k: sum(p[k] for p in per_page.values())
                    for k in ("lines", "approved", "suggested", "unmatched", "heading", "folio", "catchword")},
@@ -155,7 +200,8 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
     }
 
 
-def realign_page(pages: list[tuple[int, dict]], text: str, target: int) -> dict:
+def realign_page(pages: list[tuple[int, dict]], text: str, target: int,
+                 skip: frozenset[int] | set[int] = frozenset()) -> dict:
     """Split the transcription over the lines of one page again, in the page's current order
     (after the person put its lines in reading order: the import split it in the old order).
 
@@ -164,7 +210,7 @@ def realign_page(pages: list[tuple[int, dict]], text: str, target: int) -> dict:
     were put on the wrong lines); on the other pages, approved text, as in the import. Only the
     target page is changed: its main lines get their text again, approved where the alignment
     is solid and pending otherwise. A line nothing fits gets back what the engine read, pending."""
-    main, _ = prepare_transcription(unicodedata.normalize("NFC", text))
+    main, _, _ = clean(text, skip)
     if _hebrew_letters(main) < 20:
         raise ValueError("לא נמצא טקסט עברי בתעתוק שהועלה.")
     order: list[tuple[int, dict]] = []

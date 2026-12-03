@@ -129,3 +129,26 @@ def test_realign_page_after_the_lines_were_put_in_order():
     assert info["changed"] >= 2 and info["lines"] == 3
     assert all(by_id[i]["engine_text"] for i in by_id)            # the engine's reading is kept
     assert other["lines"][0]["text"] == TRUTH[0] and p["revision"] == rev   # the caller writes
+
+
+def test_clean_leaves_out_page_numbers_numbering_marks_and_chosen_paragraphs():
+    text = "רשימה יח\nכת\"י כב · Or. 9977\n1\nא. אחר קריאת התורה, יכין כל אדם (את) עצמו.\nטז. לקיים מצות עשה [=הערה] של תקיעת שופר"
+    main, notes, rep = tr.clean(text)
+    assert rep["page_numbers"] == 1 and rep["numbering"] == 2 and rep["marks_removed"] >= 4
+    assert [p["i"] for p in rep["paragraphs"] if p["suggest_skip"]] == [0, 1]   # short title, Latin letters
+    assert notes == ["=הערה"]
+    main, _, rep = tr.clean(text, skip={0, 1})
+    assert main == "אחר קריאת התורה יכין כל אדם את עצמו לקיים מצות עשה של תקיעת שופר"
+    assert rep["skipped"] == [0, 1]
+    # Geresh and gershayim are written in the manuscripts: they stay.
+    assert tr.clean('ר"ה ור\' יוסף, אמר.')[0] == 'ר"ה ור\' יוסף אמר'
+
+
+def test_training_text_has_no_transcriber_punctuation():
+    p = page([line(0, BODY[0], 100, status="approved")])
+    p["lines"][0]["text"] = 'אחר קריאת, התורה. (יכין) ר"ה'
+    t = pj.training_page(p)
+    assert t["lines"][0]["text"] == 'אחר קריאת התורה יכין ר"ה'
+    assert p["lines"][0]["text"] == 'אחר קריאת, התורה. (יכין) ר"ה'   # the page itself keeps it
+    p["lines"][0]["text"] = ", ."
+    assert pj.training_page(p)["lines"] == []

@@ -1188,7 +1188,7 @@ def api():
 
     @web.post("/v1/manuscripts/{slug}/transcription")
     async def import_transcription(slug: str, request: Request, filename: str = "transcription.docx",
-                                   dry_run: bool = True):
+                                   dry_run: bool = True, skip: str = ""):
         """Bring in a transcription (Word or text): split it over the recognised lines of every
         page (maatik_engine/transcription.py). With dry_run (the default) nothing is written:
         the report says what would happen. Pages already worked on in the editor are kept."""
@@ -1215,8 +1215,12 @@ def api():
             raise HTTPException(status_code=409, detail="אין עדיין עמודים מזוהים. זהה את העמודים קודם.")
         pages = [(int(f.stem), _read_json(f)) for f in files]
         work = copy.deepcopy(pages) if dry_run else pages
+        # Paragraphs the person left out (not on the pages: a catalogue line, a title).
+        if not re.fullmatch(r"(\d{1,5}(,\d{1,5}){0,500})?", skip):
+            raise HTTPException(status_code=422, detail="bad skip")
+        skipped = frozenset(int(i) for i in skip.split(",") if i)
         try:
-            rep = tr.apply(work, text, file_name=name, by=actor(request))
+            rep = tr.apply(work, text, file_name=name, by=actor(request), skip=skipped)
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e)) from e
         rep["dry_run"] = dry_run
@@ -1249,6 +1253,8 @@ def api():
         files = sorted((_ms_dir(slug) / "transcription").glob("*"))
         if not files:
             raise HTTPException(status_code=404, detail="לא הועלה תעתוק לכתב היד הזה.")
+        last = _read_json(_ms_dir(slug) / "reports" / "transcription.json", {}) or {}
+        skipped = frozenset((last.get("transcription") or {}).get("skipped") or [])
         path = _page_dir(slug) / f"{page:04d}.json"
         pg = _read_json(path)
         if pg is None:
@@ -1263,7 +1269,7 @@ def api():
         pages = [(int(f.stem), pg if int(f.stem) == page else _read_json(f))
                  for f in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))]
         try:
-            info = tr.realign_page(pages, text, page)
+            info = tr.realign_page(pages, text, page, skip=skipped)
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e)) from e
         if info["changed"]:
