@@ -102,7 +102,15 @@ def check() -> dict:
                      "where": [{k: w.get(k) for k in ("page", "share", "margin", "found", "placed", "gap_share")} for w in where],
                      "line_cer": _line_cer([p for _, p in again_pages]), "line_cer_stored": _line_cer(
                          [load_json(ms / "pages" / f"{n:04d}.json") for n in page_numbers(ms)])}
-        out[ms.name] = {"again": out_again, "name": m.get("name"), "file_paragraphs": len(paras), "skipped": sorted(skip),
+        # After "put the pages in the order of the transcription": are the pages whole, and in order?
+        jpgs = sorted(int(f.stem) for f in (ms / "pages").glob("[0-9][0-9][0-9][0-9].jpg"))
+        integrity = {"renumbered": [{"at": r.get("at"), "moved": len(r.get("map", {}))} for r in m.get("renumbered", [])],
+                     "leftover_temp_files": len(list((ms / "pages").glob(".renumber-*"))),
+                     "json_without_scan": sorted({int(f.stem) for f in (ms / "pages").glob("[0-9][0-9][0-9][0-9].json")} - set(jpgs)),
+                     "image_file_mismatch": [n for n, p in pages if p["image"]["file"] != f"{n:04d}.jpg"],
+                     "order_by_text_now": out_again["page_order"],
+                     "test_pages": (m.get("split") or {}).get("test")}
+        out[ms.name] = {"integrity": integrity, "again": out_again, "name": m.get("name"), "file_paragraphs": len(paras), "skipped": sorted(skip),
                         "pages": rows, "totals": rep.get("totals")}
     secs = time.time() - t0
     usd = round(secs * (CPU * USD_PER_CORE_SEC + MEMORY_MIB / 1024 * USD_PER_GIB_SEC), 6)
