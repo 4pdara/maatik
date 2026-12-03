@@ -12,6 +12,8 @@ on:
       - "engine/**"
       - "!engine/scripts/**"
       - ".github/workflows/deploy-engine.yml"
+  # By hand, e.g. after the check stopped a deploy and only engine/scripts changed since.
+  workflow_dispatch:
 
 permissions:
   contents: read
