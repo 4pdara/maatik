@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Download, EllipsisVertical, FilePen, FileUp, RotateCcw, Tag, Trash2 } from "lucide-react";
 import type { Manuscript } from "@/lib/types";
@@ -27,7 +27,7 @@ export function ManuscriptMenu({ slug, name, pages, isAdmin }: { slug: string; n
   const [loadError, setLoadError] = useState<string | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState<{ top: number; right: number } | null>(null);
+  const [at, setAt] = useState<{ top: number; end: number } | null>(null);
 
   // What the windows need (script type, permission, deleted pages), read when the menu opens.
   useEffect(() => {
@@ -38,14 +38,24 @@ export function ManuscriptMenu({ slug, name, pages, isAdmin }: { slug: string; n
     }).catch((e) => setLoadError((e as Error).message));
   }, [open, ms, slug]);
 
+  // Placed over the page next to the button, and always inside the window: aligned with the
+  // button's right edge, moved in if it would leave the screen; below it, or above if no room.
+  useLayoutEffect(() => {
+    if (!open || phone) { setAt(null); return; }
+    const b = button.current?.getBoundingClientRect(), m = pop.current;
+    if (!b || !m) return;
+    const w = m.offsetWidth, h = m.offsetHeight;
+    const left = Math.min(Math.max(8, b.right - w), innerWidth - w - 8);
+    const top = b.bottom + 4 + h <= innerHeight - 8 ? b.bottom + 4 : Math.max(8, b.top - 4 - h);
+    setAt({ top, end: left });
+  }, [open, phone, ms]);
   useEffect(() => {
     if (!open || phone) return;
-    const b = button.current?.getBoundingClientRect();
-    if (b) setAt({ top: b.bottom + 4 + scrollY, right: innerWidth - b.right });
     const away = (e: MouseEvent) => { const t = e.target as Node; if (!pop.current?.contains(t) && !button.current?.contains(t)) setOpen(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); button.current?.focus(); } };
-    addEventListener("mousedown", away); addEventListener("keydown", esc);
-    return () => { removeEventListener("mousedown", away); removeEventListener("keydown", esc); };
+    const moved = (e: Event) => { if (!pop.current?.contains(e.target as Node)) setOpen(false); };
+    addEventListener("mousedown", away); addEventListener("keydown", esc); addEventListener("scroll", moved, true); addEventListener("resize", moved);
+    return () => { removeEventListener("mousedown", away); removeEventListener("keydown", esc); removeEventListener("scroll", moved, true); removeEventListener("resize", moved); };
   }, [open, phone]);
 
   const choose = (p: Panel) => { setOpen(false); setPanel(p); };
@@ -70,9 +80,10 @@ export function ManuscriptMenu({ slug, name, pages, isAdmin }: { slug: string; n
         <EllipsisVertical size={20} strokeWidth={1.6} aria-hidden="true" />
       </button>
       {open && phone && <Sheet title={name} onClose={() => setOpen(false)}><div className="grid" role="menu">{items}</div></Sheet>}
-      {open && !phone && at && createPortal(
-        <div ref={pop} role="menu" className="absolute z-50 grid min-w-[280px] border border-line bg-surface p-1.5 shadow-[var(--pop-shadow)]"
-             style={{ top: at.top, insetInlineStart: at.right }}>{items}</div>, document.body)}
+      {open && !phone && createPortal(
+        // In this right-to-left page the inline end is the left side: `end` is the distance from it.
+        <div ref={pop} role="menu" className="fixed z-50 grid min-w-[280px] border border-line bg-surface p-1.5 shadow-[var(--pop-shadow)]"
+             style={{ top: at?.top ?? -9999, insetInlineEnd: at?.end ?? 0, visibility: at ? "visible" : "hidden" }}>{items}</div>, document.body)}
 
       {panel === "rename" && <Modal title="שינוי שם" onClose={() => setPanel(null)}><RenameForm slug={slug} name={name} onDone={() => setPanel(null)} /></Modal>}
       {panel === "script" && (
