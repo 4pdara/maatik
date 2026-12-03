@@ -1,0 +1,30 @@
+name: billing
+
+# Read-only: Modal's own billing numbers for this month and last month (CLAUDE.md rule 2: track
+# the free monthly credit). Prints amounts per app only, no page content.
+
+on:
+  push:
+    paths:
+      - ".github/workflows/billing.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  billing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal billing summary
+      - run: modal billing report --for "this month" --show-resources
+      - run: modal billing report --for "this month" --resolution d
+      - run: modal billing report --for "last month"
