@@ -15,26 +15,24 @@ async function call(url: string, method: string): Promise<string | null> {
 }
 
 /** The pages that were deleted, each with "restore". */
-export function DeletedPages({ slug, pages }: { slug: string; pages: DeletedPage[] }) {
+export function DeletedPages({ slug, pages, inline = false, onDone }: { slug: string; pages: DeletedPage[]; inline?: boolean; onDone?: () => void }) {
   const router = useRouter();
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  if (pages.length === 0) return null;
+  if (pages.length === 0) return inline ? <p className="m-0 text-muted">אין עמודים שנמחקו בכתב היד הזה.</p> : null;
 
   async function restore(n: number) {
     setBusy(n); setError(null);
     const err = await call(`/api/engine/v1/manuscripts/${slug}/pages/${n}/restore`, "POST");
     setBusy(null);
     if (err) { setError(err); return; }
+    onDone?.();
     router.refresh();
   }
 
-  return (
-    <details className="mt-10 border-t border-line pt-4">
-      <summary className="cursor-pointer">
-        <span className="font-medium">עמודים שנמחקו</span> <span className="eyebrow num">· {pages.length}</span>
-      </summary>
-      <ul className="m-0 mt-3 grid list-none gap-2 p-0">
+  const list = (
+    <>
+      <ul className={`m-0 grid list-none gap-2 p-0 ${inline ? "" : "mt-3"}`}>
         {[...pages].sort((a, b) => a.page - b.page).map((d) => (
           <li key={`${d.page}-${d.deleted_at}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span className="font-text text-[19px] font-medium">עמוד <span className="num">{d.page}</span></span>
@@ -50,6 +48,15 @@ export function DeletedPages({ slug, pages }: { slug: string; pages: DeletedPage
         ))}
       </ul>
       {error && <p className="m-0 mt-2 text-danger" role="alert">{error}</p>}
+    </>
+  );
+  if (inline) return list;
+  return (
+    <details className="mt-10 border-t border-line pt-4">
+      <summary className="cursor-pointer">
+        <span className="font-medium">עמודים שנמחקו</span> <span className="eyebrow num">· {pages.length}</span>
+      </summary>
+      {list}
     </details>
   );
 }

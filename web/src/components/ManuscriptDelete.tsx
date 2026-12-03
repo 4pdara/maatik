@@ -7,7 +7,7 @@ import { Trash2 } from "lucide-react";
 const ICON = { size: 18, strokeWidth: 1.5 } as const;
 
 /** Erase the whole manuscript from the server (admin only). Asks for its name, since it cannot be undone. */
-export function ManuscriptDelete({ slug, name, pages }: { slug: string; name: string; pages: number }) {
+export function ManuscriptDelete({ slug, name, pages, inline = false }: { slug: string; name: string; pages: number; inline?: boolean }) {
   const router = useRouter();
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
@@ -29,12 +29,8 @@ export function ManuscriptDelete({ slug, name, pages }: { slug: string; name: st
     router.refresh();
   }
 
-  return (
-    <details className="mt-10 border-t border-line pt-4">
-      <summary className="cursor-pointer">
-        <span className="font-medium">מחיקת כתב היד</span> <span className="eyebrow">· מוחק אותו מהשרת לצמיתות</span>
-      </summary>
-      <div className="mt-3 grid max-w-[620px] gap-3">
+  const body = (
+    <div className={`grid max-w-[620px] gap-3 ${inline ? "" : "mt-3"}`}>
         <p className="m-0">
           נמחקים מהשרת כל <span className="num">{pages}</span> העמודים: הסריקות, התעתוקים, השורות שאושרו והמודל שכויל לכתב היד הזה.
           המקום שהם תופסים מתפנה. <b>אי אפשר לשחזר.</b>
@@ -53,7 +49,15 @@ export function ManuscriptDelete({ slug, name, pages }: { slug: string; name: st
           </button>
         </div>
         {error && <p className="m-0 text-danger" role="alert">{error}</p>}
-      </div>
+    </div>
+  );
+  if (inline) return body;
+  return (
+    <details className="mt-10 border-t border-line pt-4">
+      <summary className="cursor-pointer">
+        <span className="font-medium">מחיקת כתב היד</span> <span className="eyebrow">· מוחק אותו מהשרת לצמיתות</span>
+      </summary>
+      {body}
     </details>
   );
 }

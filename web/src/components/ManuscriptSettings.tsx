@@ -6,70 +6,86 @@ import { PERMISSIONS, SCRIPT_TYPES } from "@/lib/labels";
 
 export { PERMISSIONS, SCRIPT_TYPES };
 
-/** Display name, script type (which shared model reads it) and whether it may teach the shared models. */
-export function ManuscriptSettings({ slug, name, scriptType, permission, isAdmin }: {
-  slug: string; name: string; scriptType: string | null; permission: string; isAdmin: boolean;
+async function saveMeta(slug: string, patch: Record<string, unknown>): Promise<string | null> {
+  const r = await fetch(`/api/engine/v1/manuscripts/${slug}/meta`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch),
+  });
+  if (r.ok) return null;
+  const data = await r.json().catch(() => ({}));
+  return typeof data.detail === "string" ? data.detail : `שגיאה ${r.status}`;
+}
+
+/** The manuscript's display name (from its ⋮ menu). The address, pages and models stay. */
+export function RenameForm({ slug, name, onDone }: { slug: string; name: string; onDone: () => void }) {
+  const router = useRouter();
+  const [draft, setDraft] = useState(name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const clean = draft.trim().replace(/\s+/g, " ");
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!clean || clean === name) return;
+    setBusy(true); setError(null);
+    const err = await saveMeta(slug, { name: clean });
+    setBusy(false);
+    if (err) { setError(err); return; }
+    router.refresh();
+    onDone();
+  }
+  return (
+    <form className="grid gap-3" onSubmit={submit}>
+      <label className="grid gap-1.5">
+        <span className="font-medium">השם שמופיע ברשימה, בראש הדף ובייצוא</span>
+        <input className="min-h-12 border border-line-strong bg-white px-3 text-[17px]" value={draft} maxLength={200} dir="auto" autoFocus
+               onChange={(e) => setDraft(e.target.value)} disabled={busy} />
+        <span className="eyebrow">הכתובת של כתב היד, העמודים והמודלים לא משתנים.</span>
+      </label>
+      {error && <p className="m-0 text-danger" role="alert">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className="btn btn-primary phone:flex-1" disabled={!clean || clean === name || busy}>{busy ? "שומר…" : "שמור"}</button>
+        <button type="button" className="btn phone:flex-1" onClick={onDone} disabled={busy}>ביטול</button>
+      </div>
+    </form>
+  );
+}
+
+/** Script type (which shared model reads it) and whether it may teach the shared models.
+ *  Each change is saved at once. */
+export function ScriptForm({ slug, scriptType, permission, isAdmin }: {
+  slug: string; scriptType: string | null; permission: string; isAdmin: boolean;
 }) {
   const router = useRouter();
-  const [saved, setSaved] = useState(name);
-  const [draft, setDraft] = useState(name);
   const [st, setSt] = useState(scriptType ?? "");
   const [perm, setPerm] = useState(permission);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-
   async function save(patch: Record<string, unknown>) {
-    const r = await fetch(`/api/engine/v1/manuscripts/${slug}/meta`, {
-      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch),
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) { setMsg({ ok: false, text: typeof data.detail === "string" ? data.detail : `שגיאה ${r.status}` }); return false; }
-    setMsg({ ok: true, text: "נשמר." });
-    return true;
+    const err = await saveMeta(slug, patch);
+    setMsg(err ? { ok: false, text: err } : { ok: true, text: "נשמר." });
+    if (!err) router.refresh();
+    return !err;
   }
-
-  const clean = draft.trim().replace(/\s+/g, " ");
-  async function rename() {
-    if (!clean || clean === saved) return;
-    if (await save({ name: clean })) { setSaved(clean); setDraft(clean); router.refresh(); }
-  }
-
   return (
-    <details className="border border-line bg-surface px-4 py-3">
-      <summary className="cursor-pointer">
-        <span className="font-medium">הגדרות כתב היד</span>{" "}
-        <span className="eyebrow">· סוג כתב: {st ? SCRIPT_TYPES[st] : "לא נקבע"} · לימוד המודל הכללי: {perm === "none" ? "לא" : "כן"}</span>
-      </summary>
-      <div className="mt-3 grid max-w-[620px] gap-4">
-        <form className="grid gap-1" onSubmit={(e) => { e.preventDefault(); rename(); }}>
-          <label htmlFor="ms-name">שם התצוגה</label>
-          <div className="flex flex-wrap gap-2">
-            <input id="ms-name" className="min-w-0 flex-1 basis-[240px] border border-line bg-paper px-2 py-1"
-                   value={draft} maxLength={200} onChange={(e) => setDraft(e.target.value)} />
-            <button type="submit" className="btn" disabled={!clean || clean === saved}>שמור שם</button>
-          </div>
-          <span className="eyebrow">השם שמופיע ברשימה ובראש הדף. הכתובת של כתב היד, הדפים והמודלים לא משתנים.</span>
-        </form>
-        <label className="grid gap-1">
-          <span>סוג הכתב</span>
-          <select className="border border-line bg-paper px-2 py-1" value={st}
-                  onChange={async (e) => { const v = e.target.value; if (await save({ script_type: v || null })) setSt(v); }}>
-            <option value="">לא נקבע</option>
-            {Object.entries(SCRIPT_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-          <span className="eyebrow">קובע איזה מודל קורא את כתב היד כל עוד אין לו מודל מכויל משלו.</span>
-        </label>
-        <label className="grid gap-1">
-          <span>האם כתב היד הזה יכול ללמד את המודל הכללי ואת מודל סוג הכתב?</span>
-          <select className="border border-line bg-paper px-2 py-1" value={perm} disabled={!isAdmin}
-                  onChange={async (e) => { const v = e.target.value; if (await save({ training_permission: v })) setPerm(v); }}>
-            {Object.entries(PERMISSIONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-          <span className="eyebrow">
-            {isAdmin ? "רק מנהל קובע. הטקסט עצמו לא מוצג לאף לקוח אחר: רק המודל לומד ממנו." : "רק מנהל יכול לשנות."}
-          </span>
-        </label>
-        {msg && <p className={`m-0 ${msg.ok ? "text-muted" : "text-danger"}`} role="status">{msg.text}</p>}
-      </div>
-    </details>
+    <div className="grid gap-4">
+      <label className="grid gap-1.5">
+        <span className="font-medium">סוג הכתב</span>
+        <select className="min-h-12 border border-line-strong bg-white px-3" value={st}
+                onChange={async (e) => { const v = e.target.value; if (await save({ script_type: v || null })) setSt(v); }}>
+          <option value="">לא נקבע</option>
+          {Object.entries(SCRIPT_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <span className="eyebrow">קובע איזה מודל קורא את כתב היד כל עוד אין לו מודל מכויל משלו.</span>
+      </label>
+      <label className="grid gap-1.5">
+        <span className="font-medium">מותר ללמד ממנו את המודל הכללי ואת מודל סוג הכתב?</span>
+        <select className="min-h-12 border border-line-strong bg-white px-3 disabled:opacity-60" value={perm} disabled={!isAdmin}
+                onChange={async (e) => { const v = e.target.value; if (await save({ training_permission: v })) setPerm(v); }}>
+          {Object.entries(PERMISSIONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <span className="eyebrow">
+          {isAdmin ? "רק מנהל קובע. הטקסט עצמו לא מוצג לאף לקוח אחר: רק המודל לומד ממנו." : "רק מנהל יכול לשנות."}
+        </span>
+      </label>
+      {msg && <p className={`m-0 ${msg.ok ? "text-muted" : "text-danger"}`} role="status">{msg.text}</p>}
+    </div>
   );
 }
