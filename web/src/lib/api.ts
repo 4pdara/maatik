@@ -23,7 +23,12 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return (await r.json()) as T;
 }
 
-export const imageUrl = (slug: string, page: number) => `/api/engine/v1/manuscripts/${slug}/pages/${page}/image`;
+/** A scan. `numbering` (how many times the pages were renumbered) is in the address, so that
+ *  after a renumbering the browser does not show the scan it kept for the old page number. */
+export const imageUrl = (slug: string, page: number, numbering = 0) =>
+  `/api/engine/v1/manuscripts/${slug}/pages/${page}/image${numbering ? `?v=${numbering}` : ""}`;
+export const thumbUrl = (slug: string, page: number, numbering = 0) =>
+  `/api/engine/v1/manuscripts/${slug}/pages/${page}/thumb${numbering ? `?v=${numbering}` : ""}`;
 
 export const getPage = (slug: string, page: number) => call<Page>(`v1/manuscripts/${slug}/pages/${page}`);
 

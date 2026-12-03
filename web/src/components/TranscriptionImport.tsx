@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ClipboardPaste, FileUp, X } from "lucide-react";
+import { ArrowDownUp, ClipboardPaste, FileUp, X } from "lucide-react";
+import { PageOrder } from "./PageOrder";
 
 interface Score { cer: number | null; wer: number | null; lines: number; chars: number; words: number }
 interface PageRep {
@@ -45,6 +46,7 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
   /** Text pasted instead of a file (sent as a text file). */
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
+  const [ordering, setOrdering] = useState(false);
   const router = useRouter();
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -83,7 +85,7 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
     }
   }
 
-  function reset() { setFile(null); setRep(null); setError(null); setSkip(null); setPasting(false); setPasted(""); }
+  function reset() { setFile(null); setRep(null); setError(null); setSkip(null); setPasting(false); setPasted(""); setOrdering(false); }
   function previewPasted() {
     if (!pasted.trim() || busy) return;
     const f = new File([pasted], "תעתוק-מודבק.txt", { type: "text/plain;charset=utf-8" });
@@ -196,7 +198,7 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
                   <p className="num eyebrow m-0">
                     ירדו מהטקסט: {rep.transcription.marks_removed ?? 0} סימני פיסוק · {rep.transcription.page_numbers ?? 0} מספרי עמודים · {rep.transcription.numbering ?? 0} מספורים בתחילת פסקה
                   </p>
-                  <ul className="m-0 grid max-h-[260px] list-none overflow-auto border border-line p-0">
+                  <ul className="m-0 grid max-h-[260px] list-none grid-cols-[minmax(0,1fr)] overflow-y-auto overflow-x-hidden border border-line p-0">
                     {rep.transcription.paragraphs.map((p) => {
                       const out = skip?.includes(p.i) ?? false;
                       return (
@@ -245,6 +247,16 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
                   </>
                 ) : (
                   <>
+                    {rep.reordered && (
+                      <section className="grid w-full gap-2 border border-line p-3">
+                        <p className="m-0">
+                          מספרי העמודים לא לפי הסדר של התעתוק, ולכן גם הייצוא ל-Word יוצא לא לפי הסדר. אפשר לתת לעמודים מספרים חדשים לפי התעתוק.
+                        </p>
+                        {ordering ? <PageOrder slug={slug} /> : (
+                          <div><button className="btn" onClick={() => setOrdering(true)}><ArrowDownUp size={18} strokeWidth={1.5} /> סדר את העמודים לפי התעתוק</button></div>
+                        )}
+                      </section>
+                    )}
                     <span>עכשיו כדאי לעבור על השורות עם ההצעות בעורך, ואחר כך ללחוץ "שפר את המודל".</span>
                     <button className="btn" onClick={() => setOpen(false)}>סגור</button>
                   </>

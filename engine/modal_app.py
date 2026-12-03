@@ -1071,7 +1071,9 @@ def api():
                 "page_labels": m.get("page_labels", {}), "script_type": m.get("script_type"),
                 "training_permission": m.get("training_permission", "none"),
                 "deleted_pages": [d for d in m.get("deleted_pages", []) if not d.get("restored_at")],
-                "has_transcription": any((d / "transcription").glob("*"))}
+                "has_transcription": any((d / "transcription").glob("*")),
+                # How many times the pages were renumbered: the browser asks for scans again.
+                "numbering": len(m.get("renumbered", []))}
 
     @web.put("/v1/manuscripts/{slug}/meta")
     async def put_meta(slug: str, request: Request):
@@ -1316,6 +1318,54 @@ def api():
         volume.commit()
         return {**info, "page_json": pg}
 
+    @web.post("/v1/manuscripts/{slug}/pages/order-from-transcription")
+    async def order_pages_from_transcription(slug: str, request: Request):
+        """Renumber the pages in the order their text comes in the last transcription brought in
+        (admin only). Body: {"dry_run": true|false}. With dry_run, nothing changes: the answer
+        says which page would get which number. Pages keep the numbers they have between them;
+        everything that belongs to a page goes with it (pagestore.renumber_pages)."""
+        from maatik_engine import pagestore, shared
+        from maatik_engine import transcription as tr
+
+        check_slug(slug)
+        body = await request.json()
+        dry_run = body.get("dry_run", True) is not False
+        fresh(0)
+        who = require_admin(request, load_users())
+        files = [f for f in sorted((_ms_dir(slug) / "transcription").glob("*")) if f.is_file()]
+        if not files:
+            raise HTTPException(status_code=404, detail="לא הועלה קובץ תעתוק לכתב היד הזה, ולכן אין לפי מה לסדר.")
+        last = _read_json(_ms_dir(slug) / "reports" / "transcription.json", {}) or {}
+        skipped = frozenset((last.get("transcription") or {}).get("skipped") or [])
+        pages = [(int(f.stem), _read_json(f)) for f in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))]
+        pages = [(n, p) for n, p in pages if p]
+        scans = sorted(int(p.stem) for p in _page_dir(slug).glob("[0-9][0-9][0-9][0-9].jpg"))
+        if [n for n, _ in pages] != scans:
+            raise HTTPException(status_code=409, detail="יש עמודים שעוד לא זוהו. זהה את כל העמודים קודם.")
+        try:
+            main, _, _ = tr.clean(tr.read_file(files[-1].read_bytes(), files[-1].name), skipped)
+            order, where = tr.text_order(pages, main)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+        mapping = {old: new for old, new in zip(order, scans) if old != new}
+        out = {"order": order, "map": {str(k): v for k, v in mapping.items()},
+               "not_found": [w["page"] for w in where if w["placed"] == "number"], "dry_run": dry_run}
+        if dry_run or not mapping:
+            return out
+        busy = [_ms_dir(slug) / "training.json"] + [SHARED / shared.layer_name(t) / "training.json"
+                                                    for t in [None, *shared.SCRIPT_TYPES]]
+        for tpath in busy:
+            t = _read_json(tpath)
+            if t and job_state(t["job_id"])["status"] == "running":
+                raise HTTPException(status_code=409, detail="רץ עכשיו אימון. אפשר לסדר את העמודים כשהוא יסתיים.")
+        try:
+            pagestore.renumber_pages(_ms_dir(slug), order, by=who)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+        log(request, "pages_renumber", slug=slug, moved=len(mapping))
+        volume.commit()
+        return out
+
     @web.get("/v1/manuscripts/{slug}/transcription")
     def last_transcription_import(slug: str):
         """The report of the last transcription brought in, or 404."""
@@ -1534,7 +1584,8 @@ def api():
                 out.append({"slug": d.name, "name": m.get("name"), "active_model": m.get("active_model"),
                             "reads_with": reads_with,
                             "script_type": m.get("script_type"), "training_permission": m.get("training_permission", "none"),
-                            "pages": len(list((d / "pages").glob("[0-9][0-9][0-9][0-9].jpg")))})
+                            "pages": len(list((d / "pages").glob("[0-9][0-9][0-9][0-9].jpg"))),
+                            "numbering": len(m.get("renumbered", []))})
         return out
 
     @web.delete("/v1/manuscripts/{slug}/pages/{page}")

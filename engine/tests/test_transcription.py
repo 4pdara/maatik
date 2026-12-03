@@ -225,3 +225,9 @@ def test_a_short_page_goes_into_the_part_of_the_text_no_other_page_took():
     order, where = tr.text_order(pages, tr.normalize(truth))
     assert order == [3, 2, 4, 1]
     assert where[1]["placed"] == "gap"
+
+
+def test_paragraphs_are_listed_without_their_numbering():
+    _, _, rep = tr.clean("א. דרוש שדרשתי לפקידת חדש\nטז) ועוד דרוש לשבת")
+    assert [p["start"] for p in rep["paragraphs"]] == ["דרוש שדרשתי לפקידת חדש", "ועוד דרוש לשבת"]
+    assert all(p["numbered"] for p in rep["paragraphs"]) and rep["numbering"] == 2

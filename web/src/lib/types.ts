@@ -52,6 +52,8 @@ export interface Manuscript {
   deleted_pages?: DeletedPage[];
   /** A transcription file was brought in (the editor can split it over a page again). */
   has_transcription?: boolean;
+  /** How many times the pages were renumbered (part of the scans' addresses). */
+  numbering?: number;
 }
 
 export interface DeletedPage {

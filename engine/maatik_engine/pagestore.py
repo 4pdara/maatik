@@ -133,3 +133,82 @@ def delete_manuscript(ms_root: Path, slug: str, log_dir: Path, *, confirm: str, 
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
     shutil.rmtree(ms_dir)
     return record
+
+
+# ---------------------------------------------------------------- page order
+
+
+def renumber_pages(ms_dir: Path, order: list[int], *, by: str | None = None, now: datetime | None = None) -> dict:
+    """Give the pages new numbers, so that they go in `order` (the page numbers as they are now,
+    in the order they should be). The pages keep the numbers they have between them: the first
+    page in `order` gets the lowest of them, and so on. Deleted pages keep theirs.
+
+    Everything that belongs to a page goes with it: its files (scan, page JSON, thumbnail,
+    engine output, doubt marks), a transcription pasted for it, its label, and whether it is a
+    test page (rule 6: the same pages stay test pages, under their new numbers). Each moved
+    page gets a revision above every revision in the manuscript, so an editor still open on an
+    old number cannot save over the page that now has it. Returns {"map": {old: new}}."""
+    pages_dir = ms_dir / "pages"
+    current = sorted(int(p.stem) for p in pages_dir.glob("[0-9][0-9][0-9][0-9].jpg"))
+    if sorted(order) != current:
+        raise ValueError("הסדר צריך לכלול כל עמוד שיש בכתב היד, פעם אחת")
+    mapping = {old: new for old, new in zip(order, current) if old != new}
+    if not mapping:
+        return {"map": {}}
+    now = now or datetime.now(timezone.utc)
+    revisions = [(_load(pages_dir / f"{n:04d}.json") or {}).get("revision", 0) for n in current]
+    top = max(revisions, default=0) + 1
+    pasted = ms_dir / "transcription" / "pages"
+
+    # Two steps, through temporary names, since the new numbers are taken by other pages.
+    moves = []  # (temporary path, final path)
+    for old, new in mapping.items():
+        for f in page_files(ms_dir, old):
+            tmp = pages_dir / f".renumber-{f.name}"
+            f.rename(tmp)
+            moves.append((tmp, pages_dir / f"{new:04d}{f.name[4:]}"))
+        t = pasted / f"{old:04d}.txt"
+        if t.exists():
+            tmp = pasted / f".renumber-{t.name}"
+            t.rename(tmp)
+            moves.append((tmp, pasted / f"{new:04d}.txt"))
+    for tmp, final in moves:
+        tmp.rename(final)
+
+    for old, new in mapping.items():
+        p = pages_dir / f"{new:04d}.json"
+        page = _load(p)
+        if not page:
+            continue
+        if (page.get("image") or {}).get("file") == f"{old:04d}.jpg":
+            page["image"]["file"] = f"{new:04d}.jpg"
+        imported = page.get("imported") or {}
+        if imported.get("revision") == page.get("revision"):
+            imported["revision"] = top
+        page["revision"] = top
+        _save(p, page)
+
+    remap = lambda n: mapping.get(n, n)
+    mpath = ms_dir / "manuscript.json"
+    m = _load(mpath)
+    if m.get("split"):
+        m["split"] = {k: sorted(remap(n) for n in v) for k, v in m["split"].items()}
+    if m.get("page_labels"):
+        m["page_labels"] = {str(remap(int(k))): v for k, v in m["page_labels"].items()}
+    m.setdefault("renumbered", []).append({"at": now.isoformat(timespec="seconds"), "by": by,
+                                           "map": {str(k): v for k, v in mapping.items()}})
+    _save(mpath, m)
+
+    rpath = ms_dir / "reports" / "transcription.json"
+    rep = _load(rpath)
+    if rep:
+        for p in rep.get("pages", []):
+            p["page"] = remap(p["page"])
+        rep["pages"] = sorted(rep.get("pages", []), key=lambda p: p["page"])
+        for k in ("page_order", "pages_not_found", "pages_protected"):
+            if k in rep:
+                rep[k] = [remap(n) for n in rep[k]]
+        if "page_order" in rep:
+            rep["reordered"] = rep["page_order"] != sorted(rep["page_order"])
+        _save(rpath, rep)
+    return {"map": mapping}

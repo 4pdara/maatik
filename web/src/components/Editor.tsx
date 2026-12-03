@@ -119,7 +119,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     setView(v);
     try { localStorage.setItem("maatik-view", v); } catch { /* no storage */ }
   }
-  const scanSrc = imageUrl(slug, pageNo) + (view === "original" ? "" : `?filter=${view}`);
+  const scanSrc = imageUrl(slug, pageNo, manuscript.numbering) + (view === "original" ? "" : `${manuscript.numbering ? "&" : "?"}filter=${view}`);
 
   useEffect(() => {
     let cancelled = false;

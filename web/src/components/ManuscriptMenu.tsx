@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Download, EllipsisVertical, FilePen, FileUp, RotateCcw, Tag, Trash2 } from "lucide-react";
+import { ArrowDownUp, Download, EllipsisVertical, FilePen, FileUp, RotateCcw, Tag, Trash2 } from "lucide-react";
 import type { Manuscript } from "@/lib/types";
 import { exportUrl } from "@/lib/api";
 import { Modal } from "./Modal";
@@ -12,9 +12,10 @@ import { RenameForm, ScriptForm } from "./ManuscriptSettings";
 import { DeletedPages } from "./PageDelete";
 import { ManuscriptDelete } from "./ManuscriptDelete";
 import { TranscriptionImport } from "./TranscriptionImport";
+import { PageOrder } from "./PageOrder";
 
 const ICON = { size: 20, strokeWidth: 1.6, "aria-hidden": true } as const;
-type Panel = "rename" | "script" | "deleted" | "delete" | "import" | null;
+type Panel = "rename" | "script" | "deleted" | "delete" | "import" | "order" | null;
 
 /** The ⋮ on a manuscript in the list: rename, script type and permission, deleted pages,
  *  export, upload a transcription, delete. On a computer a small menu under the button; on a
@@ -69,6 +70,7 @@ export function ManuscriptMenu({ slug, name, pages, isAdmin }: { slug: string; n
       <a role="menuitem" className="msmenu-item" href={exportUrl(slug, "docx")} onClick={() => setOpen(false)}><Download {...ICON} /> ייצוא ל-Word</a>
       <a role="menuitem" className="msmenu-item" href={exportUrl(slug, "txt")} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}><Download {...ICON} /> ייצוא לטקסט</a>
       <button role="menuitem" className="msmenu-item" onClick={() => choose("import")}><FileUp {...ICON} /> העלה תעתוק</button>
+      {isAdmin && ms?.has_transcription && <button role="menuitem" className="msmenu-item" onClick={() => choose("order")}><ArrowDownUp {...ICON} /> סדר את העמודים לפי התעתוק</button>}
       {isAdmin && <><hr className="my-1 border-line" /><button role="menuitem" className="msmenu-item text-danger" onClick={() => choose("delete")}><Trash2 {...ICON} /> מחק את כתב היד</button></>}
     </>
   );
@@ -99,6 +101,7 @@ export function ManuscriptMenu({ slug, name, pages, isAdmin }: { slug: string; n
         </Modal>
       )}
       {panel === "delete" && <Modal title="מחיקת כתב היד" onClose={() => setPanel(null)}><ManuscriptDelete slug={slug} name={name} pages={pages} inline /></Modal>}
+      {panel === "order" && <Modal title="סידור העמודים לפי התעתוק" wide onClose={() => setPanel(null)}><PageOrder slug={slug} /></Modal>}
       {panel === "import" && <TranscriptionImport slug={slug} startOpen onClose={() => setPanel(null)} />}
     </>
   );

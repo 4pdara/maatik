@@ -92,13 +92,14 @@ def clean(text: str, skip: frozenset[int] | set[int] = frozenset()) -> tuple[str
         latin = bool(re.search(r"[A-Za-z]", p))
         if letters >= _OPENING_ENDS:
             opening = False
-        paras.append({"i": i, "start": p[:90], "letters": letters,
+        # Shown without the numbering, as it goes into the alignment.
+        bare, n = _NUMBERING.subn("", p, count=1)
+        paras.append({"i": i, "start": bare[:90], "letters": letters, "numbered": bool(n),
                       "suggest_skip": latin or (opening and letters < _OPENING_SHORT), "skipped": i in skip})
         if i in skip:
             continue
-        p, n = _NUMBERING.subn("", p, count=1)
         numbering += n
-        kept.append(p)
+        kept.append(bare)
     main, notes = prepare_transcription("\n".join(kept))
     marks = sum(main.count(m) for m in EDITORIAL_MARKS)
     main = without_editorial_marks(main)

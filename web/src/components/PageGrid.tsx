@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { RefreshCw, Trash2, X } from "lucide-react";
-import { waitForJob } from "@/lib/api";
+import { thumbUrl, waitForJob } from "@/lib/api";
 import type { PageSummary } from "@/lib/types";
 
 const ICON = { size: 18, strokeWidth: 1.5 } as const;
@@ -23,7 +23,7 @@ type Filter = "all" | State | "test";
 
 /** The pages of a manuscript. An admin can tick pages (Shift+click for a range) and delete
  *  them together; they disappear at once, and the engine moves them aside in one request. */
-export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSummary[]; isAdmin: boolean }) {
+export function PageGrid({ slug, pages, isAdmin, numbering = 0 }: { slug: string; pages: PageSummary[]; isAdmin: boolean; numbering?: number }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [picked, setPicked] = useState<Set<number>>(new Set());
@@ -186,7 +186,7 @@ export function PageGrid({ slug, pages, isAdmin }: { slug: string; pages: PageSu
               </span>
               <span className="block h-[64px] w-[48px] overflow-hidden border border-line bg-scan max-md:h-[56px] max-md:w-[42px]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/api/engine/v1/manuscripts/${slug}/pages/${p.page}/thumb`} alt="" loading="lazy" className="h-full w-full object-cover" />
+                <img src={thumbUrl(slug, p.page, numbering)} alt="" loading="lazy" className="h-full w-full object-cover" />
               </span>
               <span className="grid min-w-0">
                 {p.recognized ? <Link href={href} className="font-text text-[19px] font-medium text-ink no-underline hover:underline">עמוד <span className="num">{p.page}</span></Link>

@@ -6,13 +6,14 @@ import { ContinueCard } from "@/components/ContinueCard";
 import { TopBar } from "@/components/TopBar";
 import { ManuscriptMenu } from "@/components/ManuscriptMenu";
 import type { PageSummary } from "@/lib/types";
+import { thumbUrl } from "@/lib/api";
 import { engineFetch, engineJson } from "@/lib/engine-server";
 import { currentUser } from "@/lib/auth-server";
 import { SCRIPT_TYPES } from "@/lib/labels";
 
 export const dynamic = "force-dynamic";
 
-interface Row { slug: string; name: string | null; active_model: string | null; reads_with?: string; pages: number }
+interface Row { slug: string; name: string | null; active_model: string | null; reads_with?: string; pages: number; numbering?: number }
 
 /** What a card shows besides the name: the first page (its scan), and the lines approved. */
 interface Progress { first: number | null; lines: number; approved: number; recognized: number }
@@ -91,7 +92,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
                 <div className="mscard-scan" aria-hidden="true">
                   {p?.first != null && (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={`/api/engine/v1/manuscripts/${r.slug}/pages/${p.first}/thumb`} alt="" loading="lazy" />
+                    <img src={thumbUrl(r.slug, p.first, r.numbering)} alt="" loading="lazy" />
                   )}
                 </div>
                 <div className="mscard-body">
