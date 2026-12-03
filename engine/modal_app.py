@@ -318,9 +318,14 @@ def reread_line(slug: str, page: int, line_id: str, box: list, revision: int,
     if idx is None:
         raise ValueError("no such line")
     W, H = current["image"]["width"], current["image"]["height"]
-    # A box [x0, y0, x1, y1], or a free frame of four corners [[x, y], ...].
-    geo = (pj.quad_geometry(current["lines"][idx], box, W, H) if isinstance(box[0], list)
-           else pj.rect_geometry(current["lines"][idx], *box, W, H))
+    # A box [x0, y0, x1, y1], a free frame of four corners [[x, y], ...], or an outline the
+    # person drew ({"polygon": [[x, y], ...]}).
+    if isinstance(box, dict):
+        geo = pj.polygon_geometry(current["lines"][idx], box["polygon"], W, H)
+    elif isinstance(box[0], list):
+        geo = pj.quad_geometry(current["lines"][idx], box, W, H)
+    else:
+        geo = pj.rect_geometry(current["lines"][idx], *box, W, H)
     line = dict(current["lines"][idx], **geo)
     current["lines"][idx] = line
     weights, model_version = _active_weights(slug)
@@ -1633,8 +1638,14 @@ def api():
         body = await request.json()
         box = body.get("box")
         quad = body.get("quad")
+        polygon = body.get("polygon")
         num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
-        if quad is not None:
+        if polygon is not None:
+            if not (isinstance(polygon, list) and 3 <= len(polygon) <= 2000
+                    and all(isinstance(p, list) and len(p) == 2 and all(num(v) for v in p) for p in polygon)):
+                raise HTTPException(status_code=422, detail="polygon must be 3 to 2000 [x, y] points")
+            box = {"polygon": [[float(v) for v in p] for p in polygon]}
+        elif quad is not None:
             if not (isinstance(quad, list) and len(quad) == 4
                     and all(isinstance(p, list) and len(p) == 2 and all(num(v) for v in p) for p in quad)):
                 raise HTTPException(status_code=422, detail="quad must be four [x, y] corners")
@@ -1765,6 +1776,9 @@ def api():
             if l.get("id") in known:
                 # Geometry and origin of a known line come from the stored page, not the client.
                 o = known[l["id"]]
+                # Moved inside the image: pages read before the line finder's points were
+                # clamped can have a line a few pixels below the scan's edge.
+                o["baseline"], o["boundary"] = pj.clamp_points(o["baseline"], W, H), pj.clamp_points(o["boundary"], W, H)
                 l = dict(l, source=o["source"], baseline=o["baseline"], boundary=o["boundary"])
             problem = pj.check_line(l, W, H)
             if problem or l["id"] in seen:

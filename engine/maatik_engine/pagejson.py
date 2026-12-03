@@ -159,6 +159,42 @@ def quad_geometry(line: dict, quad: list, width: int, height: int) -> dict:
     return {"baseline": [at(tr, br), at(tl, bl)], "boundary": pts}
 
 
+def polygon_geometry(line: dict, polygon: list, width: int, height: int) -> dict:
+    """New geometry for a line whose outline the person drew in the editor (the line's own
+    outline with an area added around a word it missed, e.g. a word written large at the end of
+    the line). The boundary is the drawn outline. The baseline stays where it was, stretched
+    sideways (at the height of its end) to reach the outline's ends, so the recognition reads
+    the added part as part of the line."""
+    c = lambda v, hi: int(round(max(0, min(hi, v))))
+    pts: list[list[int]] = []
+    for x, y in polygon:
+        p = [c(x, width), c(y, height)]
+        if not pts or p != pts[-1]:
+            pts.append(p)
+    if len(pts) > 2 and pts[0] == pts[-1]:
+        pts.pop()
+    if len(pts) < 3:
+        raise ValueError("the outline needs at least three points")
+    area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1]))) / 2
+    if area < 64:
+        raise ValueError("the outline is too small")
+    lo, hi = min(p[0] for p in pts), max(p[0] for p in pts)
+    base = [[c(x, width), c(y, height)] for x, y in (line.get("baseline") or [])]
+    if len(base) < 2:
+        ys = [p[1] for p in pts]
+        y = c(min(ys) + 0.8 * (max(ys) - min(ys)), height)
+        return {"baseline": [[hi, y], [lo, y]], "boundary": pts}
+    left_first = base[0][0] <= base[-1][0]
+    left, right = (base[0], base[-1]) if left_first else (base[-1], base[0])
+    if lo < left[0]:
+        new = [lo, left[1]]
+        base = [new] + base if left_first else base + [new]
+    if hi > right[0]:
+        new = [hi, right[1]]
+        base = base + [new] if left_first else [new] + base
+    return {"baseline": base, "boundary": pts}
+
+
 def poor_lines(page: dict | None) -> bool:
     """Lines found badly: none at all, or most "lines" are slivers a few percent of the page wide
     (e.g. a strip of a page read before strips were padded). Worth reading the page again."""
@@ -189,10 +225,18 @@ def apply_reread(line: dict, words: list[dict], model_version: str | None) -> di
     return out
 
 
+def clamp_points(pts: list, width: int, height: int) -> list[list[int]]:
+    """Points moved inside the image. The line finder sometimes puts the outline of the lowest
+    line a few pixels below the scan's edge; a point outside the image fails the save check."""
+    return [[min(max(int(p[0]), 0), width), min(max(int(p[1]), 0), height)] for p in pts]
+
+
 def from_kraken_alto(alto_xml: str | bytes, image_file: str, model_version: str) -> dict:
     """Build a fresh page from Kraken's recognition ALTO. Every line is pending."""
     root = ET.fromstring(alto_xml)
     page = root.find(f".//{_N}Page")
+    W, H = int(float(page.get("WIDTH") or 0)), int(float(page.get("HEIGHT") or 0))
+    inside = (lambda pts: clamp_points(pts, W, H)) if W and H else (lambda pts: pts)
     lines = []
     for order, tl in enumerate(root.iter(f"{_N}TextLine")):
         poly = tl.find(f"./{_N}Shape/{_N}Polygon")
@@ -202,8 +246,8 @@ def from_kraken_alto(alto_xml: str | bytes, image_file: str, model_version: str)
             "id": new_line_id(),
             "order": order,
             "region": "main",
-            "baseline": _pairs(tl.get("BASELINE", "")),
-            "boundary": _pairs(poly.get("POINTS", "")) if poly is not None else [],
+            "baseline": inside(_pairs(tl.get("BASELINE", ""))),
+            "boundary": inside(_pairs(poly.get("POINTS", ""))) if poly is not None else [],
             "text": text,
             "words": words,
             "engine_text": text,

@@ -160,3 +160,24 @@ def test_quad_geometry_free_corners_and_baseline_right_to_left():
     assert clamped["boundary"][0] == [1000, 0]
     with pytest.raises(ValueError):
         quad_geometry({}, [[10, 10], [5, 10], [5, 12], [10, 12]], 1000, 800)
+
+
+def test_polygon_geometry_keeps_the_baseline_and_stretches_it_to_the_drawn_outline():
+    line = {"baseline": [[900, 140], [100, 140]], "boundary": [[100, 100], [900, 100], [900, 150], [100, 150]]}
+    # The line's outline with a word at its start (the right) added: taller there, and wider.
+    drawn = [[100, 100], [900, 100], [900, 80], [1000, 80], [1000, 230], [900, 230], [900, 150], [100, 150]]
+    geo = pj.polygon_geometry(line, drawn, 1200, 1600)
+    assert geo["boundary"] == drawn
+    assert geo["baseline"] == [[1000, 140], [900, 140], [100, 140]]
+    # Clamped to the page; a sliver is refused.
+    assert pj.polygon_geometry(line, [[-5, 100], [1300, 100], [1300, 150], [-5, 150]], 1200, 1600)["boundary"][1] == [1200, 100]
+    import pytest
+    with pytest.raises(ValueError):
+        pj.polygon_geometry(line, [[0, 0], [100, 0], [100, 0]], 1200, 1600)
+
+
+def test_points_outside_the_image_are_moved_inside():
+    assert pj.clamp_points([[211, 998], [-3, 10], [4100, 500]], 4000, 980) == [[211, 980], [0, 10], [4000, 500]]
+    line = {"id": "l_0123456789ab", "region": "main", "status": "pending", "source": "engine", "text": "",
+            "baseline": [[10, 970], [300, 970]], "boundary": pj.clamp_points([[10, 950], [300, 950], [300, 998], [10, 998]], 4000, 980)}
+    assert pj.check_line(line, 4000, 980) is None
