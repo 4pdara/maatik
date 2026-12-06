@@ -110,7 +110,27 @@ def check() -> dict:
                      "image_file_mismatch": [n for n, p in pages if p["image"]["file"] != f"{n:04d}.jpg"],
                      "order_by_text_now": out_again["page_order"],
                      "test_pages": (m.get("split") or {}).get("test")}
-        out[ms.name] = {"integrity": integrity, "again": out_again, "name": m.get("name"), "file_paragraphs": len(paras), "skipped": sorted(skip),
+        # Texts pasted for single pages: is each one in the uploaded file, and where (which
+        # paragraph, how well)? And how close is it to what the engine read on its page?
+        from rapidfuzz import fuzz
+        pasted = {}
+        for f in sorted((ms / "transcription" / "pages").glob("*.txt")) if (ms / "transcription" / "pages").is_dir() else []:
+            pt, _, _ = tr.clean(f.read_text(encoding="utf-8"))
+            if len(pt) < 30:
+                continue
+            al = fuzz.partial_ratio_alignment(pt, main)
+            para_at = None
+            acc = 0
+            for k, (_, ptxt) in enumerate(paras):
+                if main.find(ptxt[:40]) >= 0 and main.find(ptxt[:40]) <= al.dest_start:
+                    para_at = k
+            pg = dict(pages).get(int(f.stem))
+            seen = normalize(" ".join(l.get("engine_text") or "" for l in sorted(pg["lines"], key=lambda l: l["order"]) if l.get("region") == "main")) if pg else ""
+            pasted[int(f.stem)] = {"chars": len(pt), "in_file_score": round(al.score), "file_pos": round(al.dest_start / max(len(main), 1), 3),
+                                   "file_paragraph": para_at, "vs_engine_ratio": round(fuzz.ratio(seen, pt)),
+                                   "vs_engine_partial": round(fuzz.partial_ratio(pt[:200], seen))}
+        paragraph_sizes = [len(p) for _, p in paras]
+        out[ms.name] = {"pasted": pasted, "paragraph_sizes": paragraph_sizes, "integrity": integrity, "again": out_again, "name": m.get("name"), "file_paragraphs": len(paras), "skipped": sorted(skip),
                         "pages": rows, "totals": rep.get("totals")}
     secs = time.time() - t0
     usd = round(secs * (CPU * USD_PER_CORE_SEC + MEMORY_MIB / 1024 * USD_PER_GIB_SEC), 6)
