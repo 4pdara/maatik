@@ -53,7 +53,7 @@ def check() -> dict:
     volume.reload()
     out = {}
     for ms in sorted((DATA / "manuscripts").iterdir()):
-        files = sorted((ms / "transcription").glob("*")) if (ms / "transcription").is_dir() else []
+        files = [f for f in sorted((ms / "transcription").glob("*")) if f.is_file()] if (ms / "transcription").is_dir() else []
         if not files:
             continue
         m = load_json(ms / "manuscript.json", {}) or {}
