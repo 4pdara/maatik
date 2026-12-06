@@ -26,7 +26,7 @@ def check() -> dict:
 
     t0 = time.time()
     volume.reload()
-    since = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
+    since = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
     events = []
     for f in sorted((DATA / "activity").glob("*/*.jsonl")) if (DATA / "activity").is_dir() else []:
         for line in f.read_text(encoding="utf-8").splitlines():
@@ -34,7 +34,7 @@ def check() -> dict:
                 e = json.loads(line)
             except ValueError:
                 continue
-            if e.get("kind", "").startswith(("transcription", "pages_renumber")) and e.get("ts", "") >= since:
+            if e.get("ts", "") >= since and e.get("kind") != "active":
                 events.append(e)
     events.sort(key=lambda e: e.get("ts", ""))
     out = {"events": events, "manuscripts": {}}
