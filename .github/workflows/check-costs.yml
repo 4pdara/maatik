@@ -1,0 +1,30 @@
+name: check-costs
+
+# Read-only: what each kind of engine run costs (numbers only).
+# No page text leaves Modal (engine/scripts/check_costs.py).
+
+on:
+  push:
+    paths:
+      - "engine/scripts/check_costs.py"
+      - ".github/workflows/check-costs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/check_costs.py
