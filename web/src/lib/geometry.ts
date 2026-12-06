@@ -238,3 +238,55 @@ export function addArea(base: Point[], add: Point[]): Point[] | null {
   if (top.length < 2) return null;
   return [...simplify(top, 1.5), ...simplify(bottom.reverse(), 1.5)];
 }
+
+/** The part of a line's outline that a loop the person drew does not cover, column by column:
+ *  where the loop covers the top of a column, the outline starts below it; where it covers the
+ *  bottom, the outline ends above it; a column the loop covers whole is dropped. A loop in the
+ *  middle of a column (with outline above and below it) leaves that column as it was. Null when
+ *  nothing is left, or the loop touches nothing. */
+export function removeArea(base: Point[], cut: Point[]): Point[] | null {
+  if (base.length < 3 || cut.length < 3) return null;
+  const xs = new Set<number>([...base, ...cut].map((p) => Math.round(p[0])));
+  const lo = Math.min(...base.map((p) => p[0])), hi = Math.max(...base.map((p) => p[0]));
+  for (let x = Math.ceil(lo); x <= hi; x += 4) xs.add(x);
+  const top: Point[] = [], bottom: Point[] = [];
+  let changed = false;
+  for (const x of [...xs].filter((x) => x >= lo && x <= hi).sort((p, q) => p - q)) {
+    const ys = crossingsAt(base, x);
+    if (!ys.length) continue;
+    let t = Math.min(...ys), b = Math.max(...ys);
+    const cs = crossingsAt(cut, x);
+    if (cs.length >= 2) {
+      const ct = Math.min(...cs), cb = Math.max(...cs);
+      if (ct <= t && cb >= b) { changed = true; continue; }
+      if (ct <= t && cb > t) { t = cb; changed = true; }
+      else if (cb >= b && ct < b) { b = ct; changed = true; }
+    }
+    top.push([x, Math.round(t)]);
+    bottom.push([x, Math.round(b)]);
+  }
+  if (!changed || top.length < 2) return null;
+  return [...simplify(top, 1.5), ...simplify(bottom.reverse(), 1.5)];
+}
+
+/** A frame that follows a slanted line: a rectangle turned to the line's baseline, just around
+ *  its outline. Four corners in any order (quadFrom puts them in order); null when the
+ *  baseline is too short to give a direction. */
+export function slantedFrame(line: Line): Point[] | null {
+  const bl = line.baseline, pts = line.boundary.length >= 3 ? line.boundary : bl;
+  if (bl.length < 2 || pts.length < 2) return null;
+  const [a, z] = [bl[0], bl[bl.length - 1]];
+  const len = Math.hypot(z[0] - a[0], z[1] - a[1]);
+  if (len < 20) return null;
+  const u: Point = [(z[0] - a[0]) / len, (z[1] - a[1]) / len];
+  let n: Point = [-u[1], u[0]];
+  if (n[1] < 0) n = [-n[0], -n[1]];
+  let s0 = Infinity, s1 = -Infinity, t0 = Infinity, t1 = -Infinity;
+  for (const p of pts) {
+    const dx = p[0] - a[0], dy = p[1] - a[1];
+    const s = dx * u[0] + dy * u[1], t = dx * n[0] + dy * n[1];
+    s0 = Math.min(s0, s); s1 = Math.max(s1, s); t0 = Math.min(t0, t); t1 = Math.max(t1, t);
+  }
+  const at = (s: number, t: number): Point => [Math.round(a[0] + u[0] * s + n[0] * t), Math.round(a[1] + u[1] * s + n[1] * t)];
+  return [at(s0, t0), at(s1, t0), at(s1, t1), at(s0, t1)];
+}
