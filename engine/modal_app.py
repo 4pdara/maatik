@@ -1376,7 +1376,7 @@ def api():
     @web.post("/v1/manuscripts/{slug}/pages/order-from-transcription")
     async def order_pages_from_transcription(slug: str, request: Request):
         """Renumber the pages in the order their text comes in the last transcription brought in
-        (admin only). Body: {"dry_run": true|false}. With dry_run, nothing changes: the answer
+        (admin or proofreader). Body: {"dry_run": true|false}. With dry_run, nothing changes: the answer
         says which page would get which number. Pages keep the numbers they have between them;
         everything that belongs to a page goes with it (pagestore.renumber_pages)."""
         from maatik_engine import pagestore, shared
@@ -1386,7 +1386,9 @@ def api():
         body = await request.json()
         dry_run = body.get("dry_run", True) is not False
         fresh(0)
-        who = require_admin(request, load_users())
+        who = actor(request)
+        if not who or load_users().get(who, {}).get("disabled"):
+            raise HTTPException(status_code=403, detail="צריך להתחבר כדי לסדר את העמודים")
         files = [f for f in sorted((_ms_dir(slug) / "transcription").glob("*")) if f.is_file()]
         if not files:
             raise HTTPException(status_code=404, detail="לא הועלה קובץ תעתוק לכתב היד הזה, ולכן אין לפי מה לסדר.")

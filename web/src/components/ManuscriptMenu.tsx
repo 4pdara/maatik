@@ -70,7 +70,7 @@ export function ManuscriptMenu({ slug, name, pages, isAdmin }: { slug: string; n
       <a role="menuitem" className="msmenu-item" href={exportUrl(slug, "docx")} onClick={() => setOpen(false)}><Download {...ICON} /> ייצוא ל-Word</a>
       <a role="menuitem" className="msmenu-item" href={exportUrl(slug, "txt")} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}><Download {...ICON} /> ייצוא לטקסט</a>
       <button role="menuitem" className="msmenu-item" onClick={() => choose("import")}><FileUp {...ICON} /> העלה תעתוק</button>
-      {isAdmin && ms?.has_transcription && <button role="menuitem" className="msmenu-item" onClick={() => choose("order")}><ArrowDownUp {...ICON} /> סדר את העמודים לפי התעתוק</button>}
+      {ms?.has_transcription && <button role="menuitem" className="msmenu-item" onClick={() => choose("order")}><ArrowDownUp {...ICON} /> סדר את העמודים לפי התעתוק</button>}
       {isAdmin && <><hr className="my-1 border-line" /><button role="menuitem" className="msmenu-item text-danger" onClick={() => choose("delete")}><Trash2 {...ICON} /> מחק את כתב היד</button></>}
     </>
   );
