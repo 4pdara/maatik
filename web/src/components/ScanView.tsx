@@ -147,14 +147,27 @@ export function ScanView({
           {doubt.map((w, i) => (
             <rect key={i} className={w.level === "high" ? "wbox-high" : "wbox"} x={w.box![0] - 2} y={w.box![1]} width={w.box![2] + 4} height={w.box![3]} />
           ))}
-          {showOrder && lines.map((l, i) => {
-            const b = lineBox(l);
-            // 18 screen pixels at any scan size or zoom (k: image pixels per screen pixel), but
-            // no taller than the lines, so close lines do not get numbers on top of each other.
-            const fs = Math.max(11 * k, Math.min(18 * k, 0.95 * ordCap));
-            return <text key={l.id} className="ord" x={b.x + b.w + 6 * k} y={b.y + b.h / 2 + fs * 0.36}
-                         style={{ fontSize: fs, strokeWidth: fs / 4 }}>{i + 1}</text>;
-          })}
+          {showOrder && (() => {
+            const boxes = lines.map((l) => lineBox(l));
+            // Is a stretch of the scan free of other lines (and inside the image)?
+            const free = (x0: number, x1: number, y0: number, y1: number, self: number) =>
+              x0 >= 0 && x1 <= width && boxes.every((o, j) => j === self || o.x >= x1 || o.x + o.w <= x0 || o.y >= y1 || o.y + o.h <= y0);
+            return lines.map((l, i) => {
+              const b = boxes[i];
+              // 18 screen pixels at any scan size or zoom (k: image pixels per screen pixel), but
+              // no taller than the lines, so close lines do not get numbers on top of each other.
+              const fs = Math.max(11 * k, Math.min(18 * k, 0.95 * ordCap));
+              const wide = fs * (String(i + 1).length * 0.62 + 0.4), gap = 5 * k;
+              const y = b.y + b.h / 2 + fs * 0.36, y0 = b.y + b.h / 2 - fs / 2, y1 = y0 + fs;
+              // Beside the line where there is room: to its right (where a Hebrew line starts),
+              // else to its left, else on the line's own right corner.
+              const right = free(b.x + b.w + gap, b.x + b.w + gap + wide, y0, y1, i);
+              const left = !right && free(b.x - gap - wide, b.x - gap, y0, y1, i);
+              const [x, anchor]: [number, "start" | "end"] = right ? [b.x + b.w + gap, "start"] : left ? [b.x - gap, "end"] : [Math.min(b.x + b.w, width) - gap, "end"];
+              return <text key={l.id} className="ord" x={x} y={y} textAnchor={anchor}
+                           style={{ fontSize: fs, strokeWidth: fs / 3.5 }}>{i + 1}</text>;
+            });
+          })()}
           {outline && <polygon className="box-edit" points={outline.map((p) => p.join(",")).join(" ")} />}
           {loop && loop.length > 1 && <polyline className="lasso" points={loop.map((p) => p.join(",")).join(" ")} />}
           {baseline && baseline.length >= 2 && onBaselineEnd && (() => {
