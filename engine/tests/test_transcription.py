@@ -361,3 +361,15 @@ def test_much_text_of_pages_not_scanned_between_the_pages():
         right = sum(l["text"] == t for l, t in zip(p["lines"], ls))
         assert right >= 7, n                     # a line next to the foreign text may be off …
         assert all(l["text"] == t for l, t in zip(p["lines"], ls) if l["status"] == "approved")   # … but is not approved
+
+
+def test_paragraphs_on_no_scan_are_suggested_for_leaving_out():
+    chunks = _chunks(n_pages=3, lines_per_page=8)
+    intro = " ".join(" ".join(_words(700 + i, 7)) for i in range(4))   # the transcriber's introduction
+    text = "\n".join([intro, " ".join(chunks[0]), " ".join(chunks[1]), " ".join(chunks[2])])
+    pages = [(n + 1, page([line(i, _noisy(t, 7 * n + i, 0.2), 100 + 50 * i) for i, t in enumerate(ls)]))
+             for n, ls in enumerate(chunks)]
+    rep = tr.apply(pages, text)
+    paras = rep["transcription"]["paragraphs"]
+    assert [p["suggest_skip"] for p in paras] == [True, False, False, False]
+    assert paras[0]["on_pages"] < 53 <= min(p["on_pages"] for p in paras[1:])

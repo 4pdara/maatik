@@ -406,6 +406,33 @@ def _span_report(order: list[tuple[int, dict]], first: int, last: int, how: dict
             "conflict": bool(how.get("conflict")), "outside_lines": len(order) - (last - first + 1)}
 
 
+_PARA_SCORE = 53   # a paragraph written on the scans scores above this (real files, 06.12.2026)
+
+
+def mark_paragraphs_not_on_pages(text: str, paragraphs: list[dict], pages: list[tuple[int, dict]]) -> None:
+    """Paragraphs of the file that are on none of the scans (the transcriber's introduction to
+    a letter, a list of sources, notes) are suggested for leaving out, in place: each paragraph
+    of 40 letters or more is looked up in what the engine read on every page (rapidfuzz
+    partial_ratio of its first 300 letters). On "Iggerot 2" (06.12.2026) the paragraphs of the
+    letters scored 57 to 96 and the introductions and source lists 43 to 52. Adds "on_pages"
+    (the score) to each paragraph looked at."""
+    from rapidfuzz import fuzz
+
+    h = normalize(" ".join(l.get("engine_text") or l["text"] for _, p in pages
+                           for l in sorted(p["lines"], key=lambda l: l["order"]) if l["region"] == "main"))
+    if len(h) < 500:
+        return
+    raw = text.split("\n")
+    for p in paragraphs:
+        if p["letters"] < 40 or p["i"] >= len(raw):
+            continue
+        t, _, _ = clean(raw[p["i"]])
+        score = fuzz.partial_ratio(t[:300], h)
+        p["on_pages"] = round(score)
+        if score < _PARA_SCORE:
+            p["suggest_skip"] = True
+
+
 def writable(page: dict) -> bool:
     """A page nobody has worked on, or whose only work is a previous import."""
     imported = page.get("imported") or {}
@@ -424,6 +451,7 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
     main, notes, cleaning = clean(text, skip)
     if _hebrew_letters(main) < 20:
         raise ValueError("לא נמצא בקובץ טקסט עברי לשיבוץ.")
+    mark_paragraphs_not_on_pages(text, cleaning["paragraphs"], pages)
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
     # The pages in the order their text comes in the transcription (scans can be out of order).

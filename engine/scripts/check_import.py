@@ -93,11 +93,17 @@ def check() -> dict:
             for l in p["lines"]:
                 if l.get("source") == "engine" and l.get("engine_text") is not None:
                     l["text"], l["status"] = l["engine_text"], "pending"
+        # As the upload window does now: a first look, then the split without the paragraphs it
+        # suggests leaving out (introductions, source lists: on none of the scans).
+        first_look = tr.apply(copy.deepcopy(pages), text, skip=frozenset(skip))
+        suggested = sorted({p["i"] for p in first_look["transcription"]["paragraphs"] if p["suggest_skip"]} | set(skip))
+        on_pages = sorted(p.get("on_pages") for p in first_look["transcription"]["paragraphs"] if p.get("on_pages") is not None)
         again_pages = copy.deepcopy(pages)
-        again = tr.apply(again_pages, text, skip=frozenset(skip))
-        main, _, _ = tr.clean(text, frozenset(skip))
+        again = tr.apply(again_pages, text, skip=frozenset(suggested))
+        main, _, _ = tr.clean(text, frozenset(suggested))
         _, where = tr.text_order(pages, main)
-        out_again = {"span": again.get("span"), "page_order": again["page_order"], "reordered": again["reordered"],
+        out_again = {"suggested_skip": len(suggested), "paragraphs": len(first_look["transcription"]["paragraphs"]),
+                     "on_pages_scores": on_pages, "span": again.get("span"), "page_order": again["page_order"], "reordered": again["reordered"],
                      "not_found": again["pages_not_found"], "absent": again.get("pages_absent"), "outside_per_page": {p["page"]: p.get("outside") for p in again["pages"]}, "totals": again["totals"],
                      "where": [{k: w.get(k) for k in ("page", "share", "margin", "found", "placed", "gap_share")} for w in where],
                      "line_cer": _line_cer([p for _, p in again_pages]), "line_cer_stored": _line_cer(
