@@ -28,15 +28,15 @@ def check() -> dict:
     volume.reload()
     since = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
     events = []
-    for f in sorted((DATA / "activity").glob("*.jsonl")) if (DATA / "activity").is_dir() else []:
+    for f in sorted((DATA / "activity").glob("*/*.jsonl")) if (DATA / "activity").is_dir() else []:
         for line in f.read_text(encoding="utf-8").splitlines():
             try:
                 e = json.loads(line)
             except ValueError:
                 continue
-            if e.get("kind", "").startswith(("transcription", "pages_renumber")) and e.get("at", "") >= since:
+            if e.get("kind", "").startswith(("transcription", "pages_renumber")) and e.get("ts", "") >= since:
                 events.append(e)
-    events.sort(key=lambda e: e.get("at", ""))
+    events.sort(key=lambda e: e.get("ts", ""))
     out = {"events": events, "manuscripts": {}}
     for ms in sorted((DATA / "manuscripts").iterdir()):
         tdir = ms / "transcription"
