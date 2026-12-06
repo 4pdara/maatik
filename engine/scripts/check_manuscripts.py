@@ -47,3 +47,4 @@ def check() -> dict:
 @app.local_entrypoint()
 def main():
     print("MSS " + json.dumps(check.remote(), ensure_ascii=False))
+
