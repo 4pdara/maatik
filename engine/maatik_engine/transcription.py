@@ -180,10 +180,17 @@ def text_order(pages: list[tuple[int, dict]], main: str) -> tuple[list[int], lis
     of the transcription that no placed page took (a gap) where most of its triples are: a short
     page is hard to find in the whole text, but easy among the few parts left. A page that fits
     no gap keeps its place after the page numbered before it. Returns (page numbers in text
-    order, where each page was found, in page-number order; "placed": "text", "gap" or "number")."""
+    order, where each page was found, in page-number order; "placed": "text", "gap" or "number").
+
+    A page is placed in a gap only when it has there a fair share of what the pages found by
+    their text have (half their median share; a short page, under 150 letters, needs less). A page
+    left with no place whose share is that low is marked "absent": its text is not in the file
+    (e.g. a file with three pages of a ten-page manuscript), and it takes no part in the split."""
     texts = [" ".join(l.get("engine_text") or l["text"] for l in sorted(p["lines"], key=lambda l: l["order"])
                       if l["region"] == "main") for _, p in pages]
     found = locate_pages(texts, main)
+    shares = sorted(f["share"] for f in found if f["found"])
+    typical = shares[len(shares) // 2] if len(shares) >= 2 else None
     spans = sorted((f["start"], f["end"]) for f in found if f["found"])
     gaps, at = [], 0
     for a, b in spans:
@@ -198,18 +205,20 @@ def text_order(pages: list[tuple[int, dict]], main: str) -> tuple[list[int], lis
         if f["found"]:
             f["placed"], last = "text", float(f["start"])
         else:
-            best = None
+            best, length = None, len(normalize(text).replace(" ", ""))
+            need = _FOUND_SHARE if typical is None or length < 150 else max(_FOUND_SHARE, typical / 2)
             if idx:
                 hits, grams, _ = idx.hits(text)
                 for a, b in gaps:
                     inside = [h for h in hits if a <= h < b]
                     share = len(inside) / max(grams, 1)
-                    if share >= _FOUND_SHARE and (best is None or share > best[0]):
+                    if share >= need and (best is None or share > best[0]):
                         best = (share, inside[len(inside) // 2] if inside else a)
             if best:
                 f["placed"], f["gap_share"], last = "gap", round(best[0], 3), float(best[1])
             else:
                 f["placed"], last = "number", last + 1e-3
+                f["absent"] = typical is not None and length >= 150 and f["share"] < typical / 2
         keys.append((last, n))
     return [n for _, n in sorted(keys)], [{"page": n, **f} for (n, _), f in zip(pages, found)]
 
@@ -327,13 +336,18 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
         # Text the person approved is the best guide; otherwise what the engine read.
         return l["text"] if l["status"] == "approved" else (l.get("engine_text") or l["text"])
 
-    # Only the lines the transcription covers (it may start in the middle of a page).
+    # Pages whose text is not in the file take no part; of the rest, only the lines the
+    # transcription covers (it may start in the middle of a page).
     first, last, how = text_span([anchor(l) for _, l in order], main, _marked_indexes(order, marks)) if order else (0, -1, {})
-    inside = order[first:last + 1]
+    # A page whose text is not in the file, between the start and the end, takes no part (the
+    # pages where the transcription starts and ends are only partly in it, and stay).
+    absent = {w["page"] for w in where if w.get("absent")} - ({order[first][0], order[last][0]} if order else set())
+    away = [(n, l) for n, l in order[first:last + 1] if n in absent]
+    inside = [(n, l) for n, l in order[first:last + 1] if n not in absent]
     span = _span_report(order, first, last, how) if order else None
     matches = align_lines([anchor(l) for _, l in inside], main) if inside else []
     writable_pages = {n for n, p in pages if per_page[n]["protected"] is False}
-    for n, l in order[:first] + order[last + 1:]:
+    for n, l in order[:first] + order[last + 1:] + away:
         per_page[n]["outside"] += 1
         # A page only an earlier import touched: what that import put here goes back.
         if n in writable_pages and l["source"] == "engine" and l.get("engine_text") is not None:
@@ -384,7 +398,9 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
         "totals": {k: sum(p[k] for p in per_page.values())
                    for k in ("lines", "approved", "suggested", "unmatched", "heading", "folio", "catchword")},
         "page_order": in_text, "reordered": in_text != [n for n, _ in pages], "span": span,
-        "pages_not_found": [w["page"] for w in where if w["placed"] == "number"],
+        "pages_not_found": [w["page"] for w in where if w["placed"] == "number" and not w.get("absent")],
+        "pages_absent": sorted(absent | {w["page"] for w in where if w.get("absent")
+                                         and per_page[w["page"]]["outside"] == per_page[w["page"]]["lines"]}),
         "pages_written": sum(1 for p in per_page.values() if p["written"]),
         "pages_protected": [p["page"] for p in per_page.values() if p["protected"]],
         "model_alone": {"models": models, **score(all_pairs)} if all_pairs else None,
@@ -404,7 +420,7 @@ def realign_page(pages: list[tuple[int, dict]], text: str, target: int,
     main, _, _ = clean(text, skip)
     if _hebrew_letters(main) < 20:
         raise ValueError("לא נמצא טקסט עברי בתעתוק שהועלה.")
-    in_text, _ = text_order(pages, main)
+    in_text, where = text_order(pages, main)
     by_number = dict(pages)
     order: list[tuple[int, dict]] = []
     for n in in_text:
@@ -418,13 +434,16 @@ def realign_page(pages: list[tuple[int, dict]], text: str, target: int,
         return l["text"]
 
     first, last, _ = text_span([anchor(n, l) for n, l in order], main, _marked_indexes(order, marks)) if order else (0, -1, {})
-    inside = order[first:last + 1]
+    absent = {w["page"] for w in where if w.get("absent")} - ({order[first][0], order[last][0]} if order else set())
+    inside = [(n, l) for n, l in order[first:last + 1] if n not in absent]
     matches = align_lines([anchor(n, l) for n, l in inside], main) if inside else []
     info = {"page": target, "lines": 0, "approved": 0, "suggested": 0, "unmatched": 0, "changed": 0, "outside": 0}
     for (n, l), m in zip(inside, matches):
         if n == target:
             _assign(l, m, info)
-    for n, l in order[:first] + order[last + 1:]:
+    away = [(n, l) for n, l in order[first:last + 1] if n in absent]
+    info["absent"] = target in absent
+    for n, l in order[:first] + order[last + 1:] + away:
         if n == target:
             info["outside"] += 1
             before = (l["text"], l["status"])

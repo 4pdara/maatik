@@ -279,3 +279,36 @@ def test_span_says_how_each_end_was_set():
     pages, truth, _, _ = _mid(start=4)
     rep = tr.apply(pages, truth)
     assert rep["span"]["start_how"] == "found" and rep["span"]["end_how"] == "all"
+
+
+def test_pages_whose_text_is_not_in_the_file_take_no_part():
+    """A file with a few pages of a longer manuscript: from line 5 of page 1 to line 3 of
+    page 4, and nothing of pages 5 to 10 (as in a real manuscript, 06.12.2026)."""
+    chunks = _chunks(n_pages=10, lines_per_page=7)
+    flat = [(n, i, t) for n, ls in enumerate(chunks) for i, t in enumerate(ls)]
+    covered = [x for x in flat if (x[0], x[1]) >= (0, 4) and (x[0], x[1]) <= (3, 2)]
+    truth = " ".join(t for *_, t in covered)
+    pages = [(n + 1, page([line(i, _noisy(t, 7 * n + i, 0.15), 100 + 50 * i) for i, t in enumerate(ls)]))
+             for n, ls in enumerate(chunks)]
+    rep = tr.apply(pages, truth)
+    assert rep["pages_absent"] == [5, 6, 7, 8, 9, 10]
+    assert rep["span"]["start"] == {"page": 1, "line": 5} and rep["span"]["end"] == {"page": 4, "line": 3}
+    keep = {(n, i) for n, i, _ in covered}
+    for (n, p), ls in zip(pages, chunks):
+        for i, (l, t) in enumerate(zip(p["lines"], ls)):
+            if (n - 1, i) in keep:
+                assert l["text"] == t
+            else:
+                assert l["text"] == l["engine_text"] and l["status"] == "pending"
+
+
+def test_a_page_missing_from_the_middle_of_the_file_is_left_alone():
+    chunks = _chunks(n_pages=6, lines_per_page=7)
+    truth = " ".join(" ".join(chunks[c]) for c in (0, 1, 2, 4, 5))   # page 4 is not in the file
+    pages = [(n + 1, page([line(i, _noisy(t, 7 * n + i, 0.15), 100 + 50 * i) for i, t in enumerate(ls)]))
+             for n, ls in enumerate(chunks)]
+    rep = tr.apply(pages, truth)
+    assert 4 in rep["pages_absent"]
+    for (n, p), ls in zip(pages, chunks):
+        for l, t in zip(p["lines"], ls):
+            assert (l["text"] == l["engine_text"]) if n == 4 else (l["text"] == t)

@@ -26,6 +26,8 @@ export interface ImportReport {
   pages_written: number; pages_protected: number[];
   /** The pages in the order their text comes in the transcription; reordered: not by page number. */
   page_order?: number[]; reordered?: boolean; pages_not_found?: number[];
+  /** Pages whose text is not in the file at all: left as they are. */
+  pages_absent?: number[];
   /** Which lines the transcription covers, and how each end was set. */
   span?: { start: Where | null; end: Where | null; start_how: "marked" | "found" | "all"; end_how: "marked" | "found" | "all";
            conflict: boolean; outside_lines: number } | null;
@@ -205,6 +207,12 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
                   <p className="m-0">
                     העמודים לא מסודרים לפי התעתוק. כל עמוד שובץ לפי המקום של הטקסט שלו בתעתוק, בסדר הזה:
                     {" "}<span className="num">{rep.page_order.join(", ")}</span>.
+                  </p>
+                )}
+                {rep.pages_absent && rep.pages_absent.length > 0 && (
+                  <p className="m-0">
+                    הטקסט של עמודים <span className="num">{rep.pages_absent.join(", ")}</span> לא נמצא בתעתוק, ולכן הם לא משתנים.
+                    {" "}אם יש לך את התעתוק שלהם, אפשר להדביק אותו לכל עמוד בעורך ("הדבק תעתוק לעמוד").
                   </p>
                 )}
                 {rep.pages_not_found && rep.pages_not_found.length > 0 && (
