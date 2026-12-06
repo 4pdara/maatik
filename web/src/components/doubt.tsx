@@ -9,17 +9,22 @@ export type Level = "high" | "check";
 export type DoubtMap = Page["doubt"];
 export const DoubtContext = createContext<DoubtMap>(undefined);
 
-export interface Mark { text: string; level: Level; start: number; end: number; box: Word["box"] }
+export interface Mark { text: string; level: Level; start: number; end: number; box: Word["box"]; alt: string[] }
 
 /** The words of a line that the engine probably read wrong ("high") or that are worth a look
- *  ("check"), with where they sit in the line's text. Only while the line still reads as the
- *  engine read it and is not approved. Without marks from the engine (pages recognised before
- *  doubt marks existed), the engine's low confidence is used, as before. */
+ *  ("check"), with where they sit in the line's text and the readings to offer for them. Only
+ *  while the line is not approved, and only the words still as the engine read them: after one
+ *  word is corrected (a suggestion taken, say), the others keep their marks. Without marks from
+ *  the engine (pages recognised before doubt marks existed), the engine's low confidence is
+ *  used, as before. */
 export function wordMarks(l: Line, doubt: DoubtMap): Mark[] {
-  if (l.status === "approved" || l.source !== "engine" || l.text !== l.engine_text || l.region === "decoration") return [];
+  if (l.status === "approved" || l.source !== "engine" || l.region === "decoration") return [];
   const words = l.words.filter((w) => w.text.trim());
   const marks = doubt?.[l.id];
   const toks = [...l.text.matchAll(/\S+/g)];
+  const same = l.text === l.engine_text;
+  // Once the text was changed, only word by word: the same number of words, this one unchanged.
+  if (!same && toks.length !== words.length) return [];
   const out: Mark[] = [];
   words.forEach((w, i) => {
     const level: Level | null = marks
@@ -28,7 +33,8 @@ export function wordMarks(l: Line, doubt: DoubtMap): Mark[] {
     if (!level || !/[א-ת]/.test(w.text)) return;
     const t = toks.length === words.length ? toks[i] : toks.find((x) => x[0] === w.text.trim());
     if (!t || t.index === undefined) return;
-    out.push({ text: t[0], level, start: t.index, end: t.index + t[0].length, box: w.box });
+    if (!same && t[0] !== w.text.trim()) return;
+    out.push({ text: t[0], level, start: t.index, end: t.index + t[0].length, box: w.box, alt: marks?.[i]?.alt ?? [] });
   });
   return out;
 }

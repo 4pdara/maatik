@@ -182,8 +182,25 @@ def candidate_scores(lm: LanguageModel, words: list[str], i: int, cands: list[st
     return [sum(s) / len(s) if s else -99.0 for s in out]
 
 
+def alternatives_for(lm: LanguageModel, words: list[str], i: int, word: str, prev: str, nxt: str,
+                     index, own: dict[str, int] | None, n: int = 3) -> list[str]:
+    """Up to n readings to offer for a marked word, best first (suggest.py): forms of the
+    lexicon and of the manuscript's approved lines within two letters, ranked by the language
+    model with a penalty per letter changed (the ranking that did best when measured,
+    06.12.2026: the right word among the first three for 41% of the misread words). The
+    engine's own reading is not among them: the editor shows it anyway."""
+    from . import suggest as sg
+
+    rows = sg.candidates(word, index, own, limit=12)
+    if len(rows) < 2:
+        return []
+    lms = candidate_scores(lm, words, i, [w for w, _, _ in rows], prev, nxt)
+    return [w for w, _ in sg.rank(rows, lms, freq=0.0, dist=1.0) if w != word][:n]
+
+
 def page_doubt(page: dict, lm: LanguageModel, lexicon: dict[str, int],
-               second: dict[str, str] | None = None) -> dict[str, list[dict]]:
+               second: dict[str, str] | None = None, *, index=None, own: dict[str, int] | None = None,
+               alternatives: int = 3) -> dict[str, list[dict]]:
     """{line id: [{"s": score, "level": "high"|"check"|None}, ...]} for the engine's words of
     every engine line. `second`: {line id: what a second model read on that line}."""
     lines = sorted(page["lines"], key=lambda l: l["order"])
@@ -204,6 +221,9 @@ def page_doubt(page: dict, lm: LanguageModel, lexicon: dict[str, int],
             f = form(h)
             s = score(w["confidence"] if w.get("confidence") is not None else 1.0, m, mn,
                       lexicon.get(f, 0), pieces, len(f), bool(other) and other[i] != h)
-            marks.append({"s": round(s, 3), "level": level(s)})
+            mark = {"s": round(s, 3), "level": level(s)}
+            if index is not None and mark["level"]:
+                mark["alt"] = alternatives_for(lm, hw, i, f, prev, nxt, index, own, alternatives)
+            marks.append(mark)
         out[l["id"]] = marks
     return out

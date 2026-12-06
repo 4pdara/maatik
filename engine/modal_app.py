@@ -471,6 +471,15 @@ def doubt_pages(slug: str, pages: list[int] | None = None, started_by: str | Non
         lm = doubt.LanguageModel(MODELS / "berel", threads=8)
         lexicon = doubt.load_lexicon(LEXICON)
         files = sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))
+        # Readings to offer for the marked words (suggest.py): the lexicon, and the words of
+        # the manuscript's approved lines (its names and spellings).
+        from collections import Counter
+
+        from maatik_engine import suggest
+        from maatik_engine.metrics import normalize as _norm
+        index = suggest.LexiconIndex(lexicon)
+        own = Counter(doubt.form(w) for f0 in files for l in (_read_json(f0) or {}).get("lines", [])
+                      if l.get("status") == "approved" for w in _norm(l.get("text") or "").split(" ") if w)
         if pages is not None:
             files = [f for f in files if int(f.stem) in set(pages)]
         done = []
@@ -486,7 +495,7 @@ def doubt_pages(slug: str, pages: list[int] | None = None, started_by: str | Non
                 alto = _write_alto(page, _page_dir(slug) / page["image"]["file"], Path(tmp) / f"{f.stem}.xml")
                 second = {lid: hyp for _, lid, _, hyp in read_lines(
                     MODELS / other / BASE_MODELS[other]["filename"], [alto], Path(tmp) / "out", threads=8)}
-            marks = doubt.page_doubt(page, lm, lexicon, second)
+            marks = doubt.page_doubt(page, lm, lexicon, second, index=index, own=dict(own))
             by_id = {l["id"]: l for l in page["lines"]}
             _write_json(f.with_suffix(".doubt.json"), {
                 "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "primary": primary,

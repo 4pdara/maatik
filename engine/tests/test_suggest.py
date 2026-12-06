@@ -22,3 +22,13 @@ def test_rank_weighs_fit_frequency_and_changes():
     rows = [("רבר", 3, 0.0), ("דבר", 500, 0.5)]
     ranked = sg.rank(rows, [-9.0, -2.0])
     assert ranked[0][0] == "דבר"
+
+
+def test_alternatives_leave_out_the_engines_own_reading(monkeypatch):
+    from maatik_engine import doubt
+    idx = sg.LexiconIndex({"דבר": 500, "רבר": 3, "דברי": 300, "בדר": 4}, min_count=2)
+    # A fake language model: the closer to "דבר", the better.
+    monkeypatch.setattr(doubt, "candidate_scores", lambda lm, words, i, cands, prev, nxt:
+                        [0.0 if c == "דבר" else -5.0 for c in cands])
+    alt = doubt.alternatives_for(None, ["רבר", "גדול"], 0, "רבר", "", "", idx, None)
+    assert alt[0] == "דבר" and "רבר" not in alt and len(alt) <= 3

@@ -37,7 +37,9 @@ export interface Page {
   /** The person checked that the lines on this page were found right (true/false to change it). */
   layout_checked?: { by: string | null; at: string } | boolean | null;
   /** Doubt marks from the engine (maatik_engine/doubt.py), per line id, one per engine word. Read only. */
-  doubt?: Record<string, { s: number; level: "high" | "check" | null }[]>;
+  /** Per line: for each word the engine read, its doubt score and level, and for a marked word
+   *  up to three readings to offer from the lexicon (alt). */
+  doubt?: Record<string, { s: number; level: "high" | "check" | null; alt?: string[] }[]>;
 }
 
 export interface Manuscript {

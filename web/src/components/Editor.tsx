@@ -750,6 +750,13 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     onSplit: () => startTool("split"), onBox: startBox, onOrder: () => startOrder(active?.id ?? null), windowHint,
     // Select the word now (not a frame later), so the first key typed already replaces it.
     onPickWord: (span: [number, number]) => { field.current?.focus({ preventScroll: true }); field.current?.setSelectionRange(span[0], span[1]); },
+    // A suggestion taken: the word is replaced (Ctrl+Z brings it back), and the field keeps the focus.
+    onReplaceWord: (span: [number, number], text: string) => {
+      if (!active) return;
+      const t = active.text;
+      editText(t.slice(0, span[0]) + text + t.slice(span[1]));
+      requestAnimationFrame(() => { field.current?.focus({ preventScroll: true }); field.current?.setSelectionRange(span[0], span[0] + text.length); });
+    },
   };
   const pageTools = page && (
     <PageTools pending={pending.length} doubt={pendingDoubt} confirm={confirmPage}
@@ -1201,7 +1208,7 @@ const keep = (e: React.MouseEvent) => e.preventDefault();
 /** Under the field: the words to look at, what the model read, and the actions. The primary
  *  action is always first; rare actions (merge, split, the line's box, its kind, delete) wait
  *  under "more actions". */
-export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, fixedBar = false, mobileExtra, dense = false }: {
+export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, fixedBar = false, mobileExtra, dense = false }: {
   line: Line; index: number; total: number;
   onApprove: () => void; onUnsure: () => void; onPrev: () => void;
   onMissing: () => void; onDelete: () => void; onRegion: (r: Region) => void; onUndo: () => void;
@@ -1212,6 +1219,8 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
   windowHint?: { numbers: number[]; onMerge: () => void } | null;
   /** Select a word in the field, so typing replaces it. */
   onPickWord: (span: [number, number]) => void;
+  /** Put a suggested reading in place of a marked word. */
+  onReplaceWord?: (span: [number, number], text: string) => void;
   /** On a phone: the actions in a bar fixed above the bottom bar (the line view). */
   fixedBar?: boolean; onNext?: () => void; mobileExtra?: React.ReactNode;
   /** Beside the whole scan ("the page and the scan"): little above the line's actions, so each
@@ -1227,7 +1236,7 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
       {dense && marks.length > 0 && (
         <button type="button" className="link justify-self-start text-[15px]" aria-expanded={showWords} onClick={() => setShowWords((v) => !v)}>
           {marks.length === 1 ? "מילה אחת מסופקת" : <><span className="num">{marks.length}</span> מילים מסופקות</>}
-          {showWords ? " · הסתר" : " · הצג לבחירה"}
+          {showWords ? " · הסתר" : marks.some((m) => m.alt.length) ? " · הצג עם הצעות" : " · הצג לבחירה"}
         </button>
       )}
       {!dense && windowHint && (
@@ -1242,14 +1251,26 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
         <div className="grid gap-2.5 border border-line bg-surface px-4 py-3">
           <p className="m-0">
             {marks.length === 1 ? "המנוע לא בטוח במילה אחת בשורה." : <>המנוע לא בטוח ב-<span className="num">{marks.length}</span> מילים בשורה.</>}
-            {" "}מה כתוב שם? <span className="eyebrow">לחיצה בוחרת את המילה בשדה, וההקלדה מחליפה אותה.</span>
+            {" "}מה כתוב שם? <span className="eyebrow">לחיצה על המילה בוחרת אותה בשדה, וההקלדה מחליפה אותה{marks.some((m) => m.alt.length) ? ". לחיצה על הצעה שמה אותה במקום המילה (Ctrl+Z מחזיר)" : ""}.</span>
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className={marks.some((m) => m.alt.length) ? "grid gap-2" : "flex flex-wrap gap-2"}>
             {marks.map((m, i) => (
-              <button key={i} type="button" className="btn min-h-11 gap-2.5 bg-paper px-3.5 hover:!border-accent" onClick={() => onPickWord([m.start, m.end])}>
-                <span className={`font-text text-[21px] ${m.level === "high" ? "doubt-high" : "doubt-word"}`}>{m.text}</span>
-                <span className="text-[13px] text-muted">{m.level === "high" ? "כנראה שגוי" : "כדאי לבדוק"}</span>
-              </button>
+              <div key={i} className="flex flex-wrap items-center gap-2">
+                <button type="button" className="btn min-h-11 gap-2.5 bg-paper px-3.5 hover:!border-accent" onClick={() => onPickWord([m.start, m.end])}>
+                  <span className={`font-text text-[21px] ${m.level === "high" ? "doubt-high" : "doubt-word"}`}>{m.text}</span>
+                  <span className="text-[13px] text-muted">{m.level === "high" ? "כנראה שגוי" : "כדאי לבדוק"}</span>
+                </button>
+                {/* Readings from the lexicon, to put in its place with one click (never by themselves). */}
+                {m.alt.length > 0 && onReplaceWord && (
+                  <span className="inline-flex flex-wrap items-center gap-1.5" role="group" aria-label={`הצעות במקום ${m.text}`}>
+                    <span className="text-[13px] text-muted">אולי:</span>
+                    {m.alt.map((a) => (
+                      <button key={a} type="button" className="btn min-h-10 px-3 font-text text-[20px] hover:!border-accent"
+                              title={`החלף את "${m.text}" ב"${a}"`} onClick={() => onReplaceWord([m.start, m.end], a)}>{a}</button>
+                    ))}
+                  </span>
+                )}
+              </div>
             ))}
           </div>
         </div>
