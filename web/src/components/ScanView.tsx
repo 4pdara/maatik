@@ -32,7 +32,7 @@ export function boxOf(q: Quad): Box4 | null {
 
 export function ScanView({
   src, width, height, lines, activeId, zoom, showOrder, drawing, onPick, onPoint, frameRef, box, onBox, outline, onLasso,
-  baseline, onBaselineEnd, follow = true,
+  baseline, onBaselineEnd, follow = true, ordSize = "m",
 }: {
   src: string; width: number; height: number; lines: Line[]; activeId: string | null; zoom: number;
   showOrder: boolean; drawing: Point[] | null; onPick: (id: string) => void; onPoint: (p: Point) => void;
@@ -46,6 +46,8 @@ export function ScanView({
   baseline?: Point[] | null; onBaselineEnd?: (which: 0 | 1, to: Point, done: boolean) => void;
   /** Scroll to the active line by itself (off when the editor puts it level with its text row). */
   follow?: boolean;
+  /** The size of the line numbers: small, medium or large (the person's choice). */
+  ordSize?: "s" | "m" | "l";
   /** The scroll box, for scrolling it together with the transcription. */
   frameRef?: React.MutableRefObject<HTMLDivElement | null>;
 }) {
@@ -90,7 +92,7 @@ export function ScanView({
   useEffect(() => {
     const f = frame.current;
     if (!f || !active) return;
-    const s = f.scrollWidth / width;
+    const s = (f.querySelector("img")?.clientWidth || f.scrollWidth) / width;
     const b = lineBox(active);
     const left = (b.x + b.w / 2) * s - f.clientWidth / 2;
     f.scrollTo(follow ? { top: (b.y + b.h / 2) * s - f.clientHeight / 2, left, behavior: "smooth" } : { left, behavior: "smooth" });
@@ -110,13 +112,41 @@ export function ScanView({
     const hs = lines.map((l) => lineBox(l).h).filter((h) => h > 0).sort((a, b) => a - b);
     return hs.length ? hs[Math.floor(hs.length / 2)] : 40;
   })();
+  // Line numbers: to the right of each line (where a Hebrew line starts) when there is room
+  // there, else in a narrow strip beside the scan, so a number never covers writing and never
+  // stands on the other side of its line. ordPx: their size on screen, the person's choice.
+  const ordPx = { s: 12, m: 16, l: 22 }[ordSize];
+  const ordFs = Math.max(9 * k, Math.min(ordPx * k, 0.95 * ordCap));
+  const ord = (() => {
+    const inScan: { id: string; x: number; y: number; n: number }[] = [];
+    const inGutter: { y: number; n: number[] }[] = [];
+    if (!showOrder) return { inScan, inGutter };
+    const boxes = lines.map((l) => lineBox(l));
+    const free = (x0: number, x1: number, y0: number, y1: number, self: number) =>
+      x1 <= width && boxes.every((o, j) => j === self || o.x >= x1 || o.x + o.w <= x0 || o.y >= y1 || o.y + o.h <= y0);
+    lines.forEach((l, i) => {
+      const b = boxes[i];
+      const wide = ordFs * (String(i + 1).length * 0.62 + 0.4), gap = 5 * k;
+      const mid = b.y + b.h / 2;
+      if (free(b.x + b.w + gap, b.x + b.w + gap + wide, mid - ordFs / 2, mid + ordFs / 2, i)) {
+        inScan.push({ id: l.id, x: b.x + b.w + gap, y: mid + ordFs * 0.36, n: i + 1 });
+        return;
+      }
+      const near = inGutter.find((g) => Math.abs(g.y - mid) < ordFs);
+      if (near) near.n.push(i + 1);
+      else inGutter.push({ y: mid, n: [i + 1] });
+    });
+    return { inScan, inGutter };
+  })();
+  const gutter = ord.inGutter.length ? Math.round(ordPx * 2.6) : 0;
   const doubtMap = useContext(DoubtContext);
   const doubt = active ? wordMarks(active, doubtMap).filter((m) => m.box) : [];
 
   return (
     // The scan is a picture, not text: it is laid out left to right so scrolling maths is simple.
     <div ref={(el) => { frame.current = el; if (frameRef) frameRef.current = el; }} dir="ltr" className={`relative min-h-0 flex-1 overflow-auto border border-line bg-scan ${drawing || onLasso ? "cursor-crosshair" : ""}`}>
-      <div className="relative" style={{ width: `${zoom * 100}%` }}>
+      <div className="relative" style={{ width: `${zoom * 100}%`, paddingInlineEnd: gutter }}>
+        <div className="relative">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={src} alt="סריקת העמוד" className="block h-auto w-full max-w-none select-none" draggable={false} />
         <svg ref={svg} viewBox={`0 0 ${width} ${height}`} className="absolute inset-0 h-full w-full" onClick={click}
@@ -147,31 +177,13 @@ export function ScanView({
           {doubt.map((w, i) => (
             <rect key={i} className={w.level === "high" ? "wbox-high" : "wbox"} x={w.box![0] - 2} y={w.box![1]} width={w.box![2] + 4} height={w.box![3]} />
           ))}
-          {showOrder && (() => {
-            const boxes = lines.map((l) => lineBox(l));
-            // Is a stretch of the scan free of other lines (and inside the image)?
-            const free = (x0: number, x1: number, y0: number, y1: number, self: number) =>
-              x0 >= 0 && x1 <= width && boxes.every((o, j) => j === self || o.x >= x1 || o.x + o.w <= x0 || o.y >= y1 || o.y + o.h <= y0);
-            return lines.map((l, i) => {
-              const b = boxes[i];
-              // 18 screen pixels at any scan size or zoom (k: image pixels per screen pixel), but
-              // no taller than the lines, so close lines do not get numbers on top of each other.
-              const fs = Math.max(11 * k, Math.min(18 * k, 0.95 * ordCap));
-              const wide = fs * (String(i + 1).length * 0.62 + 0.4), gap = 5 * k;
-              const y = b.y + b.h / 2 + fs * 0.36, y0 = b.y + b.h / 2 - fs / 2, y1 = y0 + fs;
-              // Beside the line where there is room: to its right (where a Hebrew line starts),
-              // else to its left, else on the line's own right corner.
-              const right = free(b.x + b.w + gap, b.x + b.w + gap + wide, y0, y1, i);
-              const left = !right && free(b.x - gap - wide, b.x - gap, y0, y1, i);
-              const [x, anchor]: [number, "start" | "end"] = right ? [b.x + b.w + gap, "start"] : left ? [b.x - gap, "end"] : [Math.min(b.x + b.w, width) - gap, "end"];
-              return <text key={l.id} className="ord" x={x} y={y} textAnchor={anchor}
-                           style={{ fontSize: fs, strokeWidth: fs / 3.5 }}>{i + 1}</text>;
-            });
-          })()}
+          {showOrder && ord.inScan.map(({ id, x, y, n }) => (
+            <text key={id} className="ord" x={x} y={y} style={{ fontSize: ordFs, strokeWidth: ordFs / 3.5 }}>{n}</text>
+          ))}
           {outline && <polygon className="box-edit" points={outline.map((p) => p.join(",")).join(" ")} />}
           {loop && loop.length > 1 && <polyline className="lasso" points={loop.map((p) => p.join(",")).join(" ")} />}
           {baseline && baseline.length >= 2 && onBaselineEnd && (() => {
-            const hs = 16 * k;
+            const hs = 28 * k;   // the area that can be grabbed; what shows is a thin ring and a dot
             const ends: [0 | 1, Point][] = [[0, baseline[0]], [1, baseline[baseline.length - 1]]];
             const right = baseline[0][0] >= baseline[baseline.length - 1][0] ? 0 : 1;
             const clampPt = (p: Point): Point => [Math.round(Math.max(0, Math.min(width, p[0]))), Math.round(Math.max(0, Math.min(height, p[1])))];
@@ -179,7 +191,10 @@ export function ScanView({
               <g>
                 <polyline className="bl-edit" points={baseline.map((p) => p.join(",")).join(" ")} />
                 {ends.map(([which, p]) => (
-                  <circle key={which} className="box-handle" cx={p[0]} cy={p[1]} r={hs / 2}
+                  <g key={which}>
+                  <circle className="handle-ring" cx={p[0]} cy={p[1]} r={7 * k} />
+                  <circle className="handle-dot" cx={p[0]} cy={p[1]} r={1.8 * k} />
+                  <circle className="handle-hit" cx={p[0]} cy={p[1]} r={hs / 2}
                           tabIndex={0} role="slider"
                           aria-label={`${which === right ? "תחילת השורה" : "סוף השורה"}: קצה קו הכתיבה. גרור עד המילה, או הזז בחצים`}
                           aria-valuenow={Math.round(p[0])}
@@ -194,6 +209,7 @@ export function ScanView({
                             e.preventDefault(); e.stopPropagation();
                             onBaselineEnd(which, clampPt([p[0] + d[0], p[1] + d[1]]), true);
                           }} />
+                  </g>
                 ))}
               </g>
             );
@@ -202,7 +218,7 @@ export function ScanView({
           {box && onBox && (() => {
             const [tr, tl, bl, br] = box;
             const mid = (a: Point, b: Point) => ({ x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 });
-            const hs = 14 * k; // handle size: 14 screen pixels
+            const hs = 11 * k; // handle size: 11 screen pixels, hollow, so the writing shows through
             const handles: { edge: string; x: number; y: number; label: string; cursor: string }[] = [
               { edge: "e", ...mid(tr, br), label: "הקצה הימני (תחילת השורה)", cursor: "ew-resize" },
               { edge: "w", ...mid(tl, bl), label: "הקצה השמאלי (סוף השורה)", cursor: "ew-resize" },
@@ -245,6 +261,14 @@ export function ScanView({
             );
           })()}
         </svg>
+        {/* The strip beside the scan, for numbers of lines with no room beside them. */}
+        {ord.inGutter.map((g) => (
+          <span key={g.n.join("-")} className="ord-gutter" aria-hidden="true"
+                style={{ top: `${(g.y / height) * 100}%`, fontSize: ordPx, insetInlineStart: "100%" }}>
+            {g.n.join(" · ")}
+          </span>
+        ))}
+        </div>
       </div>
     </div>
   );

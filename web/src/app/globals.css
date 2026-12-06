@@ -116,8 +116,14 @@ body {
   .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-tint); color: var(--accent); font-weight: 600; }
   .bl-edit { fill: none; stroke: var(--accent); stroke-width: 3; vector-effect: non-scaling-stroke; pointer-events: none; }
   .lasso { fill: rgba(30, 53, 87, 0.12); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }
-  .box-handle { fill: var(--surface); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
-  .box-handle:focus { outline: none; fill: var(--accent); }
+  /* Handles that leave the writing under them in view: hollow, thin, a large grab area. */
+  .box-handle { fill: rgba(251, 248, 242, 0.12); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: all; }
+  .box-handle:focus { outline: none; stroke-width: 3; fill: rgba(30, 53, 87, 0.15); }
+  .handle-ring { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+  .handle-dot { fill: var(--accent); pointer-events: none; }
+  .handle-hit { fill: transparent; stroke: none; pointer-events: all; }
+  .handle-hit:focus { outline: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+  .ord-gutter { position: absolute; transform: translateY(-50%); padding-inline-start: 6px; font-family: var(--font-ui); font-weight: 700; color: var(--accent); white-space: nowrap; line-height: 1; pointer-events: none; }
   .ln-on { fill: rgba(223, 230, 240, 0.55); stroke: var(--accent); stroke-width: 2.5; }
   .ln-manual { stroke-dasharray: 6 4; stroke: rgba(30, 53, 87, 0.5); }
   .ln-deco { stroke-dasharray: 2 4; stroke: rgba(106, 96, 84, 0.6); fill: rgba(106, 96, 84, 0.08); }

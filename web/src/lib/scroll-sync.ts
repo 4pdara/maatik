@@ -21,7 +21,8 @@ export function useScrollSync(
     let frame = 0;
     const touch = (side: "list" | "scan") => () => { lead = side; leadAt = performance.now(); };
     const leading = (side: "list" | "scan") => lead === side && performance.now() - leadAt < 1200;
-    const scale = () => S.scrollWidth / imageWidth;
+    // The scan's own width (a strip for line numbers may stand beside it).
+    const scale = () => (S.querySelector("img")?.clientWidth || S.scrollWidth) / imageWidth;
     const byId = new Map(lines.map((l) => [l.id, l]));
 
     function fromList() {
@@ -82,7 +83,7 @@ export function useScrollSync(
 export function alignScanToRow(list: HTMLElement | null, scan: HTMLElement | null, line: Line, imageWidth: number) {
   const row = list?.querySelector<HTMLElement>(`[data-id="${line.id}"]`);
   if (!row || !scan || !list) return;
-  const scale = scan.scrollWidth / imageWidth;
+  const scale = (scan.querySelector("img")?.clientWidth || scan.scrollWidth) / imageWidth;
   const b = lineBox(line);
   const mid = (b.y + b.h / 2) * scale;            // the scan line, in the scan's content
   const st = scan.getBoundingClientRect(), lt = list.getBoundingClientRect();

@@ -52,6 +52,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const [zoom, setZoom] = useState(1);
   // Line numbers on the scan: on unless the person turned them off (remembered).
   const [showOrder, setShowOrder] = useState(true);
+  /** The size of the line numbers on the scan (the person's choice, kept in the browser). */
+  const [ordSize, setOrdSize] = useState<"s" | "m" | "l">("m");
   // How the scan is shown, for reading only. Recognition and training always use the scan itself.
   const [view, setView] = useState<ScanFilter>("original");
   // Show, under every line, what the model read on its own where it differs from the text.
@@ -111,6 +113,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     try { const v = localStorage.getItem("maatik-view") as ScanFilter | null; if (v && v in VIEW_LABEL) setView(v); } catch { /* no storage */ }
     try { setShowModel(localStorage.getItem("maatik-show-model") === "1"); } catch { /* no storage */ }
     try { setTogether(localStorage.getItem("maatik-scroll-together") !== "0"); } catch { /* no storage */ }
+    try { const z = localStorage.getItem("maatik-ord-size"); if (z === "s" || z === "m" || z === "l") setOrdSize(z); } catch { /* no storage */ }
     try { setShowOrder(localStorage.getItem("maatik-show-order") !== "0"); } catch { /* no storage */ }
   }, []);
   function changeShowModel(on: boolean) {
@@ -925,7 +928,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                      text={<PageText lines={lines} activeId={activeId} onPick={pickLine} />}
                      scan={<div className="flex h-[70dvh] min-h-[420px] flex-col">
                        <ScanView src={scanSrc} width={page.image.width} height={page.image.height} lines={lines}
-                                 activeId={activeId} zoom={1} showOrder={showOrder} drawing={null}
+                                 activeId={activeId} zoom={1} showOrder={showOrder} ordSize={ordSize} drawing={null}
                                  onPick={pickLine} onPoint={() => {}} />
                      </div>} />
         </main>
@@ -941,6 +944,14 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={showOrder} onChange={(e) => { setShowOrder(e.target.checked); try { localStorage.setItem("maatik-show-order", e.target.checked ? "1" : "0"); } catch { /* no storage */ } }} />
                 מספרי שורות
               </label>
+              {showOrder && (
+                <select className="border border-line bg-surface px-1.5 py-1 text-[14px]" value={ordSize} aria-label="גודל מספרי השורות"
+                        onChange={(e) => { const v = e.target.value as "s" | "m" | "l"; setOrdSize(v); try { localStorage.setItem("maatik-ord-size", v); } catch { /* no storage */ } }}>
+                  <option value="s">קטנים</option>
+                  <option value="m">בינוניים</option>
+                  <option value="l">גדולים</option>
+                </select>
+              )}
               <label className="inline-flex cursor-pointer items-center gap-2 text-[15px] max-lg:hidden" title="גלילה בתעתוק מזיזה גם את הסריקה, ולהפך">
                 <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={together}
                        onChange={(e) => { setTogether(e.target.checked); try { localStorage.setItem("maatik-scroll-together", e.target.checked ? "1" : "0"); } catch { /* */ } }} />
@@ -954,7 +965,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             </div>
             {toolBanners}
             <ScanView src={scanSrc} width={page.image.width} height={page.image.height} lines={lines}
-                      activeId={activeId} zoom={zoom} showOrder={showOrder || tool === "order"} drawing={drawing ?? (tool === "split" ? [] : null)} frameRef={scanBox}
+                      activeId={activeId} zoom={zoom} showOrder={showOrder || tool === "order"} ordSize={ordSize} drawing={drawing ?? (tool === "split" ? [] : null)} frameRef={scanBox}
                       follow={!together}
                       onPick={pickLine} onPoint={(pt) => (tool === "split" ? splitAt(pt) : addPoint(pt))}
                       box={boxEdit && boxEdit.id === activeId && boxEdit.kind === "frame" && !boxEdit.outline ? boxEdit.box : null}
