@@ -105,6 +105,11 @@ export function ScanView({
     onPoint([pt.x, pt.y]);
   }
 
+  // The usual height of a line on this page (image pixels), for the size of the line numbers.
+  const ordCap = (() => {
+    const hs = lines.map((l) => lineBox(l).h).filter((h) => h > 0).sort((a, b) => a - b);
+    return hs.length ? hs[Math.floor(hs.length / 2)] : 40;
+  })();
   const doubtMap = useContext(DoubtContext);
   const doubt = active ? wordMarks(active, doubtMap).filter((m) => m.box) : [];
 
@@ -144,7 +149,11 @@ export function ScanView({
           ))}
           {showOrder && lines.map((l, i) => {
             const b = lineBox(l);
-            return <text key={l.id} className="ord" x={b.x + b.w + 10} y={b.y + b.h * 0.72}>{i + 1}</text>;
+            // 18 screen pixels at any scan size or zoom (k: image pixels per screen pixel), but
+            // no taller than the lines, so close lines do not get numbers on top of each other.
+            const fs = Math.max(11 * k, Math.min(18 * k, 0.95 * ordCap));
+            return <text key={l.id} className="ord" x={b.x + b.w + 6 * k} y={b.y + b.h / 2 + fs * 0.36}
+                         style={{ fontSize: fs, strokeWidth: fs / 4 }}>{i + 1}</text>;
           })}
           {outline && <polygon className="box-edit" points={outline.map((p) => p.join(",")).join(" ")} />}
           {loop && loop.length > 1 && <polyline className="lasso" points={loop.map((p) => p.join(",")).join(" ")} />}
