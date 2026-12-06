@@ -51,10 +51,10 @@ export const recognizePage = (slug: string, page: number) =>
 /** A line's new frame (image pixels), after which the engine reads that line again (a job):
  *  a box [x0, y0, x1, y1], or four free corners (top right, top left, bottom left, bottom right). */
 export const rereadLineBox = (slug: string, page: number, lineId: string, revision: number,
-                              shape: [number, number, number, number] | [number, number][] | { polygon: [number, number][] }) =>
+                              shape: [number, number, number, number] | [number, number][] | { polygon: [number, number][] } | { baseline: [number, number][] }) =>
   call<{ job_id: string }>(`v1/manuscripts/${slug}/pages/${page}/lines/${lineId}/box`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify("polygon" in shape ? { revision, polygon: shape.polygon }
+    body: JSON.stringify("baseline" in shape ? { revision, baseline: shape.baseline } : "polygon" in shape ? { revision, polygon: shape.polygon }
       : typeof shape[0] === "number" ? { revision, box: shape } : { revision, quad: shape }),
   });
 

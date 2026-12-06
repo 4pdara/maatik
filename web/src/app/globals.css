@@ -114,6 +114,7 @@ body {
   @media (prefers-reduced-motion: reduce) { .train-dot-running { animation: none; } }
   .box-edit { fill: rgba(30, 53, 87, 0.08); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
   .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-tint); color: var(--accent); font-weight: 600; }
+  .bl-edit { fill: none; stroke: var(--accent); stroke-width: 3; vector-effect: non-scaling-stroke; pointer-events: none; }
   .lasso { fill: rgba(30, 53, 87, 0.12); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }
   .box-handle { fill: var(--surface); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
   .box-handle:focus { outline: none; fill: var(--accent); }

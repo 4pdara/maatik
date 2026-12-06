@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
-import { addArea, clampPoint, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
+import { addArea, clampPoint, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, PageSummary, Point, Region } from "@/lib/types";
@@ -81,7 +81,12 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // Changing the active line's box on the scan; the engine then reads that line again.
   /** Changing the active line's frame: four corners (box), or, once the person drew an area onto
    *  it, the line's outline with that area (outline); draw: drawing is on. */
-  const [boxEdit, setBoxEdit] = useState<{ id: string; box: Quad; start: Quad; outline?: Point[]; draw?: "add" | "remove" } | null>(null);
+  const [boxEdit, setBoxEdit] = useState<{
+    id: string; box: Quad; start: Quad; outline?: Point[]; draw?: "add" | "remove";
+    /** "line": the ends of the baseline are moved and the engine cuts the line again around it
+     *  (as the line finder does); "frame": the frame is shaped by hand. */
+    kind: "line" | "frame"; bl?: Point[]; blStart?: Point[]; ends?: [Point | null, Point | null];
+  } | null>(null);
   const [boxBusy, setBoxBusy] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
@@ -537,7 +542,20 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     const slant = own ? null : slantedFrame(active);
     const b = lineBox(active);
     const q = own ?? (slant ? quadFrom(slant) : null) ?? quadOf([Math.round(b.x), Math.round(b.y), Math.round(b.x + b.w), Math.round(b.y + b.h)]);
-    setBoxEdit({ id: active.id, box: q, start: q });
+    const bl = active.baseline.length >= 2 ? active.baseline.map((p) => [Math.round(p[0]), Math.round(p[1])] as Point) : null;
+    setBoxEdit({ id: active.id, box: q, start: q, kind: bl ? "line" : "frame", bl: bl ?? undefined, blStart: bl ?? undefined, ends: [null, null] });
+  }
+  /** An end of the baseline dragged: the baseline with both ends where they are now. */
+  function moveBaselineEnd(which: 0 | 1, to: Point) {
+    setBoxEdit((x) => {
+      if (!x?.blStart) return x;
+      const ends: [Point | null, Point | null] = [...(x.ends ?? [null, null])] as [Point | null, Point | null];
+      ends[which] = to;
+      let bl = x.blStart;
+      if (ends[1]) bl = movedBaselineEnd(bl, 1, ends[1]);
+      if (ends[0]) bl = movedBaselineEnd(bl, 0, ends[0]);
+      return { ...x, ends, bl };
+    });
   }
   /** Drawing on: the outline starts from the line's own outline (or from the frame, if its
    *  corners were moved), and each loop drawn adds its area to it. */
@@ -569,7 +587,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       if (!(await flush())) { toast.show("לא הצלחתי לשמור קודם את השינויים בעמוד. נסה שוב."); return; }
       const rev = pageRef.current!.revision;
       const { job_id } = await rereadLineBox(slug, pageNo, boxEdit.id, rev,
-        boxEdit.outline ? { polygon: boxEdit.outline } : boxOf(boxEdit.box) ?? boxEdit.box);
+        boxEdit.kind === "line" && boxEdit.bl ? { baseline: boxEdit.bl }
+          : boxEdit.outline ? { polygon: boxEdit.outline } : boxOf(boxEdit.box) ?? boxEdit.box);
       const r = await waitForJob<{ status: string; revision: number; line?: Line }>(job_id);
       if (r.status === "conflict" || !r.line) {
         toast.show("העמוד השתנה בינתיים ממקום אחר. טוען אותו מחדש; נסה שוב.", 6000);
@@ -766,21 +785,32 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       {boxEdit && (
         <div className="flex flex-wrap items-center gap-3 border border-accent bg-accent-tint px-3 py-2 text-[15px]" role="status">
           <span className="min-w-0 flex-[1_1_260px]">
-            {boxBusy ? "קורא את השורה מחדש עם המודל של כתב היד…"
+            {boxBusy ? (boxEdit.kind === "line" ? "חותך את השורה מחדש וקורא אותה עם המודל של כתב היד…" : "קורא את השורה מחדש עם המודל של כתב היד…")
+              : boxEdit.kind === "line"
+                ? "גרור את קצה קו הכתיבה (העיגול בתחילת השורה או בסופה) עד אחרי המילה שחסרה. כשתשמור, המנוע יחתוך את השורה מחדש סביב הקו, כמו שהוא מוצא שורות, בלי לעלות על השורות שמעל ומתחת."
               : boxEdit.draw === "add"
                 ? "צייר עם העכבר (או באצבע) לולאה סביב המילה שחסרה: התחל בתוך השורה, הקף את המילה וחזור. השורה נשארת כמו שהיא, ורק השטח שציירת מתווסף לה. אפשר לצייר כמה תוספות."
                 : boxEdit.draw === "remove"
                 ? "צייר לולאה סביב החלק שלא שייך לשורה, למשל מה שנכנס מהשורה שמעל או מתחת. הוא יוצא מהשורה, והשאר נשאר כמו שהוא."
                 : "המסגרת נטויה לפי השורה. גרור את הקצוות או הפינות כך שכל השורה בתוכה, ורק היא; כל פינה זזה לבד. מילה שנשארה בחוץ? \"צייר תוספת\". נכנס חלק משורה אחרת? \"צייר הסרה\". החצים מזיזים קצה שנבחר."}
           </span>
-          <button className="btn" aria-pressed={boxEdit.draw === "add"} onClick={() => startDrawArea("add")} disabled={boxBusy}><PenLine {...ICON} /> צייר תוספת</button>
-          <button className="btn" aria-pressed={boxEdit.draw === "remove"} onClick={() => startDrawArea("remove")} disabled={boxBusy}><Eraser {...ICON} /> צייר הסרה</button>
-          {boxEdit.outline && (
+          {boxEdit.kind === "line" ? (
+            <button className="btn" onClick={() => setBoxEdit((x) => (x ? { ...x, kind: "frame" } : x))} disabled={boxBusy}><Crop {...ICON} /> עריכה ידנית של המסגרת</button>
+          ) : (
+            <>
+              {boxEdit.blStart && <button className="btn" onClick={() => setBoxEdit((x) => (x ? { ...x, kind: "line", outline: undefined, draw: undefined } : x))} disabled={boxBusy}>הזזת קצה השורה</button>}
+              <button className="btn" aria-pressed={boxEdit.draw === "add"} onClick={() => startDrawArea("add")} disabled={boxBusy}><PenLine {...ICON} /> צייר תוספת</button>
+              <button className="btn" aria-pressed={boxEdit.draw === "remove"} onClick={() => startDrawArea("remove")} disabled={boxBusy}><Eraser {...ICON} /> צייר הסרה</button>
+            </>
+          )}
+          {boxEdit.kind === "frame" && boxEdit.outline && (
             <button className="btn" onClick={() => setBoxEdit((x) => (x ? { ...x, outline: undefined, draw: undefined } : x))} disabled={boxBusy}>
               <Undo2 {...ICON} /> בטל את הציור
             </button>
           )}
-          <button className="btn btn-primary" onClick={saveBox} disabled={boxBusy}><Check {...ICON} /> {boxBusy ? "קורא…" : "שמור וקרא את השורה מחדש"}</button>
+          <button className="btn btn-primary" onClick={saveBox} disabled={boxBusy || (boxEdit.kind === "line" && !boxEdit.ends?.some(Boolean))}>
+            <Check {...ICON} /> {boxBusy ? "קורא…" : boxEdit.kind === "line" ? "שמור, חתוך וקרא מחדש" : "שמור וקרא את השורה מחדש"}
+          </button>
           <button className="link" onClick={() => setBoxEdit(null)} disabled={boxBusy}>ביטול</button>
         </div>
       )}
@@ -918,7 +948,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             <ScanView src={scanSrc} width={page.image.width} height={page.image.height} lines={lines}
                       activeId={activeId} zoom={zoom} showOrder={showOrder || tool === "order"} drawing={drawing ?? (tool === "split" ? [] : null)} frameRef={scanBox}
                       onPick={pickLine} onPoint={(pt) => (tool === "split" ? splitAt(pt) : addPoint(pt))}
-                      box={boxEdit && boxEdit.id === activeId && !boxEdit.outline ? boxEdit.box : null}
+                      box={boxEdit && boxEdit.id === activeId && boxEdit.kind === "frame" && !boxEdit.outline ? boxEdit.box : null}
+                      baseline={boxEdit && boxEdit.id === activeId && boxEdit.kind === "line" ? boxEdit.bl ?? null : null}
+                      onBaselineEnd={(which, to) => moveBaselineEnd(which, to)}
                       outline={boxEdit && boxEdit.id === activeId ? boxEdit.outline ?? null : null}
                       onLasso={boxEdit?.draw && !boxBusy ? addLoop : null}
                       onBox={(b) => setBoxEdit((x) => (x ? { ...x, box: b } : x))} />

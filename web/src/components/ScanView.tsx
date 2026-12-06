@@ -32,6 +32,7 @@ export function boxOf(q: Quad): Box4 | null {
 
 export function ScanView({
   src, width, height, lines, activeId, zoom, showOrder, drawing, onPick, onPoint, frameRef, box, onBox, outline, onLasso,
+  baseline, onBaselineEnd,
 }: {
   src: string; width: number; height: number; lines: Line[]; activeId: string | null; zoom: number;
   showOrder: boolean; drawing: Point[] | null; onPick: (id: string) => void; onPoint: (p: Point) => void;
@@ -40,6 +41,9 @@ export function ScanView({
   /** The active line's outline as the person is drawing it (no handles then), and, while drawing
    *  is on, the loop drawn with the mouse or a finger around an area to add to it. */
   outline?: Point[] | null; onLasso?: ((loop: Point[]) => void) | null;
+  /** The active line's baseline while its ends are moved (the engine then cuts the line again
+   *  around it), and where an end was dragged to (0: the first point, 1: the last). */
+  baseline?: Point[] | null; onBaselineEnd?: (which: 0 | 1, to: Point, done: boolean) => void;
   /** The scroll box, for scrolling it together with the transcription. */
   frameRef?: React.MutableRefObject<HTMLDivElement | null>;
 }) {
@@ -57,6 +61,7 @@ export function ScanView({
     return () => ro.disconnect();
   }, [width, zoom]);
   const drag = useRef<{ edge: string; start: Point; box: Quad } | null>(null);
+  const endDrag = useRef<0 | 1 | null>(null);
   const [loop, setLoop] = useState<Point[] | null>(null);
 
   function toImage(e: { clientX: number; clientY: number }): Point | null {
@@ -126,7 +131,7 @@ export function ScanView({
             <polygon key={l.id} points={(l.boundary.length ? l.boundary : l.baseline).map((p) => p.join(",")).join(" ")}
                      className={`ln ${l.status === "approved" ? "ln-done" : ""} ${l.source === "manual" ? "ln-manual" : ""} ${l.region === "decoration" ? "ln-deco" : ""} ${l.region === "signature" ? "ln-sig" : ""} ${l.id === activeId ? "ln-on" : ""}`}
                      onClick={(e) => { if (!drawing && !box) { e.stopPropagation(); onPick(l.id); } }}
-                     style={drawing || box || outline || onLasso ? { pointerEvents: "none" } : undefined}>
+                     style={drawing || box || outline || onLasso || baseline ? { pointerEvents: "none" } : undefined}>
               <title>{`שורה ${i + 1}`}</title>
             </polygon>
           ))}
@@ -139,6 +144,34 @@ export function ScanView({
           })}
           {outline && <polygon className="box-edit" points={outline.map((p) => p.join(",")).join(" ")} />}
           {loop && loop.length > 1 && <polyline className="lasso" points={loop.map((p) => p.join(",")).join(" ")} />}
+          {baseline && baseline.length >= 2 && onBaselineEnd && (() => {
+            const hs = 16 * k;
+            const ends: [0 | 1, Point][] = [[0, baseline[0]], [1, baseline[baseline.length - 1]]];
+            const right = baseline[0][0] >= baseline[baseline.length - 1][0] ? 0 : 1;
+            const clampPt = (p: Point): Point => [Math.round(Math.max(0, Math.min(width, p[0]))), Math.round(Math.max(0, Math.min(height, p[1])))];
+            return (
+              <g>
+                <polyline className="bl-edit" points={baseline.map((p) => p.join(",")).join(" ")} />
+                {ends.map(([which, p]) => (
+                  <circle key={which} className="box-handle" cx={p[0]} cy={p[1]} r={hs / 2}
+                          tabIndex={0} role="slider"
+                          aria-label={`${which === right ? "תחילת השורה" : "סוף השורה"}: קצה קו הכתיבה. גרור עד המילה, או הזז בחצים`}
+                          aria-valuenow={Math.round(p[0])}
+                          style={{ cursor: "move", touchAction: "none" }}
+                          onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); (e.target as Element).setPointerCapture(e.pointerId); endDrag.current = which; }}
+                          onPointerMove={(e) => { const q = toImage(e); if (endDrag.current === which && q) onBaselineEnd(which, clampPt(q), false); }}
+                          onPointerUp={(e) => { const q = toImage(e); if (endDrag.current === which && q) onBaselineEnd(which, clampPt(q), true); endDrag.current = null; }}
+                          onKeyDown={(e) => {
+                            const step = e.shiftKey ? 12 : 3;
+                            const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+                            if (!d) return;
+                            e.preventDefault(); e.stopPropagation();
+                            onBaselineEnd(which, clampPt([p[0] + d[0], p[1] + d[1]]), true);
+                          }} />
+                ))}
+              </g>
+            );
+          })()}
           {drawing && drawing.length === 1 && <circle cx={drawing[0][0]} cy={drawing[0][1]} r={8} fill="var(--accent)" />}
           {box && onBox && (() => {
             const [tr, tl, bl, br] = box;

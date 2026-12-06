@@ -269,6 +269,21 @@ export function removeArea(base: Point[], cut: Point[]): Point[] | null {
   return [...simplify(top, 1.5), ...simplify(bottom.reverse(), 1.5)];
 }
 
+/** A baseline with one end moved to `to`. Moving an end outward adds a point there and keeps
+ *  the old end as a bend, so the rest of the line does not tilt (a word beyond the end, higher
+ *  or lower, is reached by a bend at the end); moving it inward shortens the line, dropping the
+ *  points it passes. `which` is 0 for the first point, 1 for the last. */
+export function movedBaselineEnd(orig: Point[], which: 0 | 1, to: Point): Point[] {
+  const pts = which === 0 ? [...orig].reverse() : [...orig];   // the moved end is last
+  const a = pts[0], z = pts[pts.length - 1];
+  const len = Math.hypot(z[0] - a[0], z[1] - a[1]) || 1;
+  const u = [(z[0] - a[0]) / len, (z[1] - a[1]) / len];
+  const along = (p: Point) => (p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1];
+  const t = along(to);
+  const out: Point[] = t >= along(z) ? [...pts, to] : [...pts.filter((p, i) => i === 0 || along(p) < t - 2), to];
+  return which === 0 ? out.reverse() : out;
+}
+
 /** A frame that follows a slanted line: a rectangle turned to the line's baseline, just around
  *  its outline. Four corners in any order (quadFrom puts them in order); null when the
  *  baseline is too short to give a direction. */
