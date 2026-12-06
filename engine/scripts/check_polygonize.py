@@ -74,3 +74,4 @@ def check() -> dict:
 @app.local_entrypoint()
 def main():
     print("POLY " + json.dumps(check.remote(), ensure_ascii=False))
+
