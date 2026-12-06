@@ -195,6 +195,22 @@ def polygon_geometry(line: dict, polygon: list, width: int, height: int) -> dict
     return {"baseline": base, "boundary": pts}
 
 
+def baseline_geometry(line: dict, baseline: list, outline: list | None, width: int, height: int) -> dict:
+    """New geometry for a line whose baseline the person moved (e.g. stretched to a word the
+    line finder left out): the baseline as given, and the outline Kraken cut around it
+    (recognize.outline_from_baseline), both kept inside the image."""
+    base = clamp_points([[round(x), round(y)] for x, y in baseline], width, height)
+    if len(base) < 2 or base[0] == base[-1]:
+        raise ValueError("the baseline needs two different ends")
+    if not outline:
+        raise ValueError("לא הצלחתי לחתוך את השורה סביב הקו הזה. נסה להזיז את הקצה מעט, או צייר תוספת למסגרת.")
+    pts = clamp_points(outline, width, height)
+    area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1]))) / 2
+    if area < 64:
+        raise ValueError("the outline is too small")
+    return {"baseline": base, "boundary": pts}
+
+
 def poor_lines(page: dict | None) -> bool:
     """Lines found badly: none at all, or most "lines" are slivers a few percent of the page wide
     (e.g. a strip of a page read before strips were padded). Worth reading the page again."""

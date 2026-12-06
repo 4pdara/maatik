@@ -120,6 +120,22 @@ def summarize_alto(path: Path, sample_lines: int = 5) -> dict:
     }
 
 
+def outline_from_baseline(image: Path, baseline: list, others: list[list]) -> list[list[int]] | None:
+    """The outline of a line around a baseline the person moved in the editor, cut the way the
+    line finder cuts every line: Kraken's polygonizer (kraken.lib.segmentation.
+    calculate_polygonal_environment, kraken 7.2) on the scan, with the other lines' baselines as
+    hard limits, so the outline does not run into the lines above and below. None when Kraken
+    cannot make one."""
+    from kraken.lib.segmentation import calculate_polygonal_environment
+    from PIL import Image
+
+    with Image.open(image) as im:
+        polys = calculate_polygonal_environment(im.convert("L"), [[tuple(p) for p in baseline]],
+                                                suppl_obj=[[tuple(p) for p in o] for o in others if len(o) >= 2])
+    poly = polys[0] if polys else None
+    return [[int(x), int(y)] for x, y in poly] if poly is not None and len(poly) >= 3 else None
+
+
 def reread_lines(page: dict, line_ids: list[str], image: Path, model: Path, work: Path, *,
                  threads: int = 2, device: str = "cpu") -> dict[str, list[dict]]:
     """Read only the given lines of a page again, inside their current outlines (no new line

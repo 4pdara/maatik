@@ -320,7 +320,13 @@ def reread_line(slug: str, page: int, line_id: str, box: list, revision: int,
     W, H = current["image"]["width"], current["image"]["height"]
     # A box [x0, y0, x1, y1], a free frame of four corners [[x, y], ...], or an outline the
     # person drew ({"polygon": [[x, y], ...]}).
-    if isinstance(box, dict):
+    if isinstance(box, dict) and "baseline" in box:
+        # The person moved the baseline: the line is cut around it as the line finder cuts.
+        from maatik_engine.recognize import outline_from_baseline
+        others = [l["baseline"] for i, l in enumerate(current["lines"]) if i != idx and len(l.get("baseline") or []) >= 2]
+        outline = outline_from_baseline(_page_dir(slug) / current["image"]["file"], box["baseline"], others)
+        geo = pj.baseline_geometry(current["lines"][idx], box["baseline"], outline, W, H)
+    elif isinstance(box, dict):
         geo = pj.polygon_geometry(current["lines"][idx], box["polygon"], W, H)
     elif isinstance(box[0], list):
         geo = pj.quad_geometry(current["lines"][idx], box, W, H)
@@ -1683,8 +1689,14 @@ def api():
         box = body.get("box")
         quad = body.get("quad")
         polygon = body.get("polygon")
+        baseline = body.get("baseline")
         num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
-        if polygon is not None:
+        if baseline is not None:
+            if not (isinstance(baseline, list) and 2 <= len(baseline) <= 200
+                    and all(isinstance(p, list) and len(p) == 2 and all(num(v) for v in p) for p in baseline)):
+                raise HTTPException(status_code=422, detail="baseline must be 2 to 200 [x, y] points")
+            box = {"baseline": [[float(v) for v in p] for p in baseline]}
+        elif polygon is not None:
             if not (isinstance(polygon, list) and 3 <= len(polygon) <= 2000
                     and all(isinstance(p, list) and len(p) == 2 and all(num(v) for v in p) for p in polygon)):
                 raise HTTPException(status_code=422, detail="polygon must be 3 to 2000 [x, y] points")

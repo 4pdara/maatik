@@ -181,3 +181,15 @@ def test_points_outside_the_image_are_moved_inside():
     line = {"id": "l_0123456789ab", "region": "main", "status": "pending", "source": "engine", "text": "",
             "baseline": [[10, 970], [300, 970]], "boundary": pj.clamp_points([[10, 950], [300, 950], [300, 998], [10, 998]], 4000, 980)}
     assert pj.check_line(line, 4000, 980) is None
+
+
+def test_baseline_geometry_takes_the_cut_outline_inside_the_image():
+    line = {"baseline": [[900, 140], [100, 140]], "boundary": []}
+    geo = pj.baseline_geometry(line, [[1010.4, 141], [100, 140]], [[100, 100], [1010, 100], [1010, 990], [100, 150]], 1000, 980)
+    assert geo["baseline"] == [[1000, 141], [100, 140]]
+    assert geo["boundary"][1] == [1000, 100] and geo["boundary"][2] == [1000, 980]
+    import pytest
+    with pytest.raises(ValueError):
+        pj.baseline_geometry(line, [[100, 140], [100, 140]], [[0, 0], [10, 0], [10, 10]], 1000, 980)
+    with pytest.raises(ValueError):
+        pj.baseline_geometry(line, [[900, 140], [100, 140]], None, 1000, 980)
