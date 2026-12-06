@@ -130,7 +130,27 @@ def check() -> dict:
                                    "file_paragraph": para_at, "vs_engine_ratio": round(fuzz.ratio(seen, pt)),
                                    "vs_engine_partial": round(fuzz.partial_ratio(pt[:200], seen))}
         paragraph_sizes = [len(p) for _, p in paras]
-        out[ms.name] = {"pasted": pasted, "paragraph_sizes": paragraph_sizes, "integrity": integrity, "again": out_again, "name": m.get("name"), "file_paragraphs": len(paras), "skipped": sorted(skip),
+        # Each paragraph of the file: on which page, and from which line, does it fit best?
+        page_lines = {n: [normalize(l.get("engine_text") or "") for l in sorted(p["lines"], key=lambda l: l["order"])
+                          if l.get("region") == "main"] for n, p in pages}
+        para_where = []
+        for k, (_, ptxt) in enumerate(paras):
+            best = (0, None, None)
+            for n, ls in page_lines.items():
+                h = " ".join(ls)
+                if not h:
+                    continue
+                al = fuzz.partial_ratio_alignment(ptxt[:300], h)
+                if al.score > best[0]:
+                    acc, li = 0, 0
+                    for i, l in enumerate(ls):
+                        if acc + len(l) >= al.dest_start:
+                            li = i
+                            break
+                        acc += len(l) + 1
+                    best = (round(al.score), n, li + 1)
+            para_where.append({"para": k, "chars": len(ptxt), "score": best[0], "page": best[1], "line": best[2]})
+        out[ms.name] = {"para_where": para_where, "pasted": pasted, "paragraph_sizes": paragraph_sizes, "integrity": integrity, "again": out_again, "name": m.get("name"), "file_paragraphs": len(paras), "skipped": sorted(skip),
                         "pages": rows, "totals": rep.get("totals")}
     secs = time.time() - t0
     usd = round(secs * (CPU * USD_PER_CORE_SEC + MEMORY_MIB / 1024 * USD_PER_GIB_SEC), 6)
