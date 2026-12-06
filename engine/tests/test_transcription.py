@@ -312,3 +312,20 @@ def test_a_page_missing_from_the_middle_of_the_file_is_left_alone():
     for (n, p), ls in zip(pages, chunks):
         for l, t in zip(p["lines"], ls):
             assert (l["text"] == l["engine_text"]) if n == 4 else (l["text"] == t)
+
+
+def test_a_page_in_the_middle_of_the_file_whose_text_starts_further_down():
+    """As in a real manuscript (06.12.2026): the file has page 4 first, then page 1 from its
+    fifth line, then pages 2 and 3, and between page 4 and page 1 text of a page not scanned."""
+    chunks = _chunks(n_pages=4, lines_per_page=8)
+    other = " ".join(" ".join(_words(500 + i, 7)) for i in range(4))
+    truth = " ".join([" ".join(chunks[3]), other, " ".join(chunks[0][4:]), " ".join(chunks[1]), " ".join(chunks[2])])
+    pages = [(n + 1, page([line(i, _noisy(t, 7 * n + i, 0.15), 100 + 50 * i) for i, t in enumerate(ls)]))
+             for n, ls in enumerate(chunks)]
+    rep = tr.apply(pages, truth)
+    assert rep["page_order"] == [4, 1, 2, 3]
+    p1 = pages[0][1]["lines"]
+    assert all(l["text"] == l["engine_text"] and l["status"] == "pending" for l in p1[:4])
+    assert [l["text"] for l in p1[4:]] == chunks[0][4:]
+    for (n, p), ls in zip(pages[1:], chunks[1:]):
+        assert [l["text"] for l in p["lines"]] == ls

@@ -275,6 +275,41 @@ def text_span(anchors: list[str], main: str, marked: tuple[int | None, int | Non
     return first, last, how
 
 
+_LINE_SCORE = 60   # a line whose text is in the file scores above this, as a rule
+_LINE_LETTERS = 15  # shorter lines say too little to tell
+
+
+def _edge_lines_not_in_file(lines: list[tuple[int, dict]], texts: list[str], main: str) -> set[int]:
+    """Lines at the start or end of a page whose text is not in the transcription, e.g. the
+    first lines of a page whose text in the file begins further down, when that page is in the
+    middle of the file. Looked up line by line (rapidfuzz partial_ratio, what the engine read
+    against the whole transcription), from each end of each page inward, until a line that is
+    in it. Only runs of two lines or more count, so one badly read line keeps its text; a page
+    none of whose lines is in the file is not touched here (text_order handles whole pages).
+    Returns indexes into `lines`."""
+    from rapidfuzz import fuzz
+
+    def present(k: int) -> bool:
+        t = normalize(texts[k])
+        return len(t.replace(" ", "")) < _LINE_LETTERS or fuzz.partial_ratio(t, main) >= _LINE_SCORE
+
+    out: set[int] = set()
+    i = 0
+    while i < len(lines):
+        j = i
+        while j < len(lines) and lines[j][0] == lines[i][0]:
+            j += 1
+        lead = next((k for k in range(i, j) if present(k)), None)
+        if lead is not None:
+            trail = next(k for k in range(j - 1, i - 1, -1) if present(k))
+            if lead - i >= 2:
+                out.update(range(i, lead))
+            if j - 1 - trail >= 2:
+                out.update(range(trail + 1, j))
+        i = j
+    return out
+
+
 def _marked_indexes(order: list[tuple[int, dict]], marks: dict | None) -> tuple[int | None, int | None]:
     """The person's marks ({"start": {"page", "line"}, "end": ...}) as indexes into `order`."""
     marks = marks or {}
@@ -344,7 +379,13 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
     absent = {w["page"] for w in where if w.get("absent")} - ({order[first][0], order[last][0]} if order else set())
     away = [(n, l) for n, l in order[first:last + 1] if n in absent]
     inside = [(n, l) for n, l in order[first:last + 1] if n not in absent]
+    # Lines at the edge of a page in the middle of the file whose text is not in it.
+    edge = _edge_lines_not_in_file(inside, [anchor(l) for _, l in inside], main) if inside else set()
+    away += [x for k, x in enumerate(inside) if k in edge]
+    inside = [x for k, x in enumerate(inside) if k not in edge]
     span = _span_report(order, first, last, how) if order else None
+    if span:
+        span["outside_lines"] += len(edge)
     matches = align_lines([anchor(l) for _, l in inside], main) if inside else []
     writable_pages = {n for n, p in pages if per_page[n]["protected"] is False}
     for n, l in order[:first] + order[last + 1:] + away:
@@ -353,6 +394,7 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
         if n in writable_pages and l["source"] == "engine" and l.get("engine_text") is not None:
             l["text"], l["status"] = l["engine_text"], "pending"
     used_until = 0
+    matches = [_trimmed(m, normalize(anchor(l))) for (_, l), m in zip(inside, matches)]
     for (n, l), m in zip(inside, matches):
         if m.text:
             at = main.find(m.text, used_until)
@@ -436,12 +478,16 @@ def realign_page(pages: list[tuple[int, dict]], text: str, target: int,
     first, last, _ = text_span([anchor(n, l) for n, l in order], main, _marked_indexes(order, marks)) if order else (0, -1, {})
     absent = {w["page"] for w in where if w.get("absent")} - ({order[first][0], order[last][0]} if order else set())
     inside = [(n, l) for n, l in order[first:last + 1] if n not in absent]
+    edge = _edge_lines_not_in_file(inside, [anchor(n, l) for n, l in inside], main) if inside else set()
+    edge_lines = [x for k, x in enumerate(inside) if k in edge]
+    inside = [x for k, x in enumerate(inside) if k not in edge]
     matches = align_lines([anchor(n, l) for n, l in inside], main) if inside else []
     info = {"page": target, "lines": 0, "approved": 0, "suggested": 0, "unmatched": 0, "changed": 0, "outside": 0}
+    matches = [_trimmed(m, normalize(anchor(n, l))) for (n, l), m in zip(inside, matches)]
     for (n, l), m in zip(inside, matches):
         if n == target:
             _assign(l, m, info)
-    away = [(n, l) for n, l in order[first:last + 1] if n in absent]
+    away = [(n, l) for n, l in order[first:last + 1] if n in absent] + edge_lines
     info["absent"] = target in absent
     for n, l in order[:first] + order[last + 1:] + away:
         if n == target:
@@ -451,6 +497,26 @@ def realign_page(pages: list[tuple[int, dict]], text: str, target: int,
                 l["text"], l["status"] = l["engine_text"], "pending"
             info["changed"] += (l["text"], l["status"]) != before
     return info
+
+
+def _trimmed(m, seen: str):
+    """A chunk much longer than what the engine read on its line has text around it that is on
+    no line (a page not scanned, a paragraph of the transcriber's): only the part that matches
+    the line is kept, to whole words, and the line is left for checking."""
+    if not m.text or len(seen) < 8 or len(m.text) <= 1.5 * len(seen):
+        return m
+    from dataclasses import replace
+
+    from rapidfuzz import fuzz
+
+    al = fuzz.partial_ratio_alignment(seen, m.text)
+    if al.score < _LINE_SCORE:
+        return m
+    a, b = al.dest_start, al.dest_end
+    a = m.text.rfind(" ", 0, a) + 1
+    end = m.text.find(" ", b)
+    b = len(m.text) if end < 0 else end
+    return replace(m, text=m.text[a:b].strip(), confident=False)
 
 
 def _assign(l: dict, m, info: dict) -> None:
