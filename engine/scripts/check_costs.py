@@ -22,7 +22,7 @@ def check() -> dict:
     volume.reload()
     month = datetime.now(timezone.utc).strftime("%Y-%m")
     by = {}
-    for f in list((DATA / "manuscripts").glob("*/runs.jsonl")) + list(DATA.glob("**/runs.jsonl")):
+    for f in sorted(set(DATA.glob("**/runs.jsonl"))):
         for line in f.read_text(encoding="utf-8").splitlines():
             try:
                 r = json.loads(line)
@@ -38,7 +38,6 @@ def check() -> dict:
             k["all"].append((secs, usd))
             if when.startswith(month):
                 k["month"].append((secs, usd))
-    seen = set()
     out = {}
     for kind, v in by.items():
         row = {}
