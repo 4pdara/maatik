@@ -6,7 +6,7 @@ import { Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, Chevro
 import { EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
 import { addArea, clampPoint, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
-import { useScrollSync } from "@/lib/scroll-sync";
+import { alignScanToRow, useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, PageSummary, Point, Region } from "@/lib/types";
 import { REGION_LABEL } from "@/lib/types";
 import { DoubtContext, MarkedText, firstDoubtSpan, wordMarks } from "./doubt";
@@ -668,6 +668,14 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const pending = lines.filter((l) => l.status !== "approved" && !OUTSIDE_TEXT.includes(l.region));
   const pendingDoubt = pending.filter((l) => wordMarks(l, page?.doubt).length > 0).length;
   useScrollSync(listBox, scanBox, lines, page?.image.width ?? 1, together && mode === "side");
+  // "The page and the scan": the active line on the scan level with its row of text, once the
+  // list has scrolled the row into view.
+  useEffect(() => {
+    if (mode !== "side" || !together || !active || !page) return;
+    const t = setTimeout(() => alignScanToRow(listBox.current, scanBox.current, active, page.image.width), 420);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId, mode, together, zoom]);
   const modelDiffers = lines.filter((l) => l.source === "engine" && l.engine_text && l.engine_text !== l.text).length;
   const pageNos = pages.map((p) => p.page);
   const pos = pageNos.indexOf(pageNo);
@@ -947,6 +955,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             {toolBanners}
             <ScanView src={scanSrc} width={page.image.width} height={page.image.height} lines={lines}
                       activeId={activeId} zoom={zoom} showOrder={showOrder || tool === "order"} drawing={drawing ?? (tool === "split" ? [] : null)} frameRef={scanBox}
+                      follow={!together}
                       onPick={pickLine} onPoint={(pt) => (tool === "split" ? splitAt(pt) : addPoint(pt))}
                       box={boxEdit && boxEdit.id === activeId && boxEdit.kind === "frame" && !boxEdit.outline ? boxEdit.box : null}
                       baseline={boxEdit && boxEdit.id === activeId && boxEdit.kind === "line" ? boxEdit.bl ?? null : null}
@@ -957,23 +966,40 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
           </section>
 
           <section className="flex min-h-0 min-w-0 flex-col gap-3" aria-label="התעתוק">
-            <div className="flex flex-wrap items-baseline gap-2">
+            {/* One bar above the lines (the page's tools in one menu), so the text stays level with the scan. */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <span className="subtitle">התעתוק</span>
-              {twoColumns && <span className="eyebrow">שני טורים: טור ימין נקרא לפני טור שמאל</span>}
+              {twoColumns && <span className="eyebrow">שני טורים: ימין לפני שמאל</span>}
               <span className="flex-1" />
               <label className="inline-flex cursor-pointer items-center gap-2 text-[15px]" title="מה המודל קרא בעצמו, לפני ההגהה והתעתוק">
                 <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={showModel} onChange={(e) => changeShowModel(e.target.checked)} />
-                הצג מה המודל קרא <span className="num eyebrow">({modelDiffers} שורות שונות)</span>
+                מה המודל קרא <span className="num eyebrow">({modelDiffers})</span>
               </label>
+              <MoreMenu title="כלי העמוד" items={[
+                { label: pendingDoubt > 0 ? `למילה המסופקת הבאה (${pendingDoubt} שורות)` : "למילה המסופקת הבאה", icon: <SkipBack {...ICON} />, onClick: nextDoubt, disabled: pendingDoubt === 0, hint: "Alt+3" },
+                { label: `אשר את כל העמוד (${pending.length} שורות)`, icon: <CheckCheck {...ICON} />, onClick: () => setConfirmPage(true), disabled: pending.length === 0 },
+                "sep",
+                { label: "סדר את השורות", icon: <ListOrdered {...ICON} />, onClick: () => startOrder(null), hint: "לוחצים על השורות לפי סדר הקריאה הנכון" },
+                ...(manuscript.has_transcription ? [{ label: "שבץ מחדש את התעתוק", icon: <ListOrdered {...ICON} />, onClick: () => setRealignAsk(true) }] : []),
+                { label: "הדבק תעתוק לעמוד", icon: <ClipboardPaste {...ICON} />, onClick: () => setPasteOpen(true) },
+                "sep",
+                { label: page.layout_checked ? "✓ השורות בעמוד מזוהות נכון" : "סמן: השורות בעמוד מזוהות נכון", icon: <Check {...ICON} />,
+                  onClick: () => setLayoutChecked(!page.layout_checked), hint: "עמודים כאלה ילמדו את מודל זיהוי השורות" },
+              ]} />
             </div>
-            {windowsBanner}
-            {pageTools}
+            {windows.length > 0 && (
+              <p className="m-0 text-[15px] text-muted">
+                שורות <span className="num">{windows.map((g) => g.map((id) => lines.findIndex((l) => l.id === id) + 1).join("+")).join(", ")}</span> נחתכו בגלל חלון בכתב.{" "}
+                <button className="link" onClick={() => mergeWindows(windows)}>{windows.length === 1 ? "אחד לשורה אחת" : "אחד כל אחת לשורה אחת"}</button>
+              </p>
+            )}
+            {confirmPage && pageTools}
             <LineList lines={lines} kinds={kinds} activeId={activeId} showModel={showModel} listRef={listBox}
                       onPick={pickLine}
                       editor={active && (
                         <>
-                          <LineField {...fieldProps} size={22} />
-                          <LineActions {...actionProps} />
+                          <LineField {...fieldProps} size={22} legend={false} />
+                          <LineActions {...actionProps} dense />
                         </>
                       )} />
           </section>
@@ -1097,9 +1123,11 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef }
  *  always in view; behind it, the same text with the words the engine was unsure of marked
  *  (while the line still reads as the engine read it). A line has no line breaks: Enter
  *  approves (see the keyboard handler) and pasted breaks become spaces. */
-export function LineField({ line, index, fieldRef, size, onText, onSize }: {
+export function LineField({ line, index, fieldRef, size, onText, onSize, legend = true }: {
   line: Line; index: number; fieldRef: React.RefObject<HTMLTextAreaElement | null>; size: number;
   onText: (t: string) => void; onSize?: (delta: number) => void;
+  /** The small key to the doubt marks under the field (left out where space is short). */
+  legend?: boolean;
 }) {
   useLayoutEffect(() => {
     const el = fieldRef.current;
@@ -1146,7 +1174,7 @@ export function LineField({ line, index, fieldRef, size, onText, onSize }: {
                   spellCheck={false} rows={1} style={font}
                   value={line.text} onChange={(e) => onText(e.target.value.replace(/\s*[\r\n]+\s*/g, " "))} />
       </div>
-      {marks.length > 0 && (
+      {legend && marks.length > 0 && (
         <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[13px] text-muted" aria-hidden="true">
           {marks.some((m) => m.level === "high") && <span className="inline-flex items-center gap-1.5"><span className="doubt-high font-text text-[15px]">מילה</span>כנראה שגוי</span>}
           {marks.some((m) => m.level === "check") && <span className="inline-flex items-center gap-1.5"><span className="doubt-word font-text text-[15px]">מילה</span>כדאי לבדוק</span>}
@@ -1162,7 +1190,7 @@ const keep = (e: React.MouseEvent) => e.preventDefault();
 /** Under the field: the words to look at, what the model read, and the actions. The primary
  *  action is always first; rare actions (merge, split, the line's box, its kind, delete) wait
  *  under "more actions". */
-export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, fixedBar = false, mobileExtra }: {
+export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, fixedBar = false, mobileExtra, dense = false }: {
   line: Line; index: number; total: number;
   onApprove: () => void; onUnsure: () => void; onPrev: () => void;
   onMissing: () => void; onDelete: () => void; onRegion: (r: Region) => void; onUndo: () => void;
@@ -1175,12 +1203,23 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
   onPickWord: (span: [number, number]) => void;
   /** On a phone: the actions in a bar fixed above the bottom bar (the line view). */
   fixedBar?: boolean; onNext?: () => void; mobileExtra?: React.ReactNode;
+  /** Beside the whole scan ("the page and the scan"): little above the line's actions, so each
+   *  line stays level with its line on the scan. The window note is in the page's bar, and the
+   *  doubtful words open on a click. */
+  dense?: boolean;
 }) {
   const marks = wordMarks(line, useContext(DoubtContext));
   const next = Math.min(index + 2, total);
+  const [showWords, setShowWords] = useState(false);
   return (
-    <div className="grid gap-3">
-      {windowHint && (
+    <div className={dense ? "grid gap-2" : "grid gap-3"}>
+      {dense && marks.length > 0 && (
+        <button type="button" className="link justify-self-start text-[15px]" aria-expanded={showWords} onClick={() => setShowWords((v) => !v)}>
+          {marks.length === 1 ? "מילה אחת מסופקת" : <><span className="num">{marks.length}</span> מילים מסופקות</>}
+          {showWords ? " · הסתר" : " · הצג לבחירה"}
+        </button>
+      )}
+      {!dense && windowHint && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-line bg-surface px-3 py-2 text-[15px]">
           <span className="min-w-0 flex-[1_1_240px]">
             שורות <span className="num">{windowHint.numbers.join(" ו-")}</span> נראות כמו שורה אחת עם חלון באמצע (רווח בכתב).
@@ -1188,7 +1227,7 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
           <button className="btn" onClick={windowHint.onMerge}><Combine {...ICON} /> אחד לשורה אחת</button>
         </div>
       )}
-      {marks.length > 0 && (
+      {marks.length > 0 && (!dense || showWords) && (
         <div className="grid gap-2.5 border border-line bg-surface px-4 py-3">
           <p className="m-0">
             {marks.length === 1 ? "המנוע לא בטוח במילה אחת בשורה." : <>המנוע לא בטוח ב-<span className="num">{marks.length}</span> מילים בשורה.</>}
@@ -1267,7 +1306,11 @@ type MenuItem = "sep" | { label: string; icon: React.ReactNode; onClick: () => v
 
 /** "More actions": on a computer a small menu that opens above the button; on a phone a sheet
  *  across the bottom of the screen, with large rows. Escape, a click outside or "close" closes it. */
-function MoreMenu({ items, region, onRegion, lineNo, compact = false, extra }: { items: MenuItem[]; region: Region; onRegion: (r: Region) => void; lineNo: number; compact?: boolean; extra?: React.ReactNode }) {
+function MoreMenu({ items, region, onRegion, lineNo, compact = false, extra, title }: {
+  items: MenuItem[]; region?: Region; onRegion?: (r: Region) => void; lineNo?: number; compact?: boolean; extra?: React.ReactNode;
+  /** A menu for something other than a line (the page's tools): its button and heading. No line kind then. */
+  title?: string;
+}) {
   const [open, setOpen] = useState(false);
   const narrow = useNarrow();
   const box = useRef<HTMLDivElement>(null);
@@ -1299,20 +1342,20 @@ function MoreMenu({ items, region, onRegion, lineNo, compact = false, extra }: {
   }, [open, narrow]);
   return (
     <div ref={box} className="relative phone:contents">
-      <button ref={button} className={compact ? "btn btn-icon" : "btn w-full phone:px-2"} aria-haspopup="menu" aria-expanded={open} aria-label={compact ? "עוד פעולות" : undefined} onClick={() => setOpen((o) => !o)}>
-        <MoreHorizontal {...ICON} />{compact ? null : " עוד פעולות"}
+      <button ref={button} className={compact ? "btn btn-icon" : title ? "btn" : "btn w-full phone:px-2"} aria-haspopup="menu" aria-expanded={open} aria-label={compact ? "עוד פעולות" : undefined} onClick={() => setOpen((o) => !o)}>
+        <MoreHorizontal {...ICON} />{compact ? null : ` ${title ?? "עוד פעולות"}`}
       </button>
       {open && createPortal(
         <>
           {narrow && <div className="fixed inset-0 z-[55] bg-[rgba(34,29,22,0.32)]" aria-hidden="true" onClick={() => setOpen(false)} />}
-          <div ref={sheet} role="menu" aria-label={`פעולות על שורה ${lineNo}`}
+          <div ref={sheet} role="menu" aria-label={title ?? `פעולות על שורה ${lineNo}`}
                style={narrow ? undefined : { top: pos?.top ?? -9999, insetInlineEnd: pos?.end ?? 0, visibility: pos ? "visible" : "hidden" }}
                className={narrow
                  ? "fixed inset-x-0 bottom-0 z-[56] grid max-h-[88dvh] overflow-auto border-t border-line bg-surface px-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-2 shadow-[var(--pop-shadow)]"
                  : "fixed z-[56] grid w-[300px] border border-line bg-surface p-1.5 shadow-[var(--pop-shadow)]"}>
             {narrow && (
               <div className="flex items-center justify-between px-2.5 pb-1">
-                <b className="text-[17px]">פעולות על שורה <span className="num">{lineNo}</span></b>
+                <b className="text-[17px]">{title ?? <>פעולות על שורה <span className="num">{lineNo}</span></>}</b>
                 <button type="button" className="btn btn-quiet btn-icon" onClick={() => setOpen(false)} aria-label="סגור"><X {...ICON} /></button>
               </div>
             )}
@@ -1324,14 +1367,14 @@ function MoreMenu({ items, region, onRegion, lineNo, compact = false, extra }: {
               </button>
             ))}
             {extra && <><hr className="my-1 border-line" /><div className="grid gap-1.5 px-2.5 py-1.5"><span className="text-[13px] text-muted">תצוגת הסריקה</span>{extra}</div></>}
-            <hr className="my-1 border-line" />
-            <label className="flex min-h-11 items-center gap-3 px-2.5 phone:min-h-12" title="כותרת, מספר עמוד ומילת קישור לא נכנסים לתעתוק הרציף">
+            {region && onRegion && <hr className="my-1 border-line" />}
+            {region && onRegion && <label className="flex min-h-11 items-center gap-3 px-2.5 phone:min-h-12" title="כותרת, מספר עמוד ומילת קישור לא נכנסים לתעתוק הרציף">
               <Tag {...ICON} /><span className="whitespace-nowrap">סוג השורה</span>
               <select className="min-w-0 flex-1 border border-line bg-paper px-2 py-1.5 text-[15px] text-ink" value={region}
                       onChange={(e) => { onRegion(e.target.value as Region); setOpen(false); }}>
                 {(Object.keys(REGION_LABEL) as Region[]).map((r) => <option key={r} value={r}>{REGION_LABEL[r]}</option>)}
               </select>
-            </label>
+            </label>}
           </div>
         </>,
         document.body)}

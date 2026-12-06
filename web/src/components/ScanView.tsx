@@ -32,7 +32,7 @@ export function boxOf(q: Quad): Box4 | null {
 
 export function ScanView({
   src, width, height, lines, activeId, zoom, showOrder, drawing, onPick, onPoint, frameRef, box, onBox, outline, onLasso,
-  baseline, onBaselineEnd,
+  baseline, onBaselineEnd, follow = true,
 }: {
   src: string; width: number; height: number; lines: Line[]; activeId: string | null; zoom: number;
   showOrder: boolean; drawing: Point[] | null; onPick: (id: string) => void; onPoint: (p: Point) => void;
@@ -44,6 +44,8 @@ export function ScanView({
   /** The active line's baseline while its ends are moved (the engine then cuts the line again
    *  around it), and where an end was dragged to (0: the first point, 1: the last). */
   baseline?: Point[] | null; onBaselineEnd?: (which: 0 | 1, to: Point, done: boolean) => void;
+  /** Scroll to the active line by itself (off when the editor puts it level with its text row). */
+  follow?: boolean;
   /** The scroll box, for scrolling it together with the transcription. */
   frameRef?: React.MutableRefObject<HTMLDivElement | null>;
 }) {
@@ -90,8 +92,10 @@ export function ScanView({
     if (!f || !active) return;
     const s = f.scrollWidth / width;
     const b = lineBox(active);
-    f.scrollTo({ top: (b.y + b.h / 2) * s - f.clientHeight / 2, left: (b.x + b.w / 2) * s - f.clientWidth / 2, behavior: "smooth" });
-  }, [activeId, zoom, width, active]);
+    const left = (b.x + b.w / 2) * s - f.clientWidth / 2;
+    f.scrollTo(follow ? { top: (b.y + b.h / 2) * s - f.clientHeight / 2, left, behavior: "smooth" } : { left, behavior: "smooth" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId, zoom, width]);
 
   function click(e: React.MouseEvent<SVGSVGElement>) {
     if (box || !drawing || !svg.current) return;

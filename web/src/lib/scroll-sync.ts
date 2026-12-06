@@ -71,3 +71,29 @@ export function useScrollSync(
     };
   }, [list, scan, lines, imageWidth, enabled]);
 }
+
+/** Put the scan line of `line` at the same height on screen as its row in the transcription,
+ *  so the active line and its text sit side by side ("line against line"). Where the scan cannot
+ *  scroll that far (a line near the top or the bottom of the page), the list moves the rest.
+ *  When the scan is above the list (a narrow screen), the scan just centres the line. */
+export function alignScanToRow(list: HTMLElement | null, scan: HTMLElement | null, line: Line, imageWidth: number) {
+  const row = list?.querySelector<HTMLElement>(`[data-id="${line.id}"]`);
+  if (!row || !scan || !list) return;
+  const scale = scan.scrollWidth / imageWidth;
+  const b = lineBox(line);
+  const mid = (b.y + b.h / 2) * scale;
+  const st = scan.getBoundingClientRect(), lt = list.getBoundingClientRect();
+  if (st.bottom <= lt.top + 4) {
+    scan.scrollTo({ top: mid - scan.clientHeight / 2, behavior: "smooth" });
+    return;
+  }
+  const r = row.getBoundingClientRect();
+  // The row's first line of text against the scan line's middle.
+  const target = Math.min(r.top + 24, r.top + r.height / 2) - st.top;
+  const want = mid - target;
+  const max = scan.scrollHeight - scan.clientHeight;
+  const top = Math.max(0, Math.min(max, want));
+  scan.scrollTo({ top, behavior: "smooth" });
+  const rest = want - top;   // what the scan could not do: the list moves the other way
+  if (Math.abs(rest) > 4 && list.scrollHeight > list.clientHeight) list.scrollBy({ top: -rest, behavior: "smooth" });
+}
