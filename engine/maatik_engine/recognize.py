@@ -17,6 +17,7 @@ UNSURE_BELOW = 0.8  # word confidence under this counts as "not sure"
 # "Iggerot 2" (0.75-1.15) found fewer, narrower lines when padded.
 STRIP_RATIO = 0.7
 PAD_TO_RATIO = 1.4  # padded to a page's proportions before finding lines
+SEG_HEIGHT = 1800   # the height the default segmentation model (blla) scales every page to
 
 
 def _padded_for_lines(image: Path, work: Path) -> tuple[Path, tuple[int, int] | None]:
@@ -130,8 +131,19 @@ def outline_from_baseline(image: Path, baseline: list, others: list[list]) -> li
     from PIL import Image
 
     with Image.open(image) as im:
-        polys = calculate_polygonal_environment(im.convert("L"), [[tuple(p) for p in baseline]],
-                                                suppl_obj=[[tuple(p) for p in o] for o in others if len(o) >= 2])
+        im = im.convert("L")
+        # As the line finder saw the page: a strip padded below to a page's proportions
+        # (_padded_for_lines), and everything scaled to the segmentation model's height, 1800
+        # pixels (the default blla model's input, "[1,1800,0,3 …"). Cut at full size, the
+        # outlines came out lower than the line finder's (checked 06.12.2026, check_polygonize).
+        w, h = im.size
+        if h <= STRIP_RATIO * w:
+            page = Image.new("L", (w, int(PAD_TO_RATIO * w)), 255)
+            page.paste(im, (0, 0))
+            im = page
+        polys = calculate_polygonal_environment(im, [[tuple(p) for p in baseline]],
+                                                suppl_obj=[[tuple(p) for p in o] for o in others if len(o) >= 2],
+                                                scale=(SEG_HEIGHT, 0))
     poly = polys[0] if polys else None
     return [[int(x), int(y)] for x, y in poly] if poly is not None and len(poly) >= 3 else None
 
