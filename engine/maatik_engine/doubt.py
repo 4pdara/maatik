@@ -146,6 +146,42 @@ class LanguageModel:
         return [(sum(s) / len(s), min(s), len(s)) for s in out]
 
 
+def candidate_scores(lm: LanguageModel, words: list[str], i: int, cands: list[str], prev: str, nxt: str) -> list[float]:
+    """For each candidate reading of word `i` of a line, how well it fits there: the mean
+    log-probability of its sub-tokens, each masked in turn, the rest of the line as the engine
+    read it, with the line before and after (suggest.py)."""
+    tok, torch = lm.tok, lm.torch
+    before = tok.tokenize(prev)[-60:]
+    after = tok.tokenize(nxt)[:60]
+    left = [t for w in words[:i] for t in (tok.tokenize(w) or [tok.unk_token])]
+    right = [t for w in words[i + 1:] for t in (tok.tokenize(w) or [tok.unk_token])]
+    seqs, where = [], []
+    for ci, c in enumerate(cands):
+        piece = tok.tokenize(c) or [tok.unk_token]
+        seq = [tok.cls_token] + before + left + piece + right + after + [tok.sep_token]
+        ids = torch.tensor(tok.convert_tokens_to_ids(seq))
+        start = 1 + len(before) + len(left)
+        for t in range(start, start + len(piece)):
+            x = ids.clone()
+            x[t] = tok.mask_token_id
+            seqs.append(x)
+            where.append((ci, t, int(ids[t])))
+    out: list[list[float]] = [[] for _ in cands]
+    for k in range(0, len(seqs), 32):
+        batch = seqs[k:k + 32]
+        width = max(len(x) for x in batch)
+        pad = torch.full((len(batch), width), tok.pad_token_id)
+        att = torch.zeros((len(batch), width), dtype=torch.long)
+        for r, x in enumerate(batch):
+            pad[r, :len(x)] = x
+            att[r, :len(x)] = 1
+        with torch.no_grad():
+            lp = torch.log_softmax(lm.model(input_ids=pad, attention_mask=att).logits, -1)
+        for r, (ci, t, tid) in enumerate(where[k:k + 32]):
+            out[ci].append(lp[r, t, tid].item())
+    return [sum(s) / len(s) if s else -99.0 for s in out]
+
+
 def page_doubt(page: dict, lm: LanguageModel, lexicon: dict[str, int],
                second: dict[str, str] | None = None) -> dict[str, list[dict]]:
     """{line id: [{"s": score, "level": "high"|"check"|None}, ...]} for the engine's words of
