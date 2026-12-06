@@ -329,3 +329,17 @@ def test_a_page_in_the_middle_of_the_file_whose_text_starts_further_down():
     assert [l["text"] for l in p1[4:]] == chunks[0][4:]
     for (n, p), ls in zip(pages[1:], chunks[1:]):
         assert [l["text"] for l in p["lines"]] == ls
+
+
+def test_a_page_whose_bottom_comes_first_in_the_file():
+    """As in a real file (06.12.2026): the bottom of page 4 comes before page 1, its top after
+    page 3, with text of no scanned page around them."""
+    chunks = _chunks(n_pages=4, lines_per_page=10)
+    other = lambda s: " ".join(" ".join(_words(s + i, 7)) for i in range(3))
+    truth = " ".join([other(600), " ".join(chunks[3][6:]), " ".join(chunks[0]), " ".join(chunks[1]),
+                      " ".join(chunks[2]), " ".join(chunks[3][:6]), other(700)])
+    pages = [(n + 1, page([line(i, _noisy(t, 7 * n + i, 0.12), 100 + 50 * i) for i, t in enumerate(ls)]))
+             for n, ls in enumerate(chunks)]
+    tr.apply(pages, truth)
+    for (n, p), ls in zip(pages, chunks):
+        assert [l["text"] for l in p["lines"]] == ls, n

@@ -310,6 +310,65 @@ def _edge_lines_not_in_file(lines: list[tuple[int, dict]], texts: list[str], mai
     return out
 
 
+_BLOCK_SCORE = 70   # a line placed by its own text needs this much
+
+
+def _block_order(lines: list[tuple[int, dict]], texts: list[str], main: str) -> list[int]:
+    """The lines in the order their text comes in the transcription, block by block: a run of
+    lines that follow each other in the file stays together, and the runs are put in the file's
+    order. So a page whose lower half the file has before its upper half (or before another
+    page) is split in the right order. Each line is looked up on its own (rapidfuzz
+    partial_ratio_alignment); a new run starts only where two placed lines in a row jump
+    elsewhere in the file, so one badly read line does not break a run. Returns indexes into
+    `lines`, in the new order; when the file follows the lines, the order is unchanged."""
+    from rapidfuzz import fuzz
+
+    if len(lines) < 4:
+        return list(range(len(lines)))
+    pos: list[int | None] = []
+    for t in texts:
+        t = normalize(t)
+        if len(t.replace(" ", "")) < _LINE_LETTERS:
+            pos.append(None)
+            continue
+        al = fuzz.partial_ratio_alignment(t, main)
+        pos.append(al.dest_start if al.score >= _BLOCK_SCORE else None)
+    placed = [k for k, p in enumerate(pos) if p is not None]
+    if len(placed) < 4:
+        return list(range(len(lines)))
+
+    def follows(a: int, b: int) -> bool:
+        """Does line b's text come right after line a's in the file (allowing for lines between)?"""
+        lo = pos[a]
+        hi = pos[a] + 2 * sum(len(normalize(texts[k])) + 1 for k in range(a, b + 1)) + 60
+        return lo <= pos[b] <= hi
+
+    starts = [0]
+    prev = None  # the last placed line of the current run
+    for i, k in enumerate(placed):
+        if prev is not None and not follows(prev, k):
+            nxt = placed[i + 1] if i + 1 < len(placed) else None
+            if nxt is not None and follows(k, nxt) and not follows(prev, nxt):
+                # Lines between the two runs that were not placed go with the run before.
+                starts.append(k)
+                prev = k
+                continue
+            continue  # a single line elsewhere: noise, the run goes on
+        prev = k
+    if len(starts) == 1:
+        return list(range(len(lines)))
+    bounds = starts + [len(lines)]
+    blocks = []
+    for a, b in zip(bounds, bounds[1:]):
+        first = next((pos[k] for k in range(a, b) if pos[k] is not None), None)
+        blocks.append((first, a, b))
+    key, last = [], -1.0
+    for first, a, b in blocks:
+        last = float(first) if first is not None else last + 1e-3
+        key.append((last, a, b))
+    return [k for _, a, b in sorted(key) for k in range(a, b)]
+
+
 def _marked_indexes(order: list[tuple[int, dict]], marks: dict | None) -> tuple[int | None, int | None]:
     """The person's marks ({"start": {"page", "line"}, "end": ...}) as indexes into `order`."""
     marks = marks or {}
@@ -379,6 +438,8 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
     absent = {w["page"] for w in where if w.get("absent")} - ({order[first][0], order[last][0]} if order else set())
     away = [(n, l) for n, l in order[first:last + 1] if n in absent]
     inside = [(n, l) for n, l in order[first:last + 1] if n not in absent]
+    # Parts of pages the file has in another order (e.g. the bottom of a page before its top).
+    inside = [inside[k] for k in _block_order(inside, [anchor(l) for _, l in inside], main)] if inside else inside
     # Lines at the edge of a page in the middle of the file whose text is not in it.
     edge = _edge_lines_not_in_file(inside, [anchor(l) for _, l in inside], main) if inside else set()
     away += [x for k, x in enumerate(inside) if k in edge]
@@ -478,6 +539,7 @@ def realign_page(pages: list[tuple[int, dict]], text: str, target: int,
     first, last, _ = text_span([anchor(n, l) for n, l in order], main, _marked_indexes(order, marks)) if order else (0, -1, {})
     absent = {w["page"] for w in where if w.get("absent")} - ({order[first][0], order[last][0]} if order else set())
     inside = [(n, l) for n, l in order[first:last + 1] if n not in absent]
+    inside = [inside[k] for k in _block_order(inside, [anchor(n, l) for n, l in inside], main)] if inside else inside
     edge = _edge_lines_not_in_file(inside, [anchor(n, l) for n, l in inside], main) if inside else set()
     edge_lines = [x for k, x in enumerate(inside) if k in edge]
     inside = [x for k, x in enumerate(inside) if k not in edge]
