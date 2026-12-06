@@ -26,7 +26,7 @@ def check() -> dict:
 
     t0 = time.time()
     volume.reload()
-    since = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    since = (datetime.now(timezone.utc) - timedelta(hours=6)).isoformat()
     events = []
     for f in sorted((DATA / "activity").glob("*/*.jsonl")) if (DATA / "activity").is_dir() else []:
         for line in f.read_text(encoding="utf-8").splitlines():
