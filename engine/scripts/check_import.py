@@ -166,3 +166,4 @@ def check() -> dict:
 @app.local_entrypoint()
 def main():
     print("IMPORT " + json.dumps(check.remote(), ensure_ascii=False))
+
