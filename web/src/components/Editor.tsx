@@ -672,7 +672,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // list has scrolled the row into view.
   useEffect(() => {
     if (mode !== "side" || !together || !active || !page) return;
-    const t = setTimeout(() => alignScanToRow(listBox.current, scanBox.current, active, page.image.width), 420);
+    const t = setTimeout(() => alignScanToRow(listBox.current, scanBox.current, active, page.image.width), 60);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, mode, together, zoom]);

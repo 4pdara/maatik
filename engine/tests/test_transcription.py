@@ -118,7 +118,8 @@ def test_realign_page_after_the_lines_were_put_in_order():
     other["lines"][0]["text"] = TRUTH[0]
     p = page([line(1, BODY[2], 100), line(2, BODY[1], 150), line(3, BODY[3], 200)])
     tr.apply([(1, other), (2, p)], " ".join(TRUTH))
-    assert p["lines"][0]["text"] != TRUTH[2]        # the wrong order gave the wrong texts
+    # Each line now finds its own text even in the wrong order (lines placed by their text, 06.12.2026).
+    assert p["lines"][0]["text"] == TRUTH[2]
     p["lines"][0]["order"], p["lines"][1]["order"] = 1, 0   # the person's new order
     rev = p["revision"]
     info = tr.realign_page([(1, other), (2, p)], " ".join(TRUTH), target=2)
@@ -343,3 +344,20 @@ def test_a_page_whose_bottom_comes_first_in_the_file():
     tr.apply(pages, truth)
     for (n, p), ls in zip(pages, chunks):
         assert [l["text"] for l in p["lines"]] == ls, n
+
+
+def test_much_text_of_pages_not_scanned_between_the_pages():
+    """As in a real file (06.12.2026, "Iggerot 2"): the pages in order, with long stretches of
+    text of letters that were not scanned between them, and a last page read badly."""
+    chunks = _chunks(n_pages=6, lines_per_page=8)
+    other = lambda s, k: " ".join(" ".join(_words(s + i, 7)) for i in range(k))
+    parts = [" ".join(chunks[0]), " ".join(chunks[1]), other(800, 30), " ".join(chunks[2]), " ".join(chunks[3]),
+             other(900, 6), " ".join(chunks[4]), " ".join(chunks[5])]
+    pages = [(n + 1, page([line(i, _noisy(t, 7 * n + i, 0.4 if n == 5 else 0.12), 100 + 50 * i) for i, t in enumerate(ls)]))
+             for n, ls in enumerate(chunks)]
+    rep = tr.apply(pages, " ".join(parts))
+    assert rep["page_order"] == [1, 2, 3, 4, 5, 6]
+    for (n, p), ls in zip(pages[:5], chunks[:5]):
+        right = sum(l["text"] == t for l, t in zip(p["lines"], ls))
+        assert right >= 7, n                     # a line next to the foreign text may be off …
+        assert all(l["text"] == t for l, t in zip(p["lines"], ls) if l["status"] == "approved")   # … but is not approved

@@ -108,7 +108,11 @@ def align_lines(engine_lines: list[str], transcription: str, *, max_cer: float =
         start_solid = _solid(eq, s, 0, 6) if line else False
         end_solid = _solid(eq, e, 6, 0) if line else False
         cer = edit_distance(line, chunk) / len(chunk) if chunk else None
-        confident = bool(chunk) and cer is not None and cer <= max_cer and start_solid and end_solid
+        # Also about as long as what the engine read: words of a neighbouring stretch (text on no
+        # line, or the line before) stuck to its start or end keep the edges "solid" on the
+        # engine's side, but make the chunk longer (seen 06.12.2026: two foreign words, approved).
+        close_length = abs(len(chunk) - len(line)) <= max(4, 0.15 * len(line))
+        confident = bool(chunk) and cer is not None and cer <= max_cer and start_solid and end_solid and close_length
         out.append(LineMatch(i, chunk, round(cer, 4) if cer is not None else None,
                              start_solid, end_solid, confident))
     return out

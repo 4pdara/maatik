@@ -208,12 +208,18 @@ def text_order(pages: list[tuple[int, dict]], main: str) -> tuple[list[int], lis
             best, length = None, len(normalize(text).replace(" ", ""))
             need = _FOUND_SHARE if typical is None or length < 150 else max(_FOUND_SHARE, typical / 2)
             if idx:
-                hits, grams, _ = idx.hits(text)
+                hits, grams, length_ = idx.hits(text)
+                width = max(int(length_ * 1.15), 30)
                 for a, b in gaps:
                     inside = [h for h in hits if a <= h < b]
-                    share = len(inside) / max(grams, 1)
+                    if not inside:
+                        continue
+                    # The best window of the page's own width inside the gap: a long gap (text
+                    # of pages not scanned) has many chance hits, but not in one place.
+                    count, at, _ = _best_window(inside, width)
+                    share = count / max(grams, 1)
                     if share >= need and (best is None or share > best[0]):
-                        best = (share, inside[len(inside) // 2] if inside else a)
+                        best = (share, at)
             if best:
                 f["placed"], f["gap_share"], last = "gap", round(best[0], 3), float(best[1])
             else:
@@ -369,6 +375,23 @@ def _block_order(lines: list[tuple[int, dict]], texts: list[str], main: str) -> 
     return [k for _, a, b in sorted(key) for k in range(a, b)]
 
 
+def _ends_on_edge_pages(order: list[tuple[int, dict]], first: int, last: int, how: dict,
+                        where: list[dict]) -> tuple[int, int, dict]:
+    """A start or end found by the text (not marked) counts only on the first or last page that
+    takes part (not left out as absent). Found on a page in the middle, it would cut off every
+    page after it, or before it, when that page was put in the wrong place."""
+    if not order:
+        return first, last, how
+    absent = {w["page"] for w in where if w.get("absent")}
+    pages = [n for n, _ in order if n not in absent] or [n for n, _ in order]
+    how = dict(how)
+    if how.get("start") == "found" and order[first][0] != pages[0]:
+        first, how["start"] = 0, "all"
+    if how.get("end") == "found" and order[last][0] != pages[-1]:
+        last, how["end"] = len(order) - 1, "all"
+    return first, last, how
+
+
 def _marked_indexes(order: list[tuple[int, dict]], marks: dict | None) -> tuple[int | None, int | None]:
     """The person's marks ({"start": {"page", "line"}, "end": ...}) as indexes into `order`."""
     marks = marks or {}
@@ -433,6 +456,7 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
     # Pages whose text is not in the file take no part; of the rest, only the lines the
     # transcription covers (it may start in the middle of a page).
     first, last, how = text_span([anchor(l) for _, l in order], main, _marked_indexes(order, marks)) if order else (0, -1, {})
+    first, last, how = _ends_on_edge_pages(order, first, last, how, where)
     # A page whose text is not in the file, between the start and the end, takes no part (the
     # pages where the transcription starts and ends are only partly in it, and stay).
     absent = {w["page"] for w in where if w.get("absent")} - ({order[first][0], order[last][0]} if order else set())
@@ -455,6 +479,7 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
         if n in writable_pages and l["source"] == "engine" and l.get("engine_text") is not None:
             l["text"], l["status"] = l["engine_text"], "pending"
     used_until = 0
+    matches = _local_fix(matches, [normalize(anchor(l)) for _, l in inside], main)
     matches = [_trimmed(m, normalize(anchor(l))) for (_, l), m in zip(inside, matches)]
     for (n, l), m in zip(inside, matches):
         if m.text:
@@ -536,7 +561,8 @@ def realign_page(pages: list[tuple[int, dict]], text: str, target: int,
             return l.get("engine_text") or l["text"]
         return l["text"]
 
-    first, last, _ = text_span([anchor(n, l) for n, l in order], main, _marked_indexes(order, marks)) if order else (0, -1, {})
+    first, last, how = text_span([anchor(n, l) for n, l in order], main, _marked_indexes(order, marks)) if order else (0, -1, {})
+    first, last, _ = _ends_on_edge_pages(order, first, last, how, where)
     absent = {w["page"] for w in where if w.get("absent")} - ({order[first][0], order[last][0]} if order else set())
     inside = [(n, l) for n, l in order[first:last + 1] if n not in absent]
     inside = [inside[k] for k in _block_order(inside, [anchor(n, l) for n, l in inside], main)] if inside else inside
@@ -545,6 +571,7 @@ def realign_page(pages: list[tuple[int, dict]], text: str, target: int,
     inside = [x for k, x in enumerate(inside) if k not in edge]
     matches = align_lines([anchor(n, l) for n, l in inside], main) if inside else []
     info = {"page": target, "lines": 0, "approved": 0, "suggested": 0, "unmatched": 0, "changed": 0, "outside": 0}
+    matches = _local_fix(matches, [normalize(anchor(n, l)) for n, l in inside], main)
     matches = [_trimmed(m, normalize(anchor(n, l))) for (n, l), m in zip(inside, matches)]
     for (n, l), m in zip(inside, matches):
         if n == target:
@@ -559,6 +586,40 @@ def realign_page(pages: list[tuple[int, dict]], text: str, target: int,
                 l["text"], l["status"] = l["engine_text"], "pending"
             info["changed"] += (l["text"], l["status"]) != before
     return info
+
+
+def _local_fix(matches: list, seens: list[str], main: str) -> list:
+    """Lines whose chunk is not their text (much longer than what the engine read, or far from
+    it) look for their text in the transcription near where the chunk is: next to a stretch of
+    text that is on no line, the line before often takes this line's words, and this line is left
+    with the stretch. The best match within 300 letters of the chunk (rapidfuzz
+    partial_ratio_alignment, whole words) is taken, if it scores 70 or more; the line stays for
+    checking."""
+    from dataclasses import replace
+
+    from rapidfuzz import fuzz
+
+    out, at = [], 0
+    for m, seen in zip(matches, seens):
+        pos = main.find(m.text, at) if m.text else -1
+        if pos >= 0:
+            at = pos + len(m.text)
+        bad = m.text and len(seen) >= 12 and (len(m.text) > 1.5 * len(seen) or (m.cer is not None and m.cer > 0.6))
+        if not bad:
+            out.append(m)
+            continue
+        base = pos if pos >= 0 else at
+        lo, hi = max(0, base - 300), min(len(main), base + len(m.text) + 300)
+        al = fuzz.partial_ratio_alignment(seen, main[lo:hi])
+        if al.score < 70:
+            out.append(m)
+            continue
+        a, b = lo + al.dest_start, lo + al.dest_end
+        a = main.rfind(" ", 0, a) + 1
+        end = main.find(" ", b)
+        b = len(main) if end < 0 else end
+        out.append(replace(m, text=main[a:b].strip(), confident=False))
+    return out
 
 
 def _trimmed(m, seen: str):
