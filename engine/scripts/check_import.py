@@ -98,7 +98,7 @@ def check() -> dict:
         main, _, _ = tr.clean(text, frozenset(skip))
         _, where = tr.text_order(pages, main)
         out_again = {"span": again.get("span"), "page_order": again["page_order"], "reordered": again["reordered"],
-                     "not_found": again["pages_not_found"], "totals": again["totals"],
+                     "not_found": again["pages_not_found"], "absent": again.get("pages_absent"), "totals": again["totals"],
                      "where": [{k: w.get(k) for k in ("page", "share", "margin", "found", "placed", "gap_share")} for w in where],
                      "line_cer": _line_cer([p for _, p in again_pages]), "line_cer_stored": _line_cer(
                          [load_json(ms / "pages" / f"{n:04d}.json") for n in page_numbers(ms)])}
