@@ -9,7 +9,10 @@ interface Score { cer: number | null; wer: number | null; lines: number; chars: 
 interface PageRep {
   page: number; written: boolean; protected: boolean; lines: number; approved: number; suggested: number;
   unmatched: number; heading: number; folio: number; catchword: number; model_alone: Score | null;
+  /** Lines before the start of the transcription or after its end: left as the engine read them. */
+  outside?: number;
 }
+interface Where { page: number; line: number }
 export interface ImportReport {
   file: string; at: string; dry_run: boolean;
   transcription: {
@@ -23,6 +26,9 @@ export interface ImportReport {
   pages_written: number; pages_protected: number[];
   /** The pages in the order their text comes in the transcription; reordered: not by page number. */
   page_order?: number[]; reordered?: boolean; pages_not_found?: number[];
+  /** Which lines the transcription covers, and how each end was set. */
+  span?: { start: Where | null; end: Where | null; start_how: "marked" | "found" | "all"; end_how: "marked" | "found" | "all";
+           conflict: boolean; outside_lines: number } | null;
   model_alone: (Score & { models: string[] }) | null;
 }
 
@@ -37,7 +43,10 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
 }) {
   const [open, setOpenState] = useState(startOpen);
   const setOpen = (o: boolean) => { setOpenState(o); if (!o) onClose?.(); };
-  const [file, setFile] = useState<File | null>(null);
+  /** The file to split: one chosen or pasted now, or "last": the transcription uploaded before. */
+  const [file, setFile] = useState<File | "last" | null>(null);
+  /** The name of the transcription uploaded before, if there is one. */
+  const [lastFile, setLastFile] = useState<string | null>(null);
   const [rep, setRep] = useState<ImportReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,18 +61,25 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
 
   useEffect(() => {
     if (!open) return;
+    fetch(`/api/engine/v1/manuscripts/${slug}/transcription`).then((r) => (r.ok ? r.json() : null))
+      .then((d) => setLastFile(d?.file ?? null)).catch(() => setLastFile(null));
+  }, [open, slug]);
+  useEffect(() => {
+    if (!open) return;
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !busy) setOpen(false); };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, [open, busy]);
 
-  async function send(f: File, dryRun: boolean, leaveOut: number[] | null) {
+  async function send(f: File | "last", dryRun: boolean, leaveOut: number[] | null) {
     setBusy(true); setError(null);
     try {
-      const post = (out: number[]) => fetch(`/api/engine/v1/manuscripts/${slug}/transcription?filename=${encodeURIComponent(f.name)}&dry_run=${dryRun}&skip=${out.join(",")}`, {
-        method: "POST", headers: { "Content-Type": f.type || "application/octet-stream" }, body: f,
-      });
+      const post = (out: number[]) => f === "last"
+        ? fetch(`/api/engine/v1/manuscripts/${slug}/transcription?from_last=true&dry_run=${dryRun}&skip=${out.join(",")}`, { method: "POST" })
+        : fetch(`/api/engine/v1/manuscripts/${slug}/transcription?filename=${encodeURIComponent(f.name)}&dry_run=${dryRun}&skip=${out.join(",")}`, {
+          method: "POST", headers: { "Content-Type": f.type || "application/octet-stream" }, body: f,
+        });
       let r = await post(leaveOut ?? []);
       let data = await r.json().catch(() => ({}));
       // The first preview: leave out at once what looks like it is not on the pages, and show
@@ -112,7 +128,7 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
         <div className="grid gap-5 px-7 pb-7 pt-5 phone:px-4">
           <p className="m-0">
             קובץ Word או טקסט עם התעתוק של כתב היד, או טקסט שמדביקים, בלי צורך בסימון עמודים או שורות. התעתוק מתחלק לשורות שזוהו בכל העמודים.
-            גם אם הסריקות עלו לא לפי הסדר, כל עמוד מקבל את החלק של התעתוק שלו.
+            גם אם הסריקות עלו לא לפי הסדר, כל עמוד מקבל את החלק של התעתוק שלו. ואם התעתוק מתחיל באמצע עמוד, או נגמר לפני הסוף, השורות שמחוץ לו לא מקבלות טקסט.
             שורה שהחלוקה בה ודאית מאושרת ונכנסת לאימון. שורה לא ודאית מקבלת את הטקסט כהצעה, ומחכה שתאשר אותה בעורך.
           </p>
           <p className="eyebrow m-0">
@@ -130,7 +146,13 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
                 <ClipboardPaste size={18} strokeWidth={1.5} /> הדבק טקסט
               </button>
             )}
-            {file && !pasting && <span className="font-medium [overflow-wrap:anywhere]" dir="auto">{file.name}</span>}
+            {lastFile && !pasting && file !== "last" && (
+              <button className="btn" disabled={busy} title="אחרי שסימנת בעורך איפה התעתוק מתחיל או נגמר"
+                      onClick={() => { setFile("last"); setRep(null); setError(null); setSkip(null); void send("last", true, null); }}>
+                שבץ שוב את התעתוק שהועלה
+              </button>
+            )}
+            {file && !pasting && <span className="font-medium [overflow-wrap:anywhere]" dir="auto">{file === "last" ? `התעתוק שהועלה: ${lastFile ?? ""}` : file.name}</span>}
           </div>
           {pasting && (
             <div className="grid gap-3">
@@ -165,6 +187,19 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
                     <b>המודל לבד, לפני התעתוק:</b> {pct(rep.model_alone.cer)} שגיאות באותיות, {pct(rep.model_alone.wer)} במילים,
                     {" "}על {rep.model_alone.lines} השורות שאושרו ({rep.model_alone.models.join(", ")}).
                   </p>
+                )}
+                {rep.span && (rep.span.start_how !== "all" || rep.span.end_how !== "all") && rep.span.start && rep.span.end && (
+                  <p className="m-0">
+                    התעתוק מתחיל בעמוד <span className="num">{rep.span.start.page}</span>, שורה <span className="num">{rep.span.start.line}</span>
+                    {" "}({rep.span.start_how === "marked" ? "סימנת" : rep.span.start_how === "found" ? "נמצא לבד" : "מההתחלה"})
+                    {" "}ונגמר בעמוד <span className="num">{rep.span.end.page}</span>, שורה <span className="num">{rep.span.end.line}</span>
+                    {" "}({rep.span.end_how === "marked" ? "סימנת" : rep.span.end_how === "found" ? "נמצא לבד" : "עד הסוף"}).
+                    {" "}<span className="num">{rep.span.outside_lines}</span> שורות מחוץ לתעתוק נשארות כמו שהמנוע קרא.
+                    {" "}<span className="eyebrow">לא נכון? בעורך, ב"עוד פעולות" של השורה: "התעתוק מתחיל בשורה הזו", ואז "שבץ שוב את התעתוק שהועלה".</span>
+                  </p>
+                )}
+                {rep.span?.conflict && (
+                  <p className="m-0 text-danger">הסימון של תחילת התעתוק בא אחרי הסימון של סופו, ולכן לא נלקח בחשבון. בדוק את הסימונים בעורך.</p>
                 )}
                 {rep.reordered && rep.page_order && (
                   <p className="m-0">
@@ -218,17 +253,18 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
               <div className="overflow-x-auto">
                 <table className="num w-full min-w-[560px] border-collapse text-[16px]">
                   <thead><tr className="text-[15px] text-muted">
-                    {["עמוד", "שורות", "אושרו", "הצעות", "בלי טקסט", "כותרת · מס׳ עמוד · קישור", "המודל לבד"].map((h) => <th key={h} className="border-b border-line p-2 text-start font-medium">{h}</th>)}
+                    {["עמוד", "שורות", "אושרו", "הצעות", "בלי טקסט", "מחוץ לתעתוק", "כותרת · מס׳ עמוד · קישור", "המודל לבד"].map((h) => <th key={h} className="border-b border-line p-2 text-start font-medium">{h}</th>)}
                   </tr></thead>
                   <tbody>{rep.pages.map((p) => (
                     <tr key={p.page} className={p.protected ? "text-muted" : ""}>
                       <td className="border-b border-line p-2">{p.page}</td>
-                      {p.protected ? <td className="border-b border-line p-2" colSpan={6}>לא משתנה: יש בו עבודה שלך</td> : (
+                      {p.protected ? <td className="border-b border-line p-2" colSpan={7}>לא משתנה: יש בו עבודה שלך</td> : (
                         <>
                           <td className="border-b border-line p-2">{p.lines}</td>
                           <td className="border-b border-line p-2">{p.approved}</td>
                           <td className="border-b border-line p-2">{p.suggested}</td>
                           <td className="border-b border-line p-2">{p.unmatched}</td>
+                          <td className="border-b border-line p-2">{p.outside ?? 0}</td>
                           <td className="border-b border-line p-2">{p.heading} · {p.folio} · {p.catchword}</td>
                           <td className="border-b border-line p-2">{pct(p.model_alone?.cer)}</td>
                         </>

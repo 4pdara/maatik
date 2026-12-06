@@ -73,6 +73,13 @@ export const pastePageTranscription = (slug: string, page: number, revision: num
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision, text }),
     });
 
+/** Mark (or unmark: page null) the line where the transcription starts or ends. */
+export const markTranscription = (slug: string, which: "start" | "end", page: number | null, line: string | null) =>
+  call<{ transcription_marks: NonNullable<import("./types").Manuscript["transcription_marks"]> }>(
+    `v1/manuscripts/${slug}/transcription-marks`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ which, page, line }),
+    });
+
 /** Ask about a job until it is done (about every second, at most `limitMs`). */
 export async function waitForJob<T>(jobId: string, limitMs = 5 * 60_000): Promise<T> {
   const until = Date.now() + limitMs;

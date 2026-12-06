@@ -1077,6 +1077,7 @@ def api():
                 "training_permission": m.get("training_permission", "none"),
                 "deleted_pages": [d for d in m.get("deleted_pages", []) if not d.get("restored_at")],
                 "has_transcription": any((d / "transcription").glob("*")),
+                "transcription_marks": m.get("transcription_marks") or {},
                 # How many times the pages were renumbered: the browser asks for scans again.
                 "numbering": len(m.get("renumbered", []))}
 
@@ -1195,7 +1196,7 @@ def api():
 
     @web.post("/v1/manuscripts/{slug}/transcription")
     async def import_transcription(slug: str, request: Request, filename: str = "transcription.docx",
-                                   dry_run: bool = True, skip: str = ""):
+                                   dry_run: bool = True, skip: str = "", from_last: bool = False):
         """Bring in a transcription (Word or text): split it over the recognised lines of every
         page (maatik_engine/transcription.py). With dry_run (the default) nothing is written:
         the report says what would happen. Pages already worked on in the editor are kept."""
@@ -1204,10 +1205,17 @@ def api():
         from maatik_engine import transcription as tr
 
         check_slug(slug)
-        data = await request.body()
-        if not data or len(data) > tr.MAX_BYTES:
-            raise HTTPException(status_code=422, detail="קובץ ריק או גדול מ-20MB")
-        name = Path(filename).name[:200] or "transcription.docx"
+        if from_last:
+            # The transcription brought in last, split again (after marking where it starts).
+            kept = [f for f in sorted((_ms_dir(slug) / "transcription").glob("*")) if f.is_file()]
+            if not kept:
+                raise HTTPException(status_code=404, detail="לא הועלה קובץ תעתוק לכתב היד הזה.")
+            data, name = kept[-1].read_bytes(), kept[-1].name.split("-", 2)[-1]
+        else:
+            data = await request.body()
+            if not data or len(data) > tr.MAX_BYTES:
+                raise HTTPException(status_code=422, detail="קובץ ריק או גדול מ-20MB")
+            name = Path(filename).name[:200] or "transcription.docx"
         try:
             text = tr.read_file(data, name)
         except ValueError as e:
@@ -1226,8 +1234,9 @@ def api():
         if not re.fullmatch(r"(\d{1,5}(,\d{1,5}){0,500})?", skip):
             raise HTTPException(status_code=422, detail="bad skip")
         skipped = frozenset(int(i) for i in skip.split(",") if i)
+        marks = (_read_json(_ms_dir(slug) / "manuscript.json", {}) or {}).get("transcription_marks")
         try:
-            rep = tr.apply(work, text, file_name=name, by=actor(request), skip=skipped)
+            rep = tr.apply(work, text, file_name=name, by=actor(request), skip=skipped, marks=marks)
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e)) from e
         rep["dry_run"] = dry_run
@@ -1235,8 +1244,9 @@ def api():
             return rep
         keep = _ms_dir(slug) / "transcription"
         keep.mkdir(exist_ok=True)
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-        (keep / f"{stamp}-{name}").write_bytes(data)
+        if not from_last:
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+            (keep / f"{stamp}-{name}").write_bytes(data)
         for (n, pg), info in zip(work, rep["pages"]):
             if info["written"]:
                 _write_json(_page_dir(slug) / f"{n:04d}.json", pg)
@@ -1278,7 +1288,8 @@ def api():
                 text = tr.read_file(files[-1].read_bytes(), files[-1].name)
                 pages = [(int(f.stem), pg if int(f.stem) == page else _read_json(f))
                          for f in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))]
-                info = tr.realign_page(pages, text, page, skip=skipped)
+                marks = (_read_json(_ms_dir(slug) / "manuscript.json", {}) or {}).get("transcription_marks")
+                info = tr.realign_page(pages, text, page, skip=skipped, marks=marks)
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e)) from e
         if info["changed"]:
@@ -1322,6 +1333,39 @@ def api():
             suggested=info["suggested"], unmatched=info["unmatched"])
         volume.commit()
         return {**info, "page_json": pg}
+
+    @web.post("/v1/manuscripts/{slug}/transcription-marks")
+    async def set_transcription_marks(slug: str, request: Request):
+        """Where the transcription starts or ends, marked by the person on a line, for when the
+        engine does not find it alone. Body: {"which": "start"|"end", "page": n, "line": "l_…"},
+        or {"which": …, "page": null} to take the mark off. Used by the next upload of a
+        transcription and by "split the transcription again" (transcription.text_span)."""
+        check_slug(slug)
+        body = await request.json()
+        which = body.get("which")
+        if which not in ("start", "end"):
+            raise HTTPException(status_code=422, detail="which must be start or end")
+        fresh(0)
+        mpath = _ms_dir(slug) / "manuscript.json"
+        m = _read_json(mpath)
+        if m is None:
+            raise HTTPException(status_code=404, detail="no such manuscript")
+        marks = dict(m.get("transcription_marks") or {})
+        if body.get("page") is None:
+            marks.pop(which, None)
+        else:
+            page, lid = body.get("page"), body.get("line")
+            if not (isinstance(page, int) and isinstance(lid, str) and re.fullmatch(r"l_[0-9a-f]{12}", lid)):
+                raise HTTPException(status_code=422, detail="page and line needed")
+            pg = _read_json(_page_dir(slug) / f"{page:04d}.json")
+            if not pg or not any(l["id"] == lid for l in pg["lines"]):
+                raise HTTPException(status_code=404, detail="אין שורה כזו בעמוד")
+            marks[which] = {"page": page, "line": lid}
+        m["transcription_marks"] = marks
+        _write_json(mpath, m)
+        log(request, "transcription_mark", slug=slug, which=which, page=body.get("page"))
+        volume.commit()
+        return {"transcription_marks": marks}
 
     @web.post("/v1/manuscripts/{slug}/pages/order-from-transcription")
     async def order_pages_from_transcription(slug: str, request: Request):

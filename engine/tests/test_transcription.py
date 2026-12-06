@@ -231,3 +231,51 @@ def test_paragraphs_are_listed_without_their_numbering():
     _, _, rep = tr.clean("א. דרוש שדרשתי לפקידת חדש\nטז) ועוד דרוש לשבת")
     assert [p["start"] for p in rep["paragraphs"]] == ["דרוש שדרשתי לפקידת חדש", "ועוד דרוש לשבת"]
     assert all(p["numbered"] for p in rep["paragraphs"]) and rep["numbering"] == 2
+
+
+def _mid(start, end_cut=0, rate=0.25):
+    chunks = _chunks(n_pages=3, lines_per_page=8)
+    flat = [(n, i, t) for n, ls in enumerate(chunks) for i, t in enumerate(ls)]
+    covered = flat[start:len(flat) - end_cut]
+    pages = [(n + 1, page([line(i, _noisy(t, 7 * n + i, rate), 100 + 50 * i) for i, t in enumerate(ls)]))
+             for n, ls in enumerate(chunks)]
+    return pages, " ".join(t for *_, t in covered), {(n, i) for n, i, _ in covered}, chunks
+
+
+def test_a_transcription_that_starts_in_the_middle_of_a_page_leaves_the_lines_before_it_alone():
+    pages, truth, covered, chunks = _mid(start=4, end_cut=3)
+    rep = tr.apply(pages, truth)
+    assert rep["span"]["start"] == {"page": 1, "line": 5} and rep["span"]["end"] == {"page": 3, "line": 5}
+    assert rep["span"]["outside_lines"] == 7
+    for (n, p), ls in zip(pages, chunks):
+        for i, (l, t) in enumerate(zip(p["lines"], ls)):
+            if (n - 1, i) in covered:
+                assert l["text"] == t
+            else:
+                assert l["text"] == l["engine_text"] and l["status"] == "pending"
+    assert rep["pages"][0]["outside"] == 4 and rep["pages"][2]["outside"] == 3
+
+
+def test_the_marked_start_wins_over_the_one_found():
+    pages, truth, _, chunks = _mid(start=0)
+    first_page = pages[0][1]
+    mark = {"start": {"page": 1, "line": first_page["lines"][2]["id"]}}
+    rep = tr.apply(pages, truth, marks=mark)
+    assert rep["span"]["start"] == {"page": 1, "line": 3}
+    assert first_page["lines"][0]["text"] == first_page["lines"][0]["engine_text"]
+
+
+def test_pasted_page_text_that_starts_in_the_middle_of_the_page():
+    chunks = _chunks(n_pages=1, lines_per_page=8)
+    p = page([line(i, _noisy(t, i, 0.2), 100 + 50 * i) for i, t in enumerate(chunks[0])])
+    info = tr.apply_page(p, " ".join(chunks[0][3:]))
+    assert info["outside"] == 3
+    assert [l["text"] for l in p["lines"][3:]] == chunks[0][3:]
+    assert all(l["text"] == l["engine_text"] for l in p["lines"][:3])
+    # (the span says how each end was set)
+
+
+def test_span_says_how_each_end_was_set():
+    pages, truth, _, _ = _mid(start=4)
+    rep = tr.apply(pages, truth)
+    assert rep["span"]["start_how"] == "found" and rep["span"]["end_how"] == "all"

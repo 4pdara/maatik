@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, CheckCheck, ChevronDown, ClipboardPaste, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
-import { EngineError, exportUrl, getPage, imageUrl, newLineId, pastePageTranscription, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
+import { EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
 import { addArea, clampPoint, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { useScrollSync } from "@/lib/scroll-sync";
@@ -76,6 +76,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
   const [pasteBusy, setPasteBusy] = useState(false);
+  /** Where the transcription starts and ends, as the person marked it (for the next split). */
+  const [spanMarks, setSpanMarks] = useState(manuscript.transcription_marks ?? {});
   // Changing the active line's box on the scan; the engine then reads that line again.
   /** Changing the active line's frame: four corners (box), or, once the person drew an area onto
    *  it, the line's outline with that area (outline); draw: drawing is on. */
@@ -492,6 +494,19 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       setPasteBusy(false);
     }
   }
+  async function markSpan(which: "start" | "end", on: boolean) {
+    if (!active) return;
+    try {
+      const r = await markTranscription(slug, which, on ? pageNo : null, on ? active.id : null);
+      setSpanMarks(r.transcription_marks);
+      const what = which === "start" ? "מתחיל" : "נגמר";
+      toast.show(on
+        ? `סומן: התעתוק ${what} בשורה ${idx + 1} בעמוד ${pageNo}. השיבוץ הבא יתחשב בזה: ב-⋮ של כתב היד, "העלה תעתוק" ← "שבץ שוב את התעתוק שהועלה".`
+        : `הסימון בוטל. השיבוץ הבא ימצא לבד איפה התעתוק ${what}.`, 10000);
+    } catch (e) {
+      toast.show(`הסימון לא נשמר: ${(e as Error).message}`, 7000);
+    }
+  }
   /** The clicked line comes right after the last line placed. The others keep their order. */
   function placeNext(id: string) {
     if (placed.includes(id) || id === orderFrom) { toast.show("השורה הזו כבר במקומה. לחץ על השורה שבאה אחריה."); return; }
@@ -689,6 +704,11 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     line: active!, index: idx, total: lines.length,
     onApprove: approve, onUnsure: leaveUnsure, onPrev: () => go(idx - 1), onMissing: startDrawing, onDelete: remove,
     onRegion: setRegion, onUndo: undo, onMergeNext: mergeNext, onMergePick: () => startTool("merge"),
+    span: active ? {
+      start: spanMarks.start?.page === pageNo && spanMarks.start?.line === active.id,
+      end: spanMarks.end?.page === pageNo && spanMarks.end?.line === active.id,
+      mark: markSpan,
+    } : undefined,
     onSplit: () => startTool("split"), onBox: startBox, onOrder: () => startOrder(active?.id ?? null), windowHint,
     // Select the word now (not a frame later), so the first key typed already replaces it.
     onPickWord: (span: [number, number]) => { field.current?.focus({ preventScroll: true }); field.current?.setSelectionRange(span[0], span[1]); },
@@ -1098,11 +1118,13 @@ const keep = (e: React.MouseEvent) => e.preventDefault();
 /** Under the field: the words to look at, what the model read, and the actions. The primary
  *  action is always first; rare actions (merge, split, the line's box, its kind, delete) wait
  *  under "more actions". */
-export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, windowHint, onPickWord, fixedBar = false, mobileExtra }: {
+export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, fixedBar = false, mobileExtra }: {
   line: Line; index: number; total: number;
   onApprove: () => void; onUnsure: () => void; onPrev: () => void;
   onMissing: () => void; onDelete: () => void; onRegion: (r: Region) => void; onUndo: () => void;
   onMergeNext: () => void; onMergePick: () => void; onSplit: () => void; onBox?: () => void; onOrder?: () => void;
+  /** Where the transcription starts and ends: is this line marked as either, and the marking. */
+  span?: { start: boolean; end: boolean; mark: (which: "start" | "end", on: boolean) => void };
   /** This line is one piece of a line cut by a window in the writing. */
   windowHint?: { numbers: number[]; onMerge: () => void } | null;
   /** Select a word in the field, so typing replaces it. */
@@ -1156,6 +1178,10 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
           { label: "פצל לשתיים", icon: <Scissors {...ICON} />, onClick: onSplit },
           ...(onBox ? [{ label: "התאם את גבולות השורה", icon: <Crop {...ICON} />, onClick: onBox, hint: "מילה נשארה מחוץ לשורה? המנוע יקרא אותה מחדש" }] : []),
           ...(onOrder ? [{ label: "סדר את השורות מכאן", icon: <ListOrdered {...ICON} />, onClick: onOrder, hint: "השורות לא בסדר? לוחצים עליהן לפי סדר הקריאה" }] : []),
+          ...(span ? [
+            { label: span.start ? "בטל: התעתוק מתחיל בשורה הזו" : "התעתוק מתחיל בשורה הזו", icon: <FileText {...ICON} />, onClick: () => span.mark("start", !span.start), hint: "השורות שלפניה לא יקבלו טקסט מהתעתוק" },
+            { label: span.end ? "בטל: התעתוק נגמר בשורה הזו" : "התעתוק נגמר בשורה הזו", icon: <FileText {...ICON} />, onClick: () => span.mark("end", !span.end), hint: "השורות שאחריה לא יקבלו טקסט מהתעתוק" },
+          ] : []),
           "sep",
           { label: "בטל את הפעולה האחרונה", icon: <Undo2 {...ICON} />, onClick: onUndo, hint: "Ctrl+Z" },
           "sep",
@@ -1178,6 +1204,10 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
           { label: "פצל לשתיים", icon: <Scissors {...ICON} />, onClick: onSplit },
           ...(onBox ? [{ label: "התאם את גבולות השורה", icon: <Crop {...ICON} />, onClick: onBox, hint: "מילה נשארה מחוץ לשורה? המנוע יקרא אותה מחדש" }] : []),
           ...(onOrder ? [{ label: "סדר את השורות מכאן", icon: <ListOrdered {...ICON} />, onClick: onOrder, hint: "השורות לא בסדר? לוחצים עליהן לפי סדר הקריאה" }] : []),
+          ...(span ? [
+            { label: span.start ? "בטל: התעתוק מתחיל בשורה הזו" : "התעתוק מתחיל בשורה הזו", icon: <FileText {...ICON} />, onClick: () => span.mark("start", !span.start), hint: "השורות שלפניה לא יקבלו טקסט מהתעתוק" },
+            { label: span.end ? "בטל: התעתוק נגמר בשורה הזו" : "התעתוק נגמר בשורה הזו", icon: <FileText {...ICON} />, onClick: () => span.mark("end", !span.end), hint: "השורות שאחריה לא יקבלו טקסט מהתעתוק" },
+          ] : []),
           "sep",
           { label: "בטל את הפעולה האחרונה", icon: <Undo2 {...ICON} />, onClick: onUndo, hint: "Ctrl+Z" },
           "sep",

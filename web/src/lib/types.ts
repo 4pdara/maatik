@@ -54,6 +54,8 @@ export interface Manuscript {
   has_transcription?: boolean;
   /** How many times the pages were renumbered (part of the scans' addresses). */
   numbering?: number;
+  /** Where the transcription starts and ends, when the person marked it on a line. */
+  transcription_marks?: { start?: { page: number; line: string }; end?: { page: number; line: string } };
 }
 
 export interface DeletedPage {

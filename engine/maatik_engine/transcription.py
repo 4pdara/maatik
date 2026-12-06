@@ -214,6 +214,72 @@ def text_order(pages: list[tuple[int, dict]], main: str) -> tuple[list[int], lis
     return [n for _, n in sorted(keys)], [{"page": n, **f} for (n, _), f in zip(pages, found)]
 
 
+# Where the transcription starts and ends among the lines (it can start in the middle of a page,
+# or stop before the last scanned page): its first and last letters are looked up in what the
+# engine read on the lines.
+_EDGE = 80
+_EDGE_SCORE = 62  # text that is not there scores about 51–53 (synthetic Hebrew letters, 03.12.2026)
+
+
+def text_span(anchors: list[str], main: str, marked: tuple[int | None, int | None] = (None, None)) -> tuple[int, int, dict]:
+    """Which lines the transcription covers, as (first, last) indexes into `anchors` (the text
+    of every line, in reading order), and how each end was set: "marked" (the person marked
+    the line), "found" (the transcription's first or last 80 letters were found on the lines,
+    closely enough), or "all" (from the first line, or to the last). Lines outside get nothing."""
+    n = len(anchors)
+    first, last = 0, n - 1
+    how = {"start": "all", "end": "all"}
+    if marked[0] is not None:
+        first, how["start"] = marked[0], "marked"
+    if marked[1] is not None:
+        last, how["end"] = marked[1], "marked"
+    if (marked[0] is None or marked[1] is None) and len(main) >= 2 * _EDGE and n >= 2:
+        from bisect import bisect_right
+
+        from rapidfuzz import fuzz
+
+        lines = [normalize(a) for a in anchors]
+        h = " ".join(lines)
+        starts, pos = [], 0
+        for l in lines:
+            starts.append(pos)
+            pos += len(l) + 1
+        line_at = lambda p: max(0, bisect_right(starts, p) - 1)
+        if marked[0] is None:
+            a = fuzz.partial_ratio_alignment(main[:_EDGE], h)
+            i = line_at(a.dest_start)
+            # A match that begins in the last part of a line begins, in fact, on the next one.
+            if i + 1 < n and starts[i] + len(lines[i]) - a.dest_start < len(lines[i]) / 2:
+                i += 1
+            if a.score >= _EDGE_SCORE and i > 0:
+                first, how["start"] = i, "found"
+        if marked[1] is None:
+            b = fuzz.partial_ratio_alignment(main[-_EDGE:], h)
+            j = line_at(max(b.dest_end - 1, 0))
+            # A match that ends in the first part of a line ends, in fact, on the line before.
+            if j > 0 and b.dest_end - starts[j] < len(lines[j]) / 2:
+                j -= 1
+            if b.score >= _EDGE_SCORE and j < n - 1:
+                last, how["end"] = j, "found"
+    if first > last:
+        return 0, n - 1, {"start": "all", "end": "all", "conflict": True}
+    return first, last, how
+
+
+def _marked_indexes(order: list[tuple[int, dict]], marks: dict | None) -> tuple[int | None, int | None]:
+    """The person's marks ({"start": {"page", "line"}, "end": ...}) as indexes into `order`."""
+    marks = marks or {}
+    at = {(n, l["id"]): i for i, (n, l) in enumerate(order)}
+    pick = lambda m: at.get((m.get("page"), m.get("line"))) if isinstance(m, dict) else None
+    return pick(marks.get("start")), pick(marks.get("end"))
+
+
+def _span_report(order: list[tuple[int, dict]], first: int, last: int, how: dict) -> dict:
+    where = lambda i: {"page": order[i][0], "line": order[i][1]["order"] + 1} if order else None
+    return {"start": where(first), "end": where(last), "start_how": how.get("start"), "end_how": how.get("end"),
+            "conflict": bool(how.get("conflict")), "outside_lines": len(order) - (last - first + 1)}
+
+
 def writable(page: dict) -> bool:
     """A page nobody has worked on, or whose only work is a previous import."""
     imported = page.get("imported") or {}
@@ -224,7 +290,7 @@ def writable(page: dict) -> bool:
 
 
 def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: str | None = None,
-          skip: frozenset[int] | set[int] = frozenset()) -> dict:
+          skip: frozenset[int] | set[int] = frozenset(), marks: dict | None = None) -> dict:
     """Align `text` over the pages and write it into the page dicts, in place.
 
     pages: (page number, page JSON) in page order. Returns the report; every changed page
@@ -246,7 +312,7 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
         kinds = furniture_kinds(lines) if can_write else {}
         info = {"page": n, "written": False, "protected": not can_write, "lines": len(lines),
                 "approved": 0, "suggested": 0, "unmatched": 0,
-                "heading": 0, "folio": 0, "catchword": 0}
+                "heading": 0, "folio": 0, "catchword": 0, "outside": 0}
         for l in lines:
             if can_write and l["status"] != "approved" and l["region"] == "main" and l["id"] in kinds:
                 l["region"] = kinds[l["id"]]
@@ -261,10 +327,19 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
         # Text the person approved is the best guide; otherwise what the engine read.
         return l["text"] if l["status"] == "approved" else (l.get("engine_text") or l["text"])
 
-    matches = align_lines([anchor(l) for _, l in order], main) if order else []
+    # Only the lines the transcription covers (it may start in the middle of a page).
+    first, last, how = text_span([anchor(l) for _, l in order], main, _marked_indexes(order, marks)) if order else (0, -1, {})
+    inside = order[first:last + 1]
+    span = _span_report(order, first, last, how) if order else None
+    matches = align_lines([anchor(l) for _, l in inside], main) if inside else []
     writable_pages = {n for n, p in pages if per_page[n]["protected"] is False}
+    for n, l in order[:first] + order[last + 1:]:
+        per_page[n]["outside"] += 1
+        # A page only an earlier import touched: what that import put here goes back.
+        if n in writable_pages and l["source"] == "engine" and l.get("engine_text") is not None:
+            l["text"], l["status"] = l["engine_text"], "pending"
     used_until = 0
-    for (n, l), m in zip(order, matches):
+    for (n, l), m in zip(inside, matches):
         if m.text:
             at = main.find(m.text, used_until)
             if at >= 0:
@@ -308,7 +383,7 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
         "pages": [per_page[n] for n, _ in pages],
         "totals": {k: sum(p[k] for p in per_page.values())
                    for k in ("lines", "approved", "suggested", "unmatched", "heading", "folio", "catchword")},
-        "page_order": in_text, "reordered": in_text != [n for n, _ in pages],
+        "page_order": in_text, "reordered": in_text != [n for n, _ in pages], "span": span,
         "pages_not_found": [w["page"] for w in where if w["placed"] == "number"],
         "pages_written": sum(1 for p in per_page.values() if p["written"]),
         "pages_protected": [p["page"] for p in per_page.values() if p["protected"]],
@@ -317,7 +392,7 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
 
 
 def realign_page(pages: list[tuple[int, dict]], text: str, target: int,
-                 skip: frozenset[int] | set[int] = frozenset()) -> dict:
+                 skip: frozenset[int] | set[int] = frozenset(), marks: dict | None = None) -> dict:
     """Split the transcription over the lines of one page again, in the page's current order
     (after the person put its lines in reading order: the import split it in the old order).
 
@@ -342,11 +417,20 @@ def realign_page(pages: list[tuple[int, dict]], text: str, target: int,
             return l.get("engine_text") or l["text"]
         return l["text"]
 
-    matches = align_lines([anchor(n, l) for n, l in order], main) if order else []
-    info = {"page": target, "lines": 0, "approved": 0, "suggested": 0, "unmatched": 0, "changed": 0}
-    for (n, l), m in zip(order, matches):
+    first, last, _ = text_span([anchor(n, l) for n, l in order], main, _marked_indexes(order, marks)) if order else (0, -1, {})
+    inside = order[first:last + 1]
+    matches = align_lines([anchor(n, l) for n, l in inside], main) if inside else []
+    info = {"page": target, "lines": 0, "approved": 0, "suggested": 0, "unmatched": 0, "changed": 0, "outside": 0}
+    for (n, l), m in zip(inside, matches):
         if n == target:
             _assign(l, m, info)
+    for n, l in order[:first] + order[last + 1:]:
+        if n == target:
+            info["outside"] += 1
+            before = (l["text"], l["status"])
+            if l["source"] == "engine" and l.get("engine_text") is not None:
+                l["text"], l["status"] = l["engine_text"], "pending"
+            info["changed"] += (l["text"], l["status"]) != before
     return info
 
 
@@ -382,10 +466,14 @@ def apply_page(page: dict, text: str) -> dict:
     lines = [l for l in sorted(page["lines"], key=lambda l: l["order"]) if l["region"] == "main"]
     if not lines:
         raise ValueError("אין בעמוד הזה שורות טקסט לשבץ בהן.")
-    matches = align_lines([l.get("engine_text") or l["text"] for l in lines], main)
-    info = {"page": None, "lines": 0, "approved": 0, "suggested": 0, "unmatched": 0, "changed": 0}
+    # The pasted text may start in the middle of the page, or stop before its end.
+    first, last, _ = text_span([l.get("engine_text") or l["text"] for l in lines], main)
+    inside = lines[first:last + 1]
+    matches = align_lines([l.get("engine_text") or l["text"] for l in inside], main)
+    info = {"page": None, "lines": 0, "approved": 0, "suggested": 0, "unmatched": 0, "changed": 0,
+            "outside": len(lines) - len(inside)}
     used_until = 0
-    for l, m in zip(lines, matches):
+    for l, m in zip(inside, matches):
         if m.text:
             at = main.find(m.text, used_until)
             if at >= 0:

@@ -195,6 +195,9 @@ def renumber_pages(ms_dir: Path, order: list[int], *, by: str | None = None, now
         m["split"] = {k: sorted(remap(n) for n in v) for k, v in m["split"].items()}
     if m.get("page_labels"):
         m["page_labels"] = {str(remap(int(k))): v for k, v in m["page_labels"].items()}
+    for mark in (m.get("transcription_marks") or {}).values():
+        if isinstance(mark, dict) and "page" in mark:
+            mark["page"] = remap(mark["page"])
     m.setdefault("renumbered", []).append({"at": now.isoformat(timespec="seconds"), "by": by,
                                            "map": {str(k): v for k, v in mapping.items()}})
     _save(mpath, m)
