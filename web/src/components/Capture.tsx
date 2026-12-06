@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, ImagePlus, RotateCw, Maximize, Check, SkipForward, FileUp } from "lucide-react";
-import { imageToJpeg, readyPages } from "@/lib/ready-pages";
+import { imageToJpeg, readyPages, uprightBitmap } from "@/lib/ready-pages";
 import { outputSize, warp, type Pt } from "@/lib/warp";
 
 const ICON = { size: 20, strokeWidth: 1.5 } as const;
@@ -52,7 +52,7 @@ export function Capture({ slug, name, firstPage, shared = 0 }: { slug: string; n
     let cancelled = false;
     (async () => {
       try {
-        const bmp = await createImageBitmap(queue[0], { imageOrientation: "from-image" });
+        const bmp = await uprightBitmap(queue[0]);
         const s = Math.min(1, MAX_SOURCE / Math.max(bmp.width, bmp.height));
         const c = document.createElement("canvas");
         c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
