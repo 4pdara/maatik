@@ -15,7 +15,7 @@ async function call(url: string, method: string): Promise<string | null> {
 }
 
 /** The pages that were deleted, each with "restore". */
-export function DeletedPages({ slug, pages, inline = false, onDone }: { slug: string; pages: DeletedPage[]; inline?: boolean; onDone?: () => void }) {
+export function DeletedPages({ slug, pages, inline = false, onDone }: { slug: string; pages: DeletedPage[]; inline?: boolean; onDone?: (restored: number) => void }) {
   const router = useRouter();
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +26,7 @@ export function DeletedPages({ slug, pages, inline = false, onDone }: { slug: st
     const err = await call(`/api/engine/v1/manuscripts/${slug}/pages/${n}/restore`, "POST");
     setBusy(null);
     if (err) { setError(err); return; }
-    onDone?.();
+    onDone?.(n);
     router.refresh();
   }
 

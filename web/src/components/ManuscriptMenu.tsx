@@ -30,14 +30,19 @@ export function ManuscriptMenu({ slug, name, pages, isAdmin }: { slug: string; n
   const pop = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<{ top: number; end: number } | null>(null);
 
-  // What the windows need (script type, permission, deleted pages), read when the menu opens.
+  // What the windows need (script type, permission, deleted pages), read afresh each time the
+  // menu opens: a copy kept from an earlier opening would show settings from before a save.
   useEffect(() => {
-    if (!open || ms) return;
-    fetch(`/api/engine/v1/manuscripts/${slug}`).then(async (r) => {
+    if (!open) return;
+    let live = true;
+    setLoadError(null);
+    fetch(`/api/engine/v1/manuscripts/${slug}`, { cache: "no-store" }).then(async (r) => {
       if (!r.ok) throw new Error(`שגיאה ${r.status}`);
-      setMs((await r.json()) as Manuscript);
-    }).catch((e) => setLoadError((e as Error).message));
-  }, [open, ms, slug]);
+      const data = (await r.json()) as Manuscript;
+      if (live) setMs(data);
+    }).catch((e) => { if (live) setLoadError((e as Error).message); });
+    return () => { live = false; };
+  }, [open, slug]);
 
   // Placed over the page next to the button, and always inside the window: aligned with the
   // button's right edge, moved in if it would leave the screen; below it, or above if no room.
@@ -90,13 +95,14 @@ export function ManuscriptMenu({ slug, name, pages, isAdmin }: { slug: string; n
       {panel === "rename" && <Modal title="שינוי שם" onClose={() => setPanel(null)}><RenameForm slug={slug} name={name} onDone={() => setPanel(null)} /></Modal>}
       {panel === "script" && (
         <Modal title="סוג כתב והרשאת אימון" onClose={() => setPanel(null)}>
-          {ms ? <ScriptForm slug={slug} scriptType={ms.script_type ?? null} permission={ms.training_permission ?? "none"} isAdmin={isAdmin} />
+          {ms ? <ScriptForm slug={slug} scriptType={ms.script_type ?? null} permission={ms.training_permission ?? "none"} isAdmin={isAdmin}
+                            onSaved={(saved) => setMs((m) => (m ? { ...m, ...saved } : m))} />
               : <p className="m-0 text-muted">{loadError ? `לא הצלחתי לקרוא את ההגדרות: ${loadError}` : "טוען…"}</p>}
         </Modal>
       )}
       {panel === "deleted" && (
         <Modal title="עמודים שנמחקו" onClose={() => setPanel(null)}>
-          {ms ? <DeletedPages slug={slug} pages={deleted} inline onDone={() => setMs(null)} />
+          {ms ? <DeletedPages slug={slug} pages={deleted} inline onDone={(n) => setMs((m) => (m ? { ...m, deleted_pages: (m.deleted_pages ?? []).filter((d) => d.page !== n) } : m))} />
               : <p className="m-0 text-muted">{loadError ? `לא הצלחתי לקרוא: ${loadError}` : "טוען…"}</p>}
         </Modal>
       )}

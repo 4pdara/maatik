@@ -6,13 +6,16 @@ import { PERMISSIONS, SCRIPT_TYPES } from "@/lib/labels";
 
 export { PERMISSIONS, SCRIPT_TYPES };
 
-async function saveMeta(slug: string, patch: Record<string, unknown>): Promise<string | null> {
+type Saved = { name?: string; script_type?: string | null; training_permission?: string };
+
+/** Saves and returns what the engine now holds, or the error text. */
+async function saveMeta(slug: string, patch: Record<string, unknown>): Promise<{ saved: Saved } | { error: string }> {
   const r = await fetch(`/api/engine/v1/manuscripts/${slug}/meta`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch),
   });
-  if (r.ok) return null;
   const data = await r.json().catch(() => ({}));
-  return typeof data.detail === "string" ? data.detail : `שגיאה ${r.status}`;
+  if (r.ok) return { saved: data as Saved };
+  return { error: typeof data.detail === "string" ? data.detail : `שגיאה ${r.status}` };
 }
 
 /** The manuscript's display name (from its ⋮ menu). The address, pages and models stay. */
@@ -26,9 +29,9 @@ export function RenameForm({ slug, name, onDone }: { slug: string; name: string;
     e.preventDefault();
     if (!clean || clean === name) return;
     setBusy(true); setError(null);
-    const err = await saveMeta(slug, { name: clean });
+    const res = await saveMeta(slug, { name: clean });
     setBusy(false);
-    if (err) { setError(err); return; }
+    if ("error" in res) { setError(res.error); return; }
     router.refresh();
     onDone();
   }
@@ -51,25 +54,32 @@ export function RenameForm({ slug, name, onDone }: { slug: string; name: string;
 
 /** Script type (which shared model reads it) and whether it may teach the shared models.
  *  Each change is saved at once. */
-export function ScriptForm({ slug, scriptType, permission, isAdmin }: {
-  slug: string; scriptType: string | null; permission: string; isAdmin: boolean;
+export function ScriptForm({ slug, scriptType, permission, isAdmin, onSaved }: {
+  slug: string; scriptType: string | null; permission: string; isAdmin: boolean; onSaved?: (saved: Saved) => void;
 }) {
   const router = useRouter();
   const [st, setSt] = useState(scriptType ?? "");
   const [perm, setPerm] = useState(permission);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   async function save(patch: Record<string, unknown>) {
-    const err = await saveMeta(slug, patch);
-    setMsg(err ? { ok: false, text: err } : { ok: true, text: "נשמר." });
-    if (!err) router.refresh();
-    return !err;
+    const res = await saveMeta(slug, patch);
+    if ("error" in res) { setMsg({ ok: false, text: res.error }); return false; }
+    // What the engine answers it now holds, so a save that did not take is not shown as saved.
+    const got = res.saved;
+    const took = Object.entries(patch).every(([k, v]) => (got as Record<string, unknown>)[k] === v);
+    setMsg(took ? { ok: true, text: "נשמר." } : { ok: false, text: "השמירה לא נקלטה. נסה שוב." });
+    if (got.script_type !== undefined) setSt(got.script_type ?? "");
+    if (got.training_permission !== undefined) setPerm(got.training_permission);
+    onSaved?.(got);
+    router.refresh();
+    return took;
   }
   return (
     <div className="grid gap-4">
       <label className="grid gap-1.5">
         <span className="font-medium">סוג הכתב</span>
         <select className="min-h-12 border border-line-strong bg-white px-3" value={st}
-                onChange={async (e) => { const v = e.target.value; if (await save({ script_type: v || null })) setSt(v); }}>
+                onChange={(e) => { void save({ script_type: e.target.value || null }); }}>
           <option value="">לא נקבע</option>
           {Object.entries(SCRIPT_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
@@ -78,7 +88,7 @@ export function ScriptForm({ slug, scriptType, permission, isAdmin }: {
       <label className="grid gap-1.5">
         <span className="font-medium">מותר ללמד ממנו את המודל הכללי ואת מודל סוג הכתב?</span>
         <select className="min-h-12 border border-line-strong bg-white px-3 disabled:opacity-60" value={perm} disabled={!isAdmin}
-                onChange={async (e) => { const v = e.target.value; if (await save({ training_permission: v })) setPerm(v); }}>
+                onChange={(e) => { void save({ training_permission: e.target.value }); }}>
           {Object.entries(PERMISSIONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
         <span className="eyebrow">
