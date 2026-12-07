@@ -70,8 +70,11 @@ def check() -> dict:
         ed = {"lines": 0, "unchanged": 0, "chars": 0, "char_err": 0, "words": 0, "word_err": 0}
         for p in sorted((d / "pages").glob("*.json")):
             page = json.loads(p.read_text(encoding="utf-8"))
+            # Only page files (a page JSON has a list of line objects); other JSON here is skipped.
+            if not isinstance(page, dict) or not isinstance(page.get("lines"), list):
+                continue
             pages_total += 1
-            lines = page.get("lines") or []
+            lines = [l for l in page["lines"] if isinstance(l, dict)]
             lines_total += len(lines)
             approved = [l for l in lines if l.get("status") == "approved" and (l.get("text") or "").strip()]
             approved_total += len(approved)
