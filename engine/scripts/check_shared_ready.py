@@ -96,3 +96,4 @@ def check() -> dict:
 @app.local_entrypoint()
 def main():
     print("CHECK " + json.dumps(check.remote(), ensure_ascii=False))
+
