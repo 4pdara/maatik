@@ -1,0 +1,43 @@
+import json
+from datetime import datetime, timezone
+
+from maatik_engine import assistant as asst
+
+
+def _line(i, text, x0, x1, y, **kw):
+    return {"id": f"l_{i:012x}", "order": i, "region": "main", "baseline": [[x0, y], [x1, y]],
+            "boundary": [[x0, y - 30], [x1, y - 30], [x1, y + 5], [x0, y + 5]], "text": text,
+            "engine_text": kw.pop("engine_text", text), "words": [], "source": "engine",
+            "status": kw.pop("status", "pending"), **kw}
+
+
+def test_page_context_lists_checks_and_lines():
+    page = {"image": {"width": 1000, "height": 1500}, "lines": [
+        _line(0, "אחר קריאת התורה", 100, 900, 100, status="approved"),
+        _line(1, "לקיים מצות עשה של תקיעת שופר", 100, 900, 150, engine_text="ויאמר משה אל העם כולו היום", unplaced=True),
+    ]}
+    ctx = asst.page_context(page, {"has_transcription": True})
+    assert "uploaded transcription: yes" in ctx
+    assert "1 of 2 main lines suspect" in ctx
+    assert "2 | main | pending | unplaced | 100-900, 137 |" in ctx
+
+
+def test_month_spent_counts_this_month_only(tmp_path):
+    p = tmp_path / "usage.jsonl"
+    rows = [{"at": "2026-12-01T10:00:00+00:00", "usd": 0.12}, {"at": "2026-11-30T10:00:00+00:00", "usd": 5},
+            {"at": "2026-12-09T10:00:00+00:00", "usd": 0.08}]
+    p.write_text("\n".join(json.dumps(r) for r in rows) + "\nnot json\n", encoding="utf-8")
+    assert asst.month_spent(p, datetime(2026, 12, 9, tzinfo=timezone.utc)) == 0.2
+    assert asst.month_spent(tmp_path / "none.jsonl") == 0.0
+
+
+def test_clean_reply_keeps_known_actions_and_real_lines():
+    out = asst.clean_reply({"answer": " תשובה ", "actions": [
+        {"action": "split_across", "lines": [3, 99], "why": "שורה חוצה"},
+        {"action": "rewrite_text", "lines": [1], "why": "x"}]}, 10)
+    assert out["answer"] == "תשובה"
+    assert out["actions"] == [{"action": "split_across", "label": asst.ACTIONS["split_across"], "lines": [3], "why": "שורה חוצה"}]
+
+
+def test_cost():
+    assert asst.cost(1_000_000, 100_000) == 6.0

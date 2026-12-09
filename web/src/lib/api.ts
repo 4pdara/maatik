@@ -116,3 +116,12 @@ export const replaceInManuscript = (slug: string, body: {
 );
 
 export const exportUrl = (slug: string, kind: "docx" | "txt") => `/api/engine/v1/manuscripts/${slug}/export.${kind}`;
+
+/** The owner's assistant (diagnosis only): a question about one page, answered as a job. */
+export type AssistantAction = { action: string; label: string; lines: number[]; why: string };
+export type AssistantReply = { answer?: string; actions?: AssistantAction[]; error?: string; usd?: number; month_usd?: number; cap_usd?: number };
+export const askAssistant = (slug: string, page: number, question: string) =>
+  call<{ job_id: string }>(`v1/manuscripts/${slug}/pages/${page}/assistant`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }),
+  });
+export const assistantUsage = () => call<{ month_usd: number; cap_usd: number }>("v1/assistant/usage");

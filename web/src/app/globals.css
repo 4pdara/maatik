@@ -171,6 +171,11 @@ body {
     display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding-inline: 16px; text-decoration: none;
     border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); text-align: start;
   }
+  /* a link inside running text in a sheet (line numbers in the assistant's answer) stays a link */
+  .sheet-list .link.link-inline {
+    display: inline-flex; width: auto; min-height: 36px; padding-inline: 6px; border: 0; background: none;
+    color: var(--accent); text-decoration: underline;
+  }
   .mrow { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 10px 16px; border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none; background: none; cursor: pointer; }
   .mrow:last-child { border-bottom: 0; }
   .mrow:active { background: var(--accent-tint); }

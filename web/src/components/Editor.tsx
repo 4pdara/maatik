@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ListChecks, ScanLine, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
+import { ListChecks, ScanLine, Sparkles, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { PAGE_OFF_LINES, PAGE_OFF_SHARE, suspectPlacement } from "@/lib/placement";
 import { EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
 import { acrossColumns, hasTwoColumns, addArea, clampPoint, columnGaps, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
@@ -17,6 +17,7 @@ import { createPortal } from "react-dom";
 import { LAST_KEY } from "./MobileNav";
 import { Sheet } from "./MobileMenu";
 import { Modal } from "./Modal";
+import { AssistantDialog } from "./Assistant";
 import { SearchDialog } from "./SearchDialog";
 import { TopBar, type BarUser } from "./TopBar";
 import { TrainButton } from "./TrainButton";
@@ -484,6 +485,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   /** Writing that runs sideways along a margin, which the line finder leaves as specks: the
    *  engine reads the area turned and adds margin lines (nothing else on the page changes). */
   const [sidewaysBusy, setSidewaysBusy] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const isAdmin = user?.role === "admin";
   async function readSidewaysNow() {
     if (sidewaysBusy) return;
     setSidewaysBusy(true);
@@ -906,6 +909,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
           <span className="flex flex-wrap gap-x-4 gap-y-1">
             {manuscript.has_transcription && <button className="link font-medium" onClick={() => setRealignAsk(true)}>שבץ מחדש את התעתוק</button>}
             <button className="link" onClick={() => pickLine(suspectIds[0])}>לשורה הראשונה</button>
+            {isAdmin && <button className="link" onClick={() => setAssistantOpen(true)}>שאל את העוזר למה</button>}
           </span>
         </div>
       )}
@@ -1141,6 +1145,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 ...(likelyIds.length ? [{ label: `בחר את השורות ש"כנראה נכונות" (${likelyIds.length})`, icon: <ListChecks {...ICON} />,
                   onClick: () => { setPicking(true); setPicked(new Set(likelyIds)); }, hint: "שורות מהתעתוק שנמצאות בין שתי שורות ודאיות" }] : []),
                 "sep",
+                ...(isAdmin ? [{ label: "שאל את העוזר על העמוד", icon: <Sparkles {...ICON} />, onClick: () => setAssistantOpen(true),
+                  hint: "Claude מסתכל על העמוד ומסביר מה הבעיה. לא משנה כלום." }, "sep" as const] : []),
                 { label: "סדר את השורות", icon: <ListOrdered {...ICON} />, onClick: () => startOrder(null), hint: "לוחצים על השורות לפי סדר הקריאה הנכון" },
                 ...(twoColumns || gutter !== null ? [{ label: "סדר לפי הטורים: ימין ואחריו שמאל", icon: <ListOrdered {...ICON} />, onClick: orderByColumns }] : []),
                 ...(across.length ? [{ label: `פצל את השורות שחוצות את הטורים (${across.length})`, icon: <Scissors {...ICON} />, onClick: splitAcrossGutter }] : []),
@@ -1223,7 +1229,11 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                       afterReplace={async (revs) => { if (String(pageNo) in revs) await reload(); }}
                       onPickHere={(id) => { setSearchOpen(null); setActiveId(id); lastEdited.current = null; focusField(); }} />
       )}
-      {pasteOpen && (
+{assistantOpen && (
+        <AssistantDialog slug={slug} pageNo={pageNo} onClose={() => setAssistantOpen(false)}
+                         onPickLine={(n) => { const l = lines[n - 1]; if (l) pickLine(l.id); }} />
+      )}
+            {pasteOpen && (
         <Modal title={`תעתוק לעמוד ${pageNo}`} wide onClose={() => { if (!pasteBusy) { setPasteOpen(false); focusField(); } }}>
           <p className="m-0">
             הדבק כאן את התעתוק של העמוד הזה בלבד. אין צורך בשבירת שורות: הטקסט מתחלק לבד בין השורות של העמוד, לפי הסדר שלהן עכשיו.

@@ -113,6 +113,15 @@ gpu_train_image = (
     .add_local_python_source("maatik_engine")
 )
 
+# The owner's assistant (maatik_engine/assistant.py): light, only what it needs.
+assistant_image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .uv_pip_install("anthropic==2.19.0", "pillow==12.0.0", "rapidfuzz==3.14.6")
+    .add_local_python_source("maatik_engine")
+)
+ASSISTANT_SECRET_NAME = "maatik-anthropic"  # ANTHROPIC_API_KEY, written by deploy-engine.yml
+ASSISTANT_USAGE = DATA / "assistant" / "usage.jsonl"
+
 app = modal.App(APP_NAME, image=image)
 volume = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)
 
@@ -836,6 +845,46 @@ def e2e_synthetic(pages: int = 8, n_test: int = 2, epochs: int = 10) -> dict:
         _log_run(slug, record)
         volume.commit()
     return record
+
+
+@app.function(image=assistant_image, volumes={DATA.as_posix(): volume},
+              secrets=[modal.Secret.from_name(ASSISTANT_SECRET_NAME)], cpu=0.5, memory=1024, timeout=300)
+def assistant_ask(slug: str, page: int, question: str, asked_by: str | None = None) -> dict:
+    """The owner's question about one page, answered by Claude (diagnosis only: nothing is
+    written to the page). Stops at the monthly cap; logs every request with its cost."""
+    import os
+
+    from maatik_engine import assistant as asst
+
+    volume.reload()
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        return {"error": "לא הוגדר מפתח של Claude למנוע."}
+    spent = asst.month_spent(ASSISTANT_USAGE)
+    if spent >= asst.CAP_USD:
+        return {"error": f"העוזר הגיע לתקרה החודשית ({asst.CAP_USD:.0f}$). הוא יחזור לעבוד בתחילת החודש הבא.",
+                "month_usd": spent, "cap_usd": asst.CAP_USD}
+    pg = _read_json(_page_dir(slug) / f"{page:04d}.json")
+    if pg is None:
+        return {"error": "העמוד עוד לא זוהה."}
+    m = _read_json(_ms_dir(slug) / "manuscript.json", {}) or {}
+    m["has_transcription"] = any((_ms_dir(slug) / "transcription").glob("*"))
+    t0 = time.monotonic()
+    error, reply, use = None, None, {}
+    try:
+        reply, use = asst.ask(question, pg, _page_dir(slug) / pg["image"]["file"], m)
+    except asst.AssistantError as e:
+        error, use = str(e), e.use
+    row = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "kind": "assistant", "slug": slug,
+           "page": page, "by": asked_by, "seconds": round(time.monotonic() - t0, 1), "usd": use.get("usd", 0.0),
+           "input_tokens": use.get("input_tokens"), "output_tokens": use.get("output_tokens"),
+           "model": use.get("model"), "error": error}
+    ASSISTANT_USAGE.parent.mkdir(parents=True, exist_ok=True)
+    with ASSISTANT_USAGE.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    _log_run(slug, row)
+    volume.commit()
+    out = {"usd": row["usd"], "month_usd": round(spent + row["usd"], 4), "cap_usd": asst.CAP_USD}
+    return {**out, "error": error} if error else {**out, **reply}
 
 
 @app.function(
@@ -2257,6 +2306,35 @@ def api():
             raise HTTPException(status_code=400, detail="bad parameters")
         call = feasibility_c.spawn(model, lines, epochs)
         return {"job_id": call.object_id}
+
+    @web.post("/v1/manuscripts/{slug}/pages/{page}/assistant")
+    async def ask_assistant(slug: str, page: int, request: Request):
+        """The owner asks the assistant about this page (admin only). Body: {"question": "..."}.
+        A job: its result is {answer, actions, usd, month_usd, cap_usd} or {error}."""
+        from maatik_engine import assistant as asst
+
+        check(slug, page)
+        fresh()
+        name = require_admin(request, load_users())
+        body = await request.json()
+        q = str(body.get("question") or "").strip()
+        if not q or len(q) > asst.MAX_QUESTION:
+            raise HTTPException(status_code=422, detail="השאלה ריקה או ארוכה מדי (עד 1,000 תווים).")
+        if not (_page_dir(slug) / f"{page:04d}.json").exists():
+            raise HTTPException(status_code=404, detail="העמוד עוד לא זוהה.")
+        spent = asst.month_spent(ASSISTANT_USAGE)
+        if spent >= asst.CAP_USD:
+            raise HTTPException(status_code=409, detail=f"העוזר הגיע לתקרה החודשית ({asst.CAP_USD:.0f}$).")
+        call = assistant_ask.spawn(slug, page, q, name)
+        log(request, "assistant", slug=slug, page=page)
+        return {"job_id": call.object_id}
+
+    @web.get("/v1/assistant/usage")
+    def assistant_usage():
+        from maatik_engine import assistant as asst
+
+        fresh()
+        return {"month_usd": asst.month_spent(ASSISTANT_USAGE), "cap_usd": asst.CAP_USD}
 
     @web.get("/v1/jobs/{job_id}")
     def job(job_id: str):

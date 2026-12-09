@@ -51,6 +51,14 @@ jobs:
           modal secret create maatik-engine-api --from-json "$RUNNER_TEMP/api.json" --force > /dev/null
           rm -f "$RUNNER_TEMP/api.json"
           echo "secret maatik-engine-api updated"
+      - name: Write the Claude key to Modal secret (the owner's assistant)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          python -c "import json, os; json.dump({'ANTHROPIC_API_KEY': os.environ.get('ANTHROPIC_API_KEY', '')}, open(os.environ['RUNNER_TEMP'] + '/anthropic.json', 'w'))"
+          modal secret create maatik-anthropic --from-json "$RUNNER_TEMP/anthropic.json" --force > /dev/null
+          rm -f "$RUNNER_TEMP/anthropic.json"
+          echo "secret maatik-anthropic updated"
       - name: Deploy
         working-directory: engine
         run: |
