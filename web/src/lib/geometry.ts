@@ -131,6 +131,82 @@ export function splitText(l: Line, X: number): [string, string] {
   return [words.slice(0, cut).join(" "), words.slice(cut).join(" ")];
 }
 
+/** Reading order on a page with two columns: right column before left, each top to bottom;
+ *  a full-width line closes the block above it. Specks ("decoration") go after the text, and
+ *  lines with no place on the scan keep their place at the end. Same rule as
+ *  engine/maatik_engine/layout.py (reading_order). Returns the lines with "order" renumbered. */
+export function columnOrder(lines: Line[]): Line[] {
+  const sorted = [...lines].sort((a, b) => a.order - b.order);
+  const placed = sorted.filter((l) => l.baseline.length && (l.boundary.length || l.baseline.length));
+  const rest = sorted.filter((l) => !placed.includes(l));
+  const top = (l: Line) => Math.min(...l.baseline.map((p) => p[1]));
+  const text = placed.filter((l) => l.region !== "decoration");
+  const decor = placed.filter((l) => l.region === "decoration").sort((a, b) => top(a) - top(b));
+  const kinds = columnKinds(text);
+  const ordered: Line[] = [];
+  let block: Line[] = [];
+  const flush = () => {
+    ordered.push(...block.filter((l) => kinds.get(l.id) === "R").sort((a, b) => top(a) - top(b)));
+    ordered.push(...block.filter((l) => kinds.get(l.id) === "L").sort((a, b) => top(a) - top(b)));
+    block = [];
+  };
+  for (const l of [...text].sort((a, b) => top(a) - top(b))) {
+    if (kinds.get(l.id) === "full") { flush(); ordered.push(l); } else block.push(l);
+  }
+  flush();
+  return [...ordered, ...decor, ...rest].map((l, i) => ({ ...l, order: i }));
+}
+
+/** Whether the lines are already in column order (same sequence of ids). */
+export function inColumnOrder(lines: Line[]): boolean {
+  const now = [...lines].sort((a, b) => a.order - b.order).map((l) => l.id);
+  const col = columnOrder(lines).map((l) => l.id);
+  return now.every((id, i) => id === col[i]);
+}
+
+/** The x of the gap between two columns: where pieces side by side on the same row leave the
+ *  same gap on three rows or more. null on a page with one column. */
+export function gutterX(lines: Line[], pageWidth: number): number | null {
+  const body = lines.filter((l) => l.region === "main" && l.baseline.length);
+  const box = new Map(body.map((l) => [l.id, lineBox(l)]));
+  const baseY = (l: Line) => l.baseline.reduce((s, p) => s + p[1], 0) / l.baseline.length;
+  const mids: number[] = [];
+  for (let i = 0; i < body.length; i++) {
+    for (let j = i + 1; j < body.length; j++) {
+      let A = box.get(body[i].id)!, B = box.get(body[j].id)!;
+      let a = body[i], b = body[j];
+      if (A.x < B.x) { [a, b] = [b, a]; [A, B] = [B, A]; }
+      if (Math.abs(baseY(a) - baseY(b)) >= 0.45 * Math.min(A.h, B.h)) continue;
+      const gap = A.x - (B.x + B.w);
+      if (gap < -0.05 * Math.min(A.w, B.w) || gap > 0.45 * pageWidth) continue;
+      mids.push((A.x + B.x + B.w) / 2);
+    }
+  }
+  let best: number[] = [];
+  for (const m of mids) {
+    const near = mids.filter((n) => Math.abs(n - m) < 0.04 * pageWidth);
+    if (near.length > best.length) best = near;
+  }
+  if (best.length < 3) return null;
+  best.sort((a, b) => a - b);
+  return Math.round(best[Math.floor(best.length / 2)]);
+}
+
+/** Lines that run across the gap between the columns (the engine took a line of each column
+ *  as one): they reach well into both columns, and no word the engine read sits on the gap. */
+export function acrossGutter(lines: Line[], X: number): string[] {
+  const body = lines.filter((l) => l.region === "main" && l.baseline.length);
+  const widths = body.map((l) => lineBox(l).w).sort((a, b) => a - b);
+  const typical = widths.length ? widths[Math.floor(widths.length / 2)] : 0;
+  const reach = Math.max(30, 0.15 * typical);
+  return body.filter((l) => {
+    const b = lineBox(l);
+    if (b.x > X - reach || b.x + b.w < X + reach) return false;
+    const boxes = l.text === l.engine_text ? l.words.filter((w) => w.box).map((w) => w.box!) : [];
+    return !boxes.some(([x, , w]) => x + 4 < X && x + w - 4 > X);
+  }).map((l) => l.id);
+}
+
 /** Lines the engine cut where the writer left a window (a gap inside a line): pieces on the
  *  same row, side by side, that are really one line. Returns groups of line ids, each in
  *  reading order (right to left). Gaps that line up on several rows are a column gutter

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
-import { addArea, clampPoint, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
+import { acrossGutter, addArea, clampPoint, columnOrder, gutterX, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { alignScanToRow, useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, PageSummary, Point, Region } from "@/lib/types";
@@ -435,10 +435,56 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       model_version: active.model_version, derived_from: [active.id],
     });
     const right = piece(geo.right, rightText, active.order), left = piece(geo.left, leftText, active.order + 0.5);
-    change([...lines.filter((l) => l.id !== active.id), right, left]);
+    const next = placedByColumns(lines, [...lines.filter((l) => l.id !== active.id), right, left], [left.id]);
+    change(next);
     setActiveId(right.id);
     focusField();
-    toast.show("השורה פוצלה לשתיים. בדוק את הטקסט של כל חלק. Ctrl+Z מבטל.", 6000);
+    const moved = next.find((l) => l.id === left.id)!.order !== next.find((l) => l.id === right.id)!.order + 1;
+    toast.show(moved ? "השורה פוצלה לשתיים, והחלק השמאלי עבר לטור השמאלי. בדוק את הטקסט של כל חלק. Ctrl+Z מבטל."
+      : "השורה פוצלה לשתיים. בדוק את הטקסט של כל חלק. Ctrl+Z מבטל.", 7000);
+    if (moved && manuscript.has_transcription) setRealignAsk(true);
+  }
+  /** Every line that runs across the gap between the two columns, cut at the gap, and the page
+   *  in column order (right column, then left). One Ctrl+Z brings it all back. */
+  function splitAcrossGutter() {
+    if (!page || gutter === null) return;
+    const cut = new Set(across);
+    const out: Line[] = [];
+    let n = 0;
+    for (const l of lines) {
+      const geo = cut.has(l.id) ? splitGeometry(l, gutter) : null;
+      if (!geo) { out.push(l); continue; }
+      const [rt, lt] = splitText(l, gutter);
+      const base = { region: l.region, words: [], engine_text: "", llm: null, source: l.source, status: "pending" as const,
+        model_version: l.model_version, derived_from: [l.id] };
+      out.push({ ...base, id: newLineId(), order: l.order, baseline: geo.right.baseline, boundary: geo.right.boundary, text: rt },
+               { ...base, id: newLineId(), order: l.order + 0.5, baseline: geo.left.baseline, boundary: geo.left.boundary, text: lt });
+      n++;
+    }
+    if (!n) { toast.show("לא מצאתי שורות שחוצות את הרווח בין הטורים."); return; }
+    change(columnOrder(out));
+    toast.show(`${n === 1 ? "שורה אחת פוצלה" : `${n} שורות פוצלו`} בין הטורים, והעמוד מסודר: הטור הימני ואחריו השמאלי. בדוק את הטקסט של החלקים. Ctrl+Z מבטל.`, 9000);
+    if (manuscript.has_transcription) setRealignAsk(true);
+  }
+  /** The page in column order (right column, then left), keeping texts and approvals. */
+  function orderByColumns() {
+    if (inColumnOrder(lines)) { toast.show("השורות כבר מסודרות לפי הטורים."); return; }
+    change(columnOrder(lines));
+    if (manuscript.has_transcription) setRealignAsk(true);
+    else toast.show("השורות סודרו: הטור הימני ואחריו השמאלי. Ctrl+Z מבטל.", 6000);
+  }
+  /** Lines after a split: on a page in column order it stays in column order; otherwise only
+   *  the new pieces move, each after the line column order puts before it. */
+  function placedByColumns(before: Line[], after: Line[], moved: string[]): Line[] {
+    if (inColumnOrder(before)) return columnOrder(after);
+    const col = columnOrder(after);
+    const at = new Map(after.map((l) => [l.id, l.order]));
+    for (const id of moved) {
+      const i = col.findIndex((l) => l.id === id);
+      const prev = i > 0 ? col[i - 1].id : null;
+      at.set(id, prev === null ? -1 : at.get(prev)! + 0.25);
+    }
+    return after.map((l) => ({ ...l, order: at.get(l.id)! }));
   }
   /** Put the lines in reading order by clicking them, from the given line on (null: from the top). */
   function startOrder(fromId: string | null) {
@@ -690,6 +736,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const twoColumns = [...kinds.values()].includes("L") && [...kinds.values()].includes("R");
   // Lines cut in pieces by a window in the writing (a gap inside the line).
   const windows = useMemo(() => (page ? windowGroups(lines, page.image.width) : []), [lines, page]);
+  const gutter = useMemo(() => (page ? gutterX(lines, page.image.width) : null), [lines, page]);
+  const across = useMemo(() => (gutter === null ? [] : acrossGutter(lines, gutter)), [lines, gutter]);
   const activeWindow = windows.find((g) => g.includes(activeId ?? "")) ?? null;
   const windowHint = activeWindow && {
     numbers: activeWindow.map((id) => lines.findIndex((l) => l.id === id) + 1),
@@ -998,6 +1046,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 { label: `אשר את כל העמוד (${pending.length} שורות)`, icon: <CheckCheck {...ICON} />, onClick: () => setConfirmPage(true), disabled: pending.length === 0 },
                 "sep",
                 { label: "סדר את השורות", icon: <ListOrdered {...ICON} />, onClick: () => startOrder(null), hint: "לוחצים על השורות לפי סדר הקריאה הנכון" },
+                ...(twoColumns || gutter !== null ? [{ label: "סדר לפי הטורים: ימין ואחריו שמאל", icon: <ListOrdered {...ICON} />, onClick: orderByColumns }] : []),
+                ...(across.length ? [{ label: `פצל את השורות שחוצות את הטורים (${across.length})`, icon: <Scissors {...ICON} />, onClick: splitAcrossGutter }] : []),
                 ...(manuscript.has_transcription ? [{ label: "שבץ מחדש את התעתוק", icon: <ListOrdered {...ICON} />, onClick: () => setRealignAsk(true) }] : []),
                 { label: "הדבק תעתוק לעמוד", icon: <ClipboardPaste {...ICON} />, onClick: () => setPasteOpen(true) },
                 "sep",
@@ -1009,6 +1059,13 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
               <p className="m-0 text-[15px] text-muted">
                 שורות <span className="num">{windows.map((g) => g.map((id) => lines.findIndex((l) => l.id === id) + 1).join("+")).join(", ")}</span> נחתכו בגלל חלון בכתב.{" "}
                 <button className="link" onClick={() => mergeWindows(windows)}>{windows.length === 1 ? "אחד לשורה אחת" : "אחד כל אחת לשורה אחת"}</button>
+              </p>
+            )}
+            {across.length > 0 && (
+              <p className="m-0 text-[15px] text-muted">
+                {across.length === 1 ? "שורה" : "שורות"} <span className="num">{across.map((id) => lines.findIndex((l) => l.id === id) + 1).join(", ")}</span>{" "}
+                {across.length === 1 ? "חוצה" : "חוצות"} את הרווח בין שני הטורים (נקראו כשורה אחת).{" "}
+                <button className="link" onClick={splitAcrossGutter}>{across.length === 1 ? "פצל אותה" : "פצל את כולן"}</button>
               </p>
             )}
             {confirmPage && pageTools}
