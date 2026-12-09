@@ -38,7 +38,7 @@ def run() -> dict:
     for d in sorted((DATA / "manuscripts").iterdir()):
         for p in sorted((d / "pages").glob("*.json")) if (d / "pages").is_dir() else []:
             pg = json.loads(p.read_text(encoding="utf-8"))
-            if not isinstance(pg, dict) or not pg.get("lines"):
+            if not isinstance(pg, dict) or not pg.get("lines") or not (pg.get("image") or {}).get("file"):
                 continue
             img = d / "pages" / pg["image"]["file"]
             if not img.exists():
@@ -49,6 +49,12 @@ def run() -> dict:
                                "areas": [a["box"] + [a["ink_lines"]] for a in u["areas"][:3]],
                                "marked_right": bool(pg.get("layout_checked"))})
     out["pages_with_ink_outside_lines"] = sorted(survey, key=lambda r: -r["share"])
+    # Every read of this page so far (the first run of this script read it; a second run finds
+    # the margin already covered and adds nothing).
+    runs = DATA / "manuscripts" / SLUG / "runs.jsonl"
+    out["runs_on_page"] = [{k: r.get(k) for k in ("started_at", "status", "report", "error")}
+                           for r in map(json.loads, runs.read_text(encoding="utf-8").splitlines())
+                           if r.get("kind") == "read-sideways" and r.get("page") == PAGE]
     return out
 
 
