@@ -777,6 +777,101 @@ def gemini(max_lines: int, per_ms: int, seed: int = 7, provider: str = "gemini")
     return out
 
 
+@app.function(image=remark_image, volumes={DATA.as_posix(): volume}, cpu=8.0, memory=8192, timeout=3 * 3600)
+def localfix(seed: int = 7, first: int = 0) -> dict:
+    """Suggestions for doubtful words with our own tools only (no outside service), on the lines
+    prepared for the Claude/Gemini trials (gemini-candidates-<seed>.json: approved lines of the
+    test pages with doubt marks). For every marked word the engine read wrong: is the right word
+    the first suggestion, or among the first three?
+      stored    the suggestions the trial stored (lexicon within two letters, ranked by BEREL);
+      lex       the same, computed again here without the lines around (as the others);
+      lex_own   plus the forms of the manuscript's approved lines on its training pages;
+      berel     plus BEREL's own guesses for the masked word (whole-word tokens within two letters);
+      all       lex_own and berel together.
+    `first`: only the first N lines of the shuffled list (20 = the lines Claude was given)."""
+    from maatik_engine import doubt
+    from maatik_engine import suggest as sg
+    from maatik_engine.split import make_split
+
+    t0 = time.monotonic()
+    cache = OUT_ROOT / f"gemini-candidates-{seed}.json"
+    cand = json.loads(cache.read_text(encoding="utf-8"))
+    random.Random(seed).shuffle(cand)
+    if first:
+        cand = cand[:first]
+    lm = doubt.LanguageModel(MODELS / "berel", threads=8)
+    lexicon = doubt.load_lexicon(DATA / "lexicon" / "sefaria-forms.tsv.gz")
+    index = sg.LexiconIndex(lexicon)
+    tok, torch = lm.tok, lm.torch
+    own_by = {}
+    for slug in sorted({c[0] for c in cand}):
+        d = DATA / "manuscripts" / slug
+        man = _json(d / "manuscript.json") or {}
+        nums = sorted(int(f.stem) for f in (d / "pages").glob("[0-9][0-9][0-9][0-9].json"))
+        test = set((man.get("split") or {}).get("test") or (make_split(nums)["test"] if len(nums) >= 2 else []))
+        text = []
+        for n in nums:
+            if n in test:
+                continue
+            pg = _json(d / "pages" / f"{n:04d}.json") or {}
+            text += [l["text"] for l in pg.get("lines", []) if l.get("status") == "approved"]
+        own_by[slug] = dict(doubt.count_forms(" ".join(text)))
+
+    def berel_guesses(words, i, k=300):
+        left = [t for w in words[:i] for t in (tok.tokenize(w) or [tok.unk_token])]
+        right = [t for w in words[i + 1:] for t in (tok.tokenize(w) or [tok.unk_token])]
+        seq = [tok.cls_token] + left + [tok.mask_token] + right + [tok.sep_token]
+        ids = torch.tensor([tok.convert_tokens_to_ids(seq)])
+        with torch.no_grad():
+            lp = torch.log_softmax(lm.model(input_ids=ids).logits[0, 1 + len(left)], -1)
+        top = torch.topk(lp, k).indices.tolist()
+        return [t for t in tok.convert_ids_to_tokens(top) if not t.startswith("##") and t.isalpha()]
+
+    def ranked(words, i, w, own, extra):
+        rows = sg.candidates(w, index, own, limit=12)
+        have = {r[0] for r in rows}
+        for x in extra:
+            d = sg.letter_distance(w, x)
+            if x not in have and d <= 2.0:
+                rows.append((x, lexicon.get(x, 0), d))
+                have.add(x)
+        if len(rows) < 2:
+            return []
+        lms = doubt.candidate_scores(lm, words, i, [r[0] for r in rows], "", "")
+        return [x for x, _ in sg.rank(rows, lms, freq=0.0, dist=1.0) if x != w][:3]
+
+    V = ["stored", "lex", "lex_own", "berel", "all"]
+    res = {v: {"top1": 0, "top3": 0} for v in V}
+    wrong_words = 0
+    for slug, label, l, mk, _img in cand:
+        hw = [_n(x["text"]) for x in l["words"] if _n(x.get("text", ""))]
+        ref = _n(l["ref"]).split(" ")
+        al = doubt.word_align(hw, ref)
+        forms = [doubt.form(h) for h in hw]
+        for k, m in enumerate(mk):
+            if not m.get("level") or k >= len(hw) or al[k] == hw[k] or al[k] is None:
+                continue
+            wrong_words += 1
+            truth = doubt.form(al[k])
+            guesses = berel_guesses(forms, k)
+            got = {"stored": [doubt.form(_n(a)) for a in (m.get("alt") or [])],
+                   "lex": ranked(forms, k, forms[k], None, []),
+                   "lex_own": ranked(forms, k, forms[k], own_by.get(slug), []),
+                   "berel": ranked(forms, k, forms[k], None, guesses),
+                   "all": ranked(forms, k, forms[k], own_by.get(slug), guesses)}
+            for v in V:
+                res[v]["top1"] += bool(got[v]) and got[v][0] == truth
+                res[v]["top3"] += truth in got[v][:3]
+    secs = time.monotonic() - t0
+    out = {"lines": len(cand), "wrong_marked_words": wrong_words, "variants": res, "seconds": round(secs),
+           "modal_usd": usd(secs, 8.0, 8.0, False)}
+    run = OUT_ROOT / f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-localfix"
+    run.mkdir(parents=True)
+    (run / "result.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    volume.commit()
+    return out
+
+
 PROMPT_CHECK = """This image shows {n} consecutive lines of a handwritten Hebrew manuscript (rabbinic, 18th to 20th century), top to bottom.
 A proofreader typed these lines (line 1 is the top line in the image):
 {lines}
@@ -950,6 +1045,8 @@ def main(step: str = "inventory", slug: str = "", budget: str = "60", epochs: in
         r = gemini.remote(int(budget), 25)
     elif step == "claude":
         r = gemini.remote(int(budget), 25, 7, "claude")
+    elif step == "localfix":
+        r = {"claude_lines": localfix.remote(7, 20), "all_lines": localfix.remote(7, 0)}
     elif step == "proofcheck":
         r = proofcheck.remote(int(budget))
     elif step == "proofcheck-letters":

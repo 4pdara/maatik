@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       step:
-        description: "proofcheck, claude, gemini, remark, doubtstats, seg, pick, inventory"
+        description: "localfix, proofcheck, claude, gemini, remark, doubtstats, seg, pick, inventory"
         default: "claude"
       budget:
         description: "lines (claude/gemini) or line budgets (pick)"
