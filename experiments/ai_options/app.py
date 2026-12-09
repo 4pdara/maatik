@@ -81,7 +81,7 @@ def inventory() -> dict:
                 trp += n > 0
         rows.append({"slug": d.name, "permission": man.get("training_permission"), "script": man.get("script_type"),
                      "in_general": d.name in learned, "own_model": man.get("active_model"),
-                     "train_lines": tr, "train_pages_with_lines": trp, "test_pages": sorted(test), "test_lines": te})
+                     "train_lines": tr, "train_pages_with_lines": trp, "split": split_note, "test_pages": sorted(test), "test_lines": te})
     return {"general_active": gen, "general_holdout": gm.get("holdout"), "manuscripts": rows}
 
 
@@ -119,8 +119,14 @@ def pick(slug: str, budget: int, epochs: int, arms: list[str], seed: int = 1) ->
     ms = DATA / "manuscripts" / slug
     man = _json(ms / "manuscript.json", {})
     test = set((man.get("split") or {}).get("test") or [])
+    split_note = "stored"
     if not test:
-        raise ValueError("no stored split; this experiment never creates one")
+        # No split yet: the one split.make_split would store (it is deterministic), computed
+        # here and NOT written, so the manuscript is unchanged and its later split is the same.
+        from maatik_engine.split import make_split
+        nums = sorted(int(f.stem) for f in (ms / "pages").glob("[0-9][0-9][0-9][0-9].json"))
+        test = set(make_split(nums)["test"])
+        split_note = "computed, not stored"
     w = shared.active_weights(SHARED, "general")
     if not w:
         raise ValueError("no active general model")
@@ -165,10 +171,12 @@ def pick(slug: str, budget: int, epochs: int, arms: list[str], seed: int = 1) ->
             "lines": sorted(all_lines, key=lambda k: conf.get(k, 0.0))[:budget],
             "random": random.Random(seed).sample(all_lines, min(budget, len(all_lines))),
         }
+        if not test_files:
+            raise ValueError("no approved lines on the test pages")
         before = evaluate(start, test_files, tmp / "eval-before", 4)
         result = {"slug": slug, "start": start_label, "budget": budget, "epochs": epochs,
                   "pool_pages": len(pool), "pool_lines": len(all_lines), "validation_page": val_page,
-                  "test_pages": sorted(test), "test_lines": sum(len(pages[n]["lines"]) for n in pages if n in test),
+                  "split": split_note, "test_pages": sorted(test), "test_lines": sum(len(pages[n]["lines"]) for n in pages if n in test),
                   "before": before, "arms": {}}
         for arm in arms:
             ta = time.monotonic()
@@ -191,7 +199,9 @@ def pick(slug: str, budget: int, epochs: int, arms: list[str], seed: int = 1) ->
                 "after": after, "seconds": round(time.monotonic() - ta),
                 "epochs_done": tr.get("epochs_done") if isinstance(tr, dict) else None,
             }
-            for f in out.glob("checkpoint_*.ckpt"):
+            # Nothing of the trained model is kept: only its numbers (rule 4: a manuscript
+            # without permission teaches only its own model, and this one is thrown away).
+            for f in list(out.glob("*.ckpt")) + list(out.glob("*.safetensors")):
                 f.unlink()
             volume.commit()
     secs = time.monotonic() - t0
