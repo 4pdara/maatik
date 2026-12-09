@@ -50,6 +50,26 @@ image = (
         f"echo '{GENIZAH['sha256']}  /models/genizah-seg/{GENIZAH['filename']}' | sha256sum -c -")
     .add_local_python_source("maatik_engine")
 )
+# Step 3 again (re-marking): the engine's own pins for reading and for the doubt marks.
+remark_image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .uv_pip_install("torch==2.14.0", "torchvision==0.29.1", index_url="https://download.pytorch.org/whl/cpu")
+    .uv_pip_install("kraken==7.2", "huggingface_hub==0.36.2", "transformers==4.57.1", "rapidfuzz==3.14.6")
+    .run_commands(*[
+        cmd for key, bm in BASE_MODELS.items() for cmd in (
+            "python -c \"from huggingface_hub import hf_hub_download; "
+            f"hf_hub_download(repo_id='{bm['repo']}', filename='{bm['filename']}', "
+            f"revision='{bm['revision']}', local_dir='{(MODELS / key).as_posix()}')\"",
+            f"echo '{bm['sha256']}  {(MODELS / key / bm['filename']).as_posix()}' | sha256sum -c -")])
+    .run_commands(
+        "python -c \"from huggingface_hub import hf_hub_download; "
+        + "; ".join(f"hf_hub_download(repo_id='dicta-il/BEREL_3.0', filename='{f}', "
+                    f"revision='25dc07f2e622ba14eeea6c026eaa54f3586ceabf', local_dir='{(MODELS / 'berel').as_posix()}')"
+                    for f in ("config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json", "vocab.txt"))
+        + "\"")
+    .apt_install("libfribidi0")
+    .add_local_python_source("maatik_engine")
+)
 app = modal.App("maatik-ai-options-experiment", image=image)
 volume = modal.Volume.from_name("maatik-data")
 
@@ -113,7 +133,7 @@ def _line_confidence(model: Path, alto: Path, work: Path, threads: int) -> dict[
 
 
 @app.function(volumes={DATA.as_posix(): volume}, gpu="T4", cpu=4.0, memory=8192, timeout=3 * 3600)
-def pick(slug: str, budget: int, epochs: int, arms: list[str], seed: int = 1) -> dict:
+def pick(slug: str, budgets: list[int], epochs: int, arms: list[str], seed: int = 1) -> dict:
     from maatik_engine import pagejson as pj
     from maatik_engine import shared
     from maatik_engine.calibrate import _write_alto as _wa, evaluate
@@ -167,7 +187,7 @@ def pick(slug: str, budget: int, epochs: int, arms: list[str], seed: int = 1) ->
         all_lines = [(n, l["id"]) for n in pool for l in pages[n]["lines"]]
         page_conf = {n: statistics.mean(conf.get((n, l["id"]), 0.0) for l in pages[n]["lines"]) for n in pool}
 
-        def fill(order_pages):
+        def fill(order_pages, budget):
             chosen = []
             for n in order_pages:
                 for l in pages[n]["lines"]:
@@ -175,45 +195,46 @@ def pick(slug: str, budget: int, epochs: int, arms: list[str], seed: int = 1) ->
                         chosen.append((n, l["id"]))
             return chosen
 
-        choice = {
-            "order": fill(pool),
-            "pages": fill(sorted(pool, key=lambda n: page_conf[n])),
-            "lines": sorted(all_lines, key=lambda k: conf.get(k, 0.0))[:budget],
-            "random": random.Random(seed).sample(all_lines, min(budget, len(all_lines))),
-        }
         if not test_files:
             raise ValueError("no approved lines on the test pages")
         before = evaluate(start, test_files, tmp / "eval-before", 4)
-        result = {"slug": slug, "start": start_label, "budget": budget, "epochs": epochs,
+        result = {"slug": slug, "start": start_label, "budgets": budgets, "epochs": epochs,
                   "pool_pages": len(pool), "pool_lines": len(all_lines), "validation_page": val_page,
                   "split": split_note, "test_pages": sorted(test), "test_lines": sum(len(pages[n]["lines"]) for n in pages if n in test),
                   "before": before, "arms": {}}
-        for arm in arms:
-            ta = time.monotonic()
-            chosen = choice[arm]
-            keep: dict[int, set] = {}
-            for n, lid in chosen:
-                keep.setdefault(n, set()).add(lid)
-            files = []
-            for n, ids in sorted(keep.items()):
-                p = dict(pages[n], lines=[l for l in pages[n]["lines"] if l["id"] in ids])
-                files.append(_write_alto(p, ms / "pages" / p["image"]["file"], tmp / arm / f"{n:04d}.xml"))
-            out = run / arm
-            tr = finetune(start, files, out, fmt="alto", eval_files=val_files, epochs=epochs,
-                          lrate=0.0001, threads=2, workers=2, device="cuda:0")
-            bw = best_weights(out)
-            after = evaluate(bw, test_files, tmp / f"eval-{arm}", 4) if bw else None
-            result["arms"][arm] = {
-                "lines": len(chosen), "pages": len(keep),
-                "mean_conf_chosen": round(statistics.mean(conf.get(k, 0.0) for k in chosen), 4) if chosen else None,
-                "after": after, "seconds": round(time.monotonic() - ta),
-                "epochs_done": tr.get("epochs_done") if isinstance(tr, dict) else None,
+        for budget in budgets:
+            choice = {
+                "order": lambda: fill(pool, budget),
+                "pages": lambda: fill(sorted(pool, key=lambda n: page_conf[n]), budget),
+                "lines": lambda: sorted(all_lines, key=lambda k: conf.get(k, 0.0))[:budget],
+                "random": lambda: random.Random(seed).sample(all_lines, min(budget, len(all_lines))),
             }
-            # Nothing of the trained model is kept: only its numbers (rule 4: a manuscript
-            # without permission teaches only its own model, and this one is thrown away).
-            for f in list(out.glob("*.ckpt")) + list(out.glob("*.safetensors")):
-                f.unlink()
-            volume.commit()
+            for arm in arms:
+                key = f"{arm}@{budget}"
+                ta = time.monotonic()
+                chosen = choice[arm]()
+                keep: dict[int, set] = {}
+                for n, lid in chosen:
+                    keep.setdefault(n, set()).add(lid)
+                files = []
+                for n, ids in sorted(keep.items()):
+                    p = dict(pages[n], lines=[l for l in pages[n]["lines"] if l["id"] in ids])
+                    files.append(_write_alto(p, ms / "pages" / p["image"]["file"], tmp / key / f"{n:04d}.xml"))
+                out = run / key.replace("@", "-")
+                finetune(start, files, out, fmt="alto", eval_files=val_files, epochs=epochs,
+                         lrate=0.0001, threads=2, workers=2, device="cuda:0")
+                bw = best_weights(out)
+                after = evaluate(bw, test_files, tmp / f"eval-{key}", 4) if bw else None
+                result["arms"][key] = {
+                    "lines": len(chosen), "pages": len(keep),
+                    "mean_conf_chosen": round(statistics.mean(conf.get(k, 0.0) for k in chosen), 4) if chosen else None,
+                    "after": after, "seconds": round(time.monotonic() - ta),
+                }
+                # Nothing of the trained model is kept: only its numbers (rule 4: a manuscript
+                # without permission teaches only its own model, and this one is thrown away).
+                for f in list(out.glob("*.ckpt")) + list(out.glob("*.safetensors")):
+                    f.unlink()
+                volume.commit()
     secs = time.monotonic() - t0
     result.update(seconds=round(secs), estimated_usd=usd(secs, 4.0, 8.0, True))
     (run / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -290,8 +311,100 @@ def doubtstats() -> dict:
     return {"manuscripts": out, "seconds": round(secs), "estimated_usd": usd(secs, 1.0, 2.0, False)}
 
 
+def _read_words(model: Path, alto: Path, work: Path, threads: int) -> dict[str, list[dict]]:
+    """{line id: words with confidence}, as the model reads each line inside its own outline."""
+    from maatik_engine import pagejson as pj
+
+    out = work / alto.name
+    work.mkdir(parents=True, exist_ok=True)
+    cmd = ["kraken", "-r", "-d", "cpu", "--threads", str(threads), "-f", "alto", "-a",
+           "-i", str(alto), str(out), "ocr", "-m", str(model), "--base-dir", "R"]
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode != 0:
+        raise RuntimeError(f"kraken failed: {p.stderr[-800:]}")
+    return {el.get("ID"): pj._kraken_words(el) for el in ET.parse(out).getroot().iter() if el.tag.endswith("TextLine")}
+
+
+@app.function(image=remark_image, volumes={DATA.as_posix(): volume}, cpu=8.0, memory=8192, timeout=3 * 3600)
+def remark() -> dict:
+    """Step 3 again: the doubt marks as they would be today. The approved lines of every
+    manuscript's test pages (never trained on, rule 6) are read again with the model the engine
+    would use now (the manuscript's own, else its script type's or the general one), and read by
+    the second model as in doubt_pages; then scored with doubt.page_doubt, in memory only.
+    Reported: how many of the wrong words the marks catch, at the engine's levels and when the
+    top 10/15/20/25% of words by score are marked."""
+    from maatik_engine import doubt
+    from maatik_engine import pagejson as pj
+    from maatik_engine import shared
+    from maatik_engine.calibrate import _write_alto as _wa, active_model_path
+    from maatik_engine.metrics import normalize
+    from maatik_engine.split import make_split
+
+    t0 = time.monotonic()
+    lm = doubt.LanguageModel(MODELS / "berel", threads=8)
+    lexicon = doubt.load_lexicon(DATA / "lexicon" / "sefaria-forms.tsv.gz")
+    small = MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"]
+    medium = MODELS / "ppocrv6-medium" / BASE_MODELS["ppocrv6-medium"]["filename"]
+    per, allw = {}, []
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        for d in sorted((DATA / "manuscripts").iterdir()):
+            man = _json(d / "manuscript.json")
+            if not man or d.name.startswith("synthetic") or man.get("same_as"):
+                continue
+            nums = sorted(int(f.stem) for f in (d / "pages").glob("[0-9][0-9][0-9][0-9].json"))
+            test = (man.get("split") or {}).get("test") or (make_split(nums)["test"] if len(nums) >= 2 else [])
+            model, label = active_model_path(d, man, small)
+            if label == "base":
+                model, label = shared.fallback(SHARED, man, small, f"base:{DEFAULT_MODEL}")
+            other = medium if label == f"base:{DEFAULT_MODEL}" else small
+            rows = []
+            for n in test:
+                page = _json(d / "pages" / f"{n:04d}.json")
+                if not page:
+                    continue
+                tp = pj.training_page(page)
+                if not tp["lines"]:
+                    continue
+                a = _wa(tp, d / "pages" / tp["image"]["file"], tmp / f"{d.name}-{n}.xml")
+                first = _read_words(model, a, tmp / f"r1-{d.name}", 8)
+                second = {lid: " ".join(w["text"] for w in ws) for lid, ws in _read_words(other, a, tmp / f"r2-{d.name}", 8).items()}
+                lines = []
+                for k, l in enumerate(sorted(tp["lines"], key=lambda l: l["order"])):
+                    ws = first.get(l["id"], [])
+                    lines.append({"id": l["id"], "order": k, "source": "engine", "region": l.get("region"),
+                                  "words": ws, "engine_text": " ".join(w["text"] for w in ws), "ref": l["text"]})
+                marks = doubt.page_doubt({"lines": lines}, lm, lexicon, second)
+                for l in lines:
+                    hw = [normalize(w["text"]) for w in l["words"] if normalize(w.get("text", ""))]
+                    ref = doubt.word_align(hw, normalize(l["ref"]).split(" "))
+                    for h, r, mk in zip(hw, ref, marks.get(l["id"], [])):
+                        rows.append((mk["s"], mk["level"], r != h))
+            if not rows:
+                continue
+            allw.extend(rows)
+            per[d.name] = _catch(rows) | {"model": label, "test_pages": len(test)}
+    secs = time.monotonic() - t0
+    return {"all": _catch(allw), "manuscripts": per, "seconds": round(secs),
+            "estimated_usd": usd(secs, 8.0, 8.0, False)}
+
+
+def _catch(rows: list[tuple]) -> dict:
+    words, wrong = len(rows), sum(r[2] for r in rows)
+    out = {"words": words, "wrong": wrong, "wrong_share": round(wrong / words, 4) if words else None}
+    marked = [r for r in rows if r[1] is not None]
+    out["levels"] = {"marked_share": round(len(marked) / words, 4) if words else None,
+                     "caught": round(sum(r[2] for r in marked) / wrong, 4) if wrong else None,
+                     "precision": round(sum(r[2] for r in marked) / len(marked), 4) if marked else None}
+    ranked = sorted(rows, key=lambda r: -r[0])
+    for share in (0.10, 0.15, 0.20, 0.25):
+        top = ranked[: round(words * share)]
+        out[f"top{int(share * 100)}"] = round(sum(r[2] for r in top) / wrong, 4) if wrong else None
+    return out
+
+
 @app.local_entrypoint()
-def main(step: str = "inventory", slug: str = "", budget: int = 60, epochs: int = 6,
+def main(step: str = "inventory", slug: str = "", budget: str = "60", epochs: int = 6,
          arms: str = "order,pages,lines", holdout: str = "ms-20261130-72fe,ms-20261202-5fbc",
          models: str = "blla,genizah,ours"):
     t = time.monotonic()
@@ -300,7 +413,9 @@ def main(step: str = "inventory", slug: str = "", budget: int = 60, epochs: int 
         secs = time.monotonic() - t
         r["estimated_usd"] = usd(secs, 1.0, 2.0, False)
     elif step == "pick":
-        r = pick.remote(slug, budget, epochs, [a for a in arms.split(",") if a])
+        r = pick.remote(slug, [int(b) for b in str(budget).split(",") if b], epochs, [a for a in arms.split(",") if a])
+    elif step == "remark":
+        r = remark.remote()
     elif step == "doubtstats":
         r = doubtstats.remote()
     elif step == "seg":

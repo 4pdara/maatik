@@ -22,7 +22,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    timeout-minutes: 300
     env:
       MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
       MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
@@ -33,4 +33,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install modal==1.6.4
-      - run: modal run experiments/ai_options/app.py $(cat experiments/ai_options/run.txt)
+      # One step per line of run.txt, in order; a failed step does not stop the next.
+      - run: |
+          rc=0
+          while read -r args; do
+            [ -z "$args" ] && continue
+            echo "=== $args"
+            modal run experiments/ai_options/app.py $args || rc=1
+          done < experiments/ai_options/run.txt
+          exit $rc
