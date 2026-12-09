@@ -105,3 +105,14 @@ def test_speck_areas_find_heaps_of_specks_not_lone_ones():
             "boundary": [[1260, 250], [1460, 250], [1460, 1100], [1260, 1100]]}
     page["lines"].append(side)
     assert speck_areas(page) == []
+
+
+def test_repeated_margin_line_a_little_longer_is_dropped_too():
+    from maatik_engine.sideways import drop_repeated_margin_lines
+
+    def side(id_, order, y1):
+        return {"id": id_, "order": order, "region": "margin", "source": "engine", "status": "pending", "text": "x",
+                "engine_text": "x", "baseline": [[1500, 100], [1500, y1]],
+                "boundary": [[1460, 100], [1510, 100], [1510, y1], [1460, y1]]}
+    page = {"lines": [side("a", 0, 800), side("b", 1, 1000)]}
+    assert drop_repeated_margin_lines(page) == 1 and [l["id"] for l in page["lines"]] == ["a"]

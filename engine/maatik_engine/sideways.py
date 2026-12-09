@@ -276,7 +276,8 @@ def drop_repeated_margin_lines(page: dict) -> int:
     for l in lines:
         if (l.get("region") == "margin" and l.get("source") == "engine" and l.get("status") == "pending"
                 and (l.get("text") or "") == (l.get("engine_text") or "")
-                and any(o.get("region") == "margin" and _same_place(l, o, 0.75) for o in keep)):
+                and any(o.get("region") == "margin" and (_same_place(l, o, 0.75) or _same_place(o, l, 0.75))
+                        for o in keep)):
             gone += 1
             continue
         keep.append(l)
