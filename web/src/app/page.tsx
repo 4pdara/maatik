@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 interface Row { slug: string; name: string | null; active_model: string | null; reads_with?: string; pages: number; numbering?: number }
 
 /** What a card shows besides the name: the first page (its scan), and the lines approved. */
-interface Progress { first: number | null; lines: number; approved: number; recognized: number }
+interface Progress { first: number | null; lines: number; approved: number; recognized: number; offPages: number[] }
 async function progress(slug: string): Promise<Progress | null> {
   try {
     const r = await engineFetch(`/v1/manuscripts/${slug}/pages`);
@@ -27,6 +27,8 @@ async function progress(slug: string): Promise<Progress | null> {
       first: pages.length ? Math.min(...pages.map((p) => p.page)) : null,
       lines: pages.reduce((a, p) => a + p.lines, 0), approved: pages.reduce((a, p) => a + p.approved, 0),
       recognized: pages.filter((p) => p.recognized).length,
+      // Pages where the split of the transcription has slipped (several lines with another line's text).
+      offPages: pages.filter((p) => p.placement?.off).map((p) => p.page),
     };
   } catch { return null; }
 }
@@ -104,6 +106,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
                     <ManuscriptMenu slug={r.slug} name={r.name ?? r.slug} pages={r.pages} isAdmin={user.role === "admin"} />
                   </div>
                   <span className="eyebrow num text-[13.5px]">{r.pages === 1 ? "עמוד אחד" : `${r.pages} עמודים`} · {modelLabel(r)}</span>
+                  {p && p.offPages.length > 0 && (
+                    <Link href={`/m/${r.slug}`} className="relative z-[1] text-[13.5px] font-medium text-danger no-underline"
+                          title="בעמודים האלה כמה שורות קיבלו טקסט של שורה אחרת: השיבוץ של התעתוק כנראה זז">
+                      שיבוץ התעתוק חשוד {p.offPages.length === 1 ? `בעמוד ${p.offPages[0]}` : `ב-${p.offPages.length} עמודים`}
+                    </Link>
+                  )}
                   {p && p.lines > 0 && (
                     <span className="block h-[5px] overflow-hidden rounded-full bg-line" aria-hidden="true"><span className="block h-full bg-accent" style={{ width: `${share}%` }} /></span>
                   )}

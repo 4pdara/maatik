@@ -78,6 +78,9 @@ export interface PageSummary {
   revision: number | null;
   /** The engine found only slivers of lines, or none ("lines not found well"); worth reading again. */
   poor_lines?: boolean;
+  /** Lines whose text is very far from what the engine read there (text of another line);
+   *  off: several of them on the page, so the split of the transcription has slipped here. */
+  placement?: { suspect: number; main: number; off: boolean } | null;
 }
 
 export interface Score { cer: number | null; wer: number | null; lines: number; chars: number; words: number }

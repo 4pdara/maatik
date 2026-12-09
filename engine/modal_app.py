@@ -1894,6 +1894,7 @@ def api():
     @web.get("/v1/manuscripts/{slug}/pages")
     def list_pages(slug: str):
         from maatik_engine.pagejson import poor_lines
+        from maatik_engine.placement import page_report
 
         check(slug, 1)
         fresh()
@@ -1909,6 +1910,8 @@ def api():
                         "poor_lines": poor_lines(pg) if pg else False,
                         "recognized": pg is not None, "lines": len(lines),
                         "approved": sum(l["status"] == "approved" for l in lines),
+                        # Lines whose text looks like another line's; "off": the split slipped.
+                        "placement": page_report(pg) if pg else None,
                         "revision": pg["revision"] if pg else None})
         return out
 

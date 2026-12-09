@@ -30,6 +30,10 @@ export function textVsReading(l: Line): number | null {
  *  Read lines differ from the right text by 10-30% (worse hands up to about half); text of a
  *  neighbouring line differs by 60% and more (check_import, 06.12.2026). */
 export const SUSPECT_FROM = 0.6;
+/** A page counts as "slipped" from this many suspect lines, and at least this share of its main lines.
+ *  Same numbers as engine/maatik_engine/placement.py. */
+export const PAGE_OFF_LINES = 3;
+export const PAGE_OFF_SHARE = 0.15;
 export function suspectPlacement(l: Line): boolean {
   if (l.status === "approved" || l.source !== "engine" || l.region !== "main") return false;
   if ((l.text ?? "").replace(/\s/g, "").length < 6 || (l.engine_text ?? "").replace(/\s/g, "").length < 6) return false;

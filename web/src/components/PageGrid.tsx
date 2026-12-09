@@ -75,6 +75,8 @@ export function PageGrid({ slug, pages, isAdmin, numbering = 0 }: { slug: string
   // Pages being read again (their lines change when they are done).
   const [turning, setTurning] = useState<Set<number>>(new Set());
   const poor = shown.filter((p) => p.poor_lines && !turning.has(p.page));
+  // Pages where the split of the transcription has slipped (several lines with another line's text).
+  const off = pages.filter((p) => p.placement?.off);
 
   // Read the chosen pages again with the engine (pages with work in them are kept as they are).
   async function reread() {
@@ -163,6 +165,17 @@ export function PageGrid({ slug, pages, isAdmin, numbering = 0 }: { slug: string
           <span className="eyebrow ms-auto phone:hidden">לבחירת כמה עמודים: סמן את התיבה. Shift+לחיצה בוחר טווח.</span>
         )}
       </div>
+      {off.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 border border-danger bg-paper px-4 py-3 text-[15.5px]" role="status">
+          <b className="text-danger">שיבוץ התעתוק חשוד {off.length === 1 ? "בעמוד" : "בעמודים"}{" "}
+            {off.map((p, i) => <span key={p.page}>{i > 0 && ", "}<Link href={`/m/${slug}/p/${p.page}`} className="num text-danger">{p.page}</Link></span>)}
+          </b>
+          <span className="text-muted">
+            בכל אחד מהם כמה שורות קיבלו טקסט שרחוק מאוד ממה שהמודל קרא בהן, כנראה טקסט של שורה אחרת.
+            כדאי לבדוק את החלוקה של התעתוק לעמודים ולשורות לפני שמאשרים.
+          </span>
+        </div>
+      )}
       {shown.length === 0 && <p className="border border-line bg-surface p-4 text-muted">אין עמודים במצב הזה.</p>}
       {shown.length > 0 && (
       <div className="border border-line bg-surface">
@@ -196,6 +209,7 @@ export function PageGrid({ slug, pages, isAdmin, numbering = 0 }: { slug: string
               <span className="flex flex-wrap gap-1.5 max-md:col-start-3 max-md:col-end-5">
                 <span className={STATE_CLS[st]}>{STATE_TEXT[st]}</span>
                 {p.test && <span className="chip chip-test" title="לא נכנס לאימון. משמש למדידה.">בדיקה</span>}
+                {p.placement?.off && <span className="chip border-danger text-danger" title={`${p.placement.suspect} מתוך ${p.placement.main} שורות קיבלו טקסט שרחוק מאוד ממה שהמודל קרא בהן`}>שיבוץ חשוד</span>}
                 {turning.has(p.page) ? <span className="chip">נקרא מחדש…</span>
                   : p.poor_lines && <span className="chip chip-test" title="המנוע מצא רק רסיסי שורות, או לא מצא שורות. סמן את העמוד ולחץ זהה מחדש.">שורות לא זוהו טוב</span>}
               </span>

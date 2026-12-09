@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ListChecks, ScanLine, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
-import { suspectPlacement } from "@/lib/placement";
+import { PAGE_OFF_LINES, PAGE_OFF_SHARE, suspectPlacement } from "@/lib/placement";
 import { EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
 import { acrossColumns, isTwoColumns, addArea, clampPoint, columnGap, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
@@ -344,6 +344,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   /** Choosing lines to approve together: a tick on each line in the list, Shift+click for a run. */
   const [picking, setPicking] = useState(false);
   const suspectIds = useMemo(() => lines.filter(suspectPlacement).map((l) => l.id), [lines]);
+  // Several such lines on one page: the transcription has slipped here, not one stray line.
+  const mainCount = useMemo(() => lines.filter((l) => l.region === "main").length, [lines]);
+  const placementOff = suspectIds.length >= PAGE_OFF_LINES && suspectIds.length >= PAGE_OFF_SHARE * mainCount;
   // A line whose text looks like another line's is never offered as "likely right".
   const likelyIds = useMemo(() => lines.filter((l) => l.likely && l.status !== "approved" && l.text.trim() && !suspectPlacement(l)).map((l) => l.id), [lines]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -885,6 +888,20 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   );
   const toolBanners = (
     <>
+      {placementOff && !tool && !realignAsk && (
+        <div className="m-0 grid gap-1.5 border-2 border-danger bg-[rgba(155,44,31,0.07)] px-3 py-2.5 text-[15px]" role="alert">
+          <strong className="text-[16.5px] text-danger">השיבוץ של התעתוק בעמוד הזה זז</strong>
+          <span>
+            ב-<span className="num">{suspectIds.length}</span> מתוך <span className="num">{mainCount}</span> שורות הטקסט רחוק מאוד ממה שהמודל קרא
+            (שורות <span className="num">{suspectIds.map((id) => lines.findIndex((l) => l.id === id) + 1).join(", ")}</span>).
+            זו לא טעות בשורה אחת: כנראה החלוקה של התעתוק לשורות או לעמודים לא מתאימה לעמוד. אל תאשר שורות לפני שזה מסודר.
+          </span>
+          <span className="flex flex-wrap gap-x-4 gap-y-1">
+            {manuscript.has_transcription && <button className="link font-medium" onClick={() => setRealignAsk(true)}>שבץ מחדש את התעתוק</button>}
+            <button className="link" onClick={() => pickLine(suspectIds[0])}>לשורה הראשונה</button>
+          </span>
+        </div>
+      )}
       {realignAsk && !tool && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border border-accent bg-accent-tint px-3 py-2 text-[15px]" role="status">
           <span className="min-w-0 flex-[1_1_260px]">
@@ -1135,7 +1152,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 <button className="link" onClick={() => mergeWindows(windows)}>{windows.length === 1 ? "אחד לשורה אחת" : "אחד כל אחת לשורה אחת"}</button>
               </p>
             )}
-            {suspectIds.length > 0 && (
+            {!placementOff && suspectIds.length > 0 && (
               <p className="m-0 border border-[rgba(155,44,31,0.45)] bg-[rgba(155,44,31,0.07)] px-3 py-2 text-[15px]" role="status">
                 <strong>שיבוץ חשוד:</strong>{" "}
                 {suspectIds.length === 1 ? "בשורה" : "בשורות"}{" "}
