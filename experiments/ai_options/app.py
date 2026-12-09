@@ -71,6 +71,15 @@ remark_image = (
     .add_local_python_source("maatik_engine")
 )
 app = modal.App("maatik-ai-options-experiment", image=image)
+
+# Step 6 (owner's approval, 09.12.2026: every manuscript may be sent): Gemini reads the line
+# image. The key comes from the GitHub secret GEMINI_API_KEY, only into this run's container;
+# it is never printed or written.
+import os as _os
+
+gemini_secret = modal.Secret.from_dict({"GEMINI_API_KEY": _os.environ.get("GEMINI_API_KEY", "")})
+GEMINI = {"url": "https://generativelanguage.googleapis.com/v1beta/interactions", "api_revision": "2026-05-20",
+          "model": "gemini-3.8-flash", "thinking_level": "low", "resolution": "high"}
 volume = modal.Volume.from_name("maatik-data")
 
 USD = {"cpu_core_sec": 0.0000131, "mem_gib_sec": 0.00000222, "T4_sec": 0.000150}  # modal.com/pricing, 09.12.2026
@@ -403,6 +412,277 @@ def _catch(rows: list[tuple]) -> dict:
     return out
 
 
+_QUOTES = str.maketrans({"\u05f4": '"', "\u05f3": "'", "\u2019": "'", "\u201d": '"', "\u201c": '"', "\u2018": "'"})
+
+
+def _n(t: str) -> str:
+    from maatik_engine.metrics import normalize
+
+    return normalize((t or "").translate(_QUOTES))
+
+
+def _texts(obj, out):
+    """Every string under a key named "text", in order (the reply's shape is not pinned)."""
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k == "text" and isinstance(v, str):
+                out.append(v)
+            else:
+                _texts(v, out)
+    elif isinstance(obj, list):
+        for v in obj:
+            _texts(v, out)
+    return out
+
+
+def _tokens(obj, acc, under_usage=False):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            u = under_usage or "usage" in k.lower()
+            if u and isinstance(v, int) and "token" in k.lower():
+                acc[k] = acc.get(k, 0) + v
+            else:
+                _tokens(v, acc, u)
+    elif isinstance(obj, list):
+        for v in obj:
+            _tokens(v, acc, under_usage)
+    return acc
+
+
+def _gemini(prompt: str, jpeg: bytes, schema: dict) -> tuple[dict | None, dict, str | None]:
+    """(parsed JSON reply, token counts, error). Retries busy/5xx answers."""
+    import base64
+    import urllib.error
+    import urllib.request
+
+    body = {"model": GEMINI["model"],
+            "input": [{"type": "text", "text": prompt},
+                      {"type": "image", "data": base64.b64encode(jpeg).decode(), "mime_type": "image/jpeg",
+                       "resolution": GEMINI["resolution"]}],
+            "generation_config": {"thinking_level": GEMINI["thinking_level"]},
+            "response_format": {"type": "text", "mime_type": "application/json", "schema": schema}}
+    req = urllib.request.Request(GEMINI["url"], data=json.dumps(body).encode(), method="POST", headers={
+        "x-goog-api-key": _os.environ["GEMINI_API_KEY"], "Content-Type": "application/json",
+        "Api-Revision": GEMINI["api_revision"]})
+    err = None
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                reply = json.loads(r.read())
+            tok = _tokens(reply, {})
+            for t in reversed(_texts(reply, [])):
+                try:
+                    return json.loads(t), tok, None
+                except ValueError:
+                    continue
+            return None, tok, "no JSON in reply; top keys: " + ",".join(sorted(reply))[:200]
+        except urllib.error.HTTPError as e:
+            # The API's own error text (status and message), never ours.
+            err = f"HTTP {e.code}: {e.read()[:300].decode(errors='replace')}"
+            if e.code not in (429, 500, 502, 503, 504):
+                break
+        except Exception as e:  # noqa: BLE001
+            err = f"{type(e).__name__}"
+        time.sleep(5 * (attempt + 1))
+    return None, {}, err
+
+
+def _crop(img_path: Path, boundary: list, pad: int = 12) -> bytes:
+    import io
+
+    from PIL import Image
+
+    xs, ys = [p[0] for p in boundary], [p[1] for p in boundary]
+    with Image.open(img_path) as im:
+        im = im.convert("RGB")
+        box = (max(0, min(xs) - pad), max(0, min(ys) - pad), min(im.width, max(xs) + pad), min(im.height, max(ys) + pad))
+        c = im.crop(box)
+        if c.width > 2000:
+            c = c.resize((2000, max(1, round(c.height * 2000 / c.width))))
+        b = io.BytesIO()
+        c.save(b, "JPEG", quality=90)
+        return b.getvalue()
+
+
+PROMPT_FIX = """This image shows one line of a handwritten Hebrew manuscript (rabbinic, 18th to 20th century).
+An OCR engine read the line as:
+{reading}
+These words of that reading are uncertain (position counted from the first word of the reading, which is the rightmost word in the image):
+{marked}
+For each uncertain word, write exactly what is written in the image at that place. If the OCR word is right, repeat it unchanged.
+Copy the manuscript as written: keep its spelling and its abbreviations with ' and ". Do not expand abbreviations, do not modernize spelling, do not add or drop words, and do not change any word that is not listed."""
+
+PROMPT_READ = """Transcribe exactly the Hebrew text in this image of one line of a handwritten manuscript (rabbinic, 18th to 20th century).
+Copy it as written: keep its spelling and its abbreviations with ' and ". Do not expand abbreviations, do not add punctuation, and do not add or drop words. If a word is hard to read, give your best reading of it."""
+
+SCHEMA_FIX = {"type": "object", "properties": {"words": {"type": "array", "items": {
+    "type": "object", "properties": {"position": {"type": "integer"}, "reading": {"type": "string"}},
+    "required": ["position", "reading"]}}}, "required": ["words"]}
+SCHEMA_READ = {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}
+
+
+@app.function(image=remark_image, volumes={DATA.as_posix(): volume}, cpu=8.0, memory=8192,
+              timeout=3 * 3600, secrets=[gemini_secret])
+def gemini(max_lines: int, per_ms: int, seed: int = 7) -> dict:
+    """On approved lines of every manuscript's test pages that have a doubt mark today (read
+    again as in remark()): (A) Gemini gets the line image, our reading and the marked words, and
+    answers one reading per marked word; (B) Gemini reads the line from the image alone. Both
+    are compared with the approved text; the dictionary's suggestions for the same words are
+    counted alongside. Nothing is written to any page. Replies are kept only in the experiment
+    folder (private volume); the log gets numbers."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from maatik_engine import doubt
+    from maatik_engine import pagejson as pj
+    from maatik_engine import shared, suggest
+    from maatik_engine.calibrate import _write_alto as _wa, active_model_path
+    from maatik_engine.metrics import edit_distance
+    from maatik_engine.split import make_split
+
+    if not _os.environ.get("GEMINI_API_KEY"):
+        raise ValueError("GEMINI_API_KEY is not set (GitHub secret)")
+    t0 = time.monotonic()
+    lm = doubt.LanguageModel(MODELS / "berel", threads=8)
+    lexicon = doubt.load_lexicon(DATA / "lexicon" / "sefaria-forms.tsv.gz")
+    index = suggest.LexiconIndex(lexicon)
+    small = MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"]
+    medium = MODELS / "ppocrv6-medium" / BASE_MODELS["ppocrv6-medium"]["filename"]
+    cand = []  # (slug, line dict with words, marks, ref, image path, boundary)
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        for d in sorted((DATA / "manuscripts").iterdir()):
+            man = _json(d / "manuscript.json")
+            if not man or d.name.startswith("synthetic") or man.get("same_as"):
+                continue
+            nums = sorted(int(f.stem) for f in (d / "pages").glob("[0-9][0-9][0-9][0-9].json"))
+            test = (man.get("split") or {}).get("test") or (make_split(nums)["test"] if len(nums) >= 2 else [])
+            model, label = active_model_path(d, man, small)
+            if label == "base":
+                model, label = shared.fallback(SHARED, man, small, f"base:{DEFAULT_MODEL}")
+            other = medium if label == f"base:{DEFAULT_MODEL}" else small
+            mine = []
+            for n in test:
+                page = _json(d / "pages" / f"{n:04d}.json")
+                if not page:
+                    continue
+                tp = pj.training_page(page)
+                if not tp["lines"]:
+                    continue
+                img = d / "pages" / tp["image"]["file"]
+                a = _wa(tp, img, tmp / f"{d.name}-{n}.xml")
+                first = _read_words(model, a, tmp / f"r1-{d.name}", 8)
+                second = {lid: " ".join(w["text"] for w in ws) for lid, ws in _read_words(other, a, tmp / f"r2-{d.name}", 8).items()}
+                lines = []
+                for k, l in enumerate(sorted(tp["lines"], key=lambda l: l["order"])):
+                    ws = first.get(l["id"], [])
+                    lines.append({"id": l["id"], "order": k, "source": "engine", "region": l.get("region"), "words": ws,
+                                  "engine_text": " ".join(w["text"] for w in ws), "ref": l["text"], "boundary": l["boundary"]})
+                marks = doubt.page_doubt({"lines": lines}, lm, lexicon, second, index=index, own={})
+                for l in lines:
+                    mk = marks.get(l["id"], [])
+                    if any(m["level"] for m in mk) and l["boundary"]:
+                        mine.append((d.name, label, l, mk, img))
+            random.Random(seed).shuffle(mine)
+            cand.extend(mine[:per_ms])
+    random.Random(seed).shuffle(cand)
+    cand = cand[:max_lines]
+
+    def ask(c):
+        slug, label, l, mk, img = c
+        jpeg = _crop(img, l["boundary"])
+        hw = [w["text"] for w in l["words"] if _n(w.get("text", ""))]
+        marked = [(i + 1, hw[i]) for i, m in enumerate(mk) if m["level"]]
+        fix, tok_a, err_a = _gemini(PROMPT_FIX.format(reading=" ".join(hw), marked="\n".join(f"{i}: {w}" for i, w in marked)), jpeg, SCHEMA_FIX)
+        read, tok_b, err_b = _gemini(PROMPT_READ, jpeg, SCHEMA_READ)
+        return c, hw, marked, fix, read, tok_a, tok_b, err_a, err_b
+
+    with ThreadPoolExecutor(8) as ex:
+        answers = list(ex.map(ask, cand))
+
+    W = {"marked_words": 0, "ours_wrong": 0, "gem_changed": 0, "gem_fixed": 0, "gem_broke": 0, "gem_changed_still_wrong": 0,
+         "gem_missing": 0, "dict_top1_right_when_wrong": 0, "dict_top3_right_when_wrong": 0}
+    L = {"lines": 0, "ref_chars": 0, "ours_edits": 0, "gem_read_edits": 0, "gem_read_answered": 0,
+         "ours_plus_gem_fix_edits": 0, "gem_read_lines_better": 0, "gem_read_lines_worse": 0,
+         "gem_read_length_off_30pct": 0}
+    tokens, errors, per = {}, [], {}
+    kept = []
+    for c, hw, marked, fix, read, tok_a, tok_b, err_a, err_b in answers:
+        slug, label, l, mk, _ = c
+        for t in (tok_a, tok_b):
+            for k, v in t.items():
+                tokens[k] = tokens.get(k, 0) + v
+        errors += [e for e in (err_a, err_b) if e]
+        ref = _n(l["ref"])
+        nh = [_n(w) for w in hw]
+        al = doubt.word_align(nh, ref.split(" "))
+        got = {}
+        if fix:
+            for x in fix.get("words") or []:
+                if isinstance(x, dict) and isinstance(x.get("position"), int):
+                    got[x["position"]] = _n(str(x.get("reading", "")))
+        fixed_words = list(nh)
+        for i, _w in marked:
+            k = i - 1
+            W["marked_words"] += 1
+            wrong = al[k] != nh[k]
+            W["ours_wrong"] += wrong
+            g = got.get(i)
+            if g is None:
+                W["gem_missing"] += 1
+            elif g != nh[k]:
+                W["gem_changed"] += 1
+                fixed_words[k] = g
+                if g == al[k]:
+                    W["gem_fixed"] += 1
+                elif not wrong:
+                    W["gem_broke"] += 1
+                else:
+                    W["gem_changed_still_wrong"] += 1
+            alts = [_n(a) for a in (mk[k].get("alt") or [])]
+            if wrong and alts:
+                W["dict_top1_right_when_wrong"] += alts[0] == al[k]
+                W["dict_top3_right_when_wrong"] += al[k] in alts
+        ours = " ".join(nh)
+        L["lines"] += 1
+        L["ref_chars"] += len(ref)
+        e_ours = edit_distance(ours, ref)
+        L["ours_edits"] += e_ours
+        L["ours_plus_gem_fix_edits"] += edit_distance(" ".join(w for w in fixed_words if w), ref)
+        gr = _n(read.get("text", "")) if read else None
+        if gr is not None:
+            L["gem_read_answered"] += 1
+            e_g = edit_distance(gr, ref)
+            L["gem_read_edits"] += e_g
+            L["gem_read_lines_better"] += e_g < e_ours
+            L["gem_read_lines_worse"] += e_g > e_ours
+            L["gem_read_length_off_30pct"] += abs(len(gr) - len(ref)) > 0.3 * max(1, len(ref))
+        else:
+            L["gem_read_edits"] += len(ref)
+        p = per.setdefault(slug, {"model": label, "lines": 0, "ref_chars": 0, "ours_edits": 0, "gem_read_edits": 0,
+                                  "ours_plus_gem_fix_edits": 0})
+        p["lines"] += 1
+        p["ref_chars"] += len(ref)
+        p["ours_edits"] += e_ours
+        p["gem_read_edits"] += edit_distance(gr, ref) if gr is not None else len(ref)
+        p["ours_plus_gem_fix_edits"] += edit_distance(" ".join(w for w in fixed_words if w), ref)
+        kept.append({"slug": slug, "line_id": l["id"], "ours": ours, "ref": ref, "marked": marked, "gem_fix": fix, "gem_read": gr})
+    for p in per.values():
+        for k in ("ours_edits", "gem_read_edits", "ours_plus_gem_fix_edits"):
+            p[k.replace("_edits", "_cer")] = round(p[k] / p["ref_chars"], 4) if p["ref_chars"] else None
+    cer = {k.replace("_edits", "_cer"): round(L[k] / L["ref_chars"], 4) for k in ("ours_edits", "gem_read_edits", "ours_plus_gem_fix_edits")}
+    run = OUT_ROOT / f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-gemini"
+    run.mkdir(parents=True)
+    (run / "replies.json").write_text(json.dumps(kept, ensure_ascii=False, indent=1), encoding="utf-8")
+    secs = time.monotonic() - t0
+    out = {"gemini": GEMINI | {"url": None}, "words": W, "lines": L, "cer": cer, "per_manuscript": per,
+           "tokens": tokens, "calls": 2 * len(answers), "errors": len(errors),
+           "error_kinds": sorted({e[:120] for e in errors})[:5], "seconds": round(secs),
+           "modal_usd": usd(secs, 8.0, 8.0, False)}
+    (run / "result.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    volume.commit()
+    return out
+
+
 @app.local_entrypoint()
 def main(step: str = "inventory", slug: str = "", budget: str = "60", epochs: int = 6,
          arms: str = "order,pages,lines", holdout: str = "ms-20261130-72fe,ms-20261202-5fbc",
@@ -414,6 +694,8 @@ def main(step: str = "inventory", slug: str = "", budget: str = "60", epochs: in
         r["estimated_usd"] = usd(secs, 1.0, 2.0, False)
     elif step == "pick":
         r = pick.remote(slug, [int(b) for b in str(budget).split(",") if b], epochs, [a for a in arms.split(",") if a])
+    elif step == "gemini":
+        r = gemini.remote(int(budget), 25)
     elif step == "remark":
         r = remark.remote()
     elif step == "doubtstats":

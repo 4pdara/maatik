@@ -27,6 +27,8 @@ jobs:
       MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
       MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
       PYTHONPATH: ${{ github.workspace }}/engine
+      # Only the Gemini step uses it (owner's approval, 09.12.2026); GitHub masks it in the log.
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
