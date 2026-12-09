@@ -271,10 +271,11 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
             if _page_is_untouched(current):
                 new = pj.from_kraken_alto((pages / alto_name).read_text(encoding="utf-8"),
                                           img.name, model_version)
-                try:
-                    summary["sideways"] = _read_sideways_into(new, img, weights, model_version)
-                except Exception as e:  # noqa: BLE001 - the page itself is fine; note and go on
-                    summary["sideways"] = {"error": str(e)[:300]}
+                if SIDEWAYS_ON_RECOGNIZE:
+                    try:
+                        summary["sideways"] = _read_sideways_into(new, img, weights, model_version)
+                    except Exception as e:  # noqa: BLE001 - the page itself is fine; note and go on
+                        summary["sideways"] = {"error": str(e)[:300]}
                 if current:
                     new["revision"] = current["revision"] + 1
                 _write_json(page_json, new)
@@ -296,6 +297,9 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
 
 
 SIDEWAYS_FROM_SHARE = 0.08  # read sideways writing only when this share of the ink is in no line
+# Off until the ink measure is checked on every page (09.12.2026: dark scan edges counted as
+# ink gave 80-98% "outside the lines" on most pages).
+SIDEWAYS_ON_RECOGNIZE = False
 
 
 def _read_sideways_into(page: dict, img: Path, weights: Path, model_version: str) -> dict:
