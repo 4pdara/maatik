@@ -1,0 +1,43 @@
+name: ai-options-experiment
+
+# Experiments from docs/research/ai-options.md (experiments/ai_options/app.py), approved by the
+# owner on 09.12.2026. A temporary Modal app: the deployed engine is not touched, and no
+# manuscript, page or model is changed. Prints numbers and slugs only (the log is public).
+# Only by hand. The Gemini and Claude steps send line images to those services (the owner's
+# decision: the manuscripts in the system are public domain); their keys are GitHub secrets
+# (GEMINI_API_KEY, ANTHROPIC_API_KEY), passed only into the run's container, masked in the log.
+
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: "claude, gemini, remark, doubtstats, seg, pick, inventory"
+        default: "claude"
+      budget:
+        description: "lines (claude/gemini) or line budgets (pick)"
+        default: "200"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-options-experiment
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run experiments/ai_options/app.py --step "${{ inputs.step }}" --budget "${{ inputs.budget }}" < /dev/null
