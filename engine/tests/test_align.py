@@ -44,3 +44,21 @@ def test_furniture_is_narrow_lines_outside_the_text_block():
         _line("catch", 100, 200, 220),
     ]
     assert furniture_lines(lines) == {"head", "pageno", "catch"}
+
+
+def test_line_between_sure_lines_is_approved_when_the_rule_is_on():
+    from maatik_engine import align
+
+    truth = ["שלום עליכם ברוכים הבאים", "כאן השורה האמצעית שנקראה גרוע מאוד", "וזו השורה האחרונה בדף הזה"]
+    engine = [truth[0], "קאן הסורה האמצאית סנקראה גרוא", truth[2]]
+    text = " ".join(truth)
+    old = align.SANDWICH
+    try:
+        align.SANDWICH = False
+        off = align.align_lines(engine, text)
+        align.SANDWICH = True
+        on = align.align_lines(engine, text)
+    finally:
+        align.SANDWICH = old
+    assert off[0].confident and off[2].confident and not off[1].confident
+    assert on[1].confident and on[1].text == truth[1]
