@@ -3,7 +3,6 @@ deployed engine): for every page of every manuscript, the share of its ink in bl
 line covers (maatik_engine.sideways.uncovered), and where those blocks are. Numbers only."""
 
 import json
-import statistics
 from pathlib import Path
 
 import modal
@@ -17,7 +16,7 @@ volume = modal.Volume.from_name("maatik-data")
 
 @app.function(image=image, volumes={DATA.as_posix(): volume}, cpu=2.0, memory=4096, timeout=3600)
 def survey(fix_slug: str = "", fix_page: int = 0) -> dict:
-    from maatik_engine.sideways import uncovered
+    from maatik_engine.sideways import speck_areas
 
     out = {}
     if fix_slug:
@@ -32,16 +31,14 @@ def survey(fix_slug: str = "", fix_page: int = 0) -> dict:
             img = d / "pages" / pg["image"]["file"]
             if not img.exists():
                 continue
-            u = uncovered(pg, img)
-            rows.append({"slug": d.name, "page": int(p.stem), "share": u["share"], "free_share": u["free_share"],
-                         "areas": [a["box"] + [a["ink_lines"]] for a in u["areas"][:3]],
+            areas = speck_areas(pg)
+            rows.append({"slug": d.name, "page": int(p.stem), "areas": [a["box"] + [a["specks"]] for a in areas[:3]],
+                         "specks": sum(1 for l in pg["lines"] if l.get("region") == "decoration"),
                          "margin_lines": sum(1 for l in pg["lines"] if l.get("region") == "margin"),
                          "marked_right": bool(pg.get("layout_checked"))})
-    shares = sorted(r["share"] for r in rows)
     out["pages"] = len(rows)
-    out["share_quantiles"] = {q: shares[int(q / 100 * (len(shares) - 1))] for q in (50, 75, 90, 95, 99)} if shares else {}
-    out["over_5pct"] = sorted((r for r in rows if r["share"] >= 0.05), key=lambda r: -r["share"])
-    out["mean_free_share"] = round(statistics.mean(r["free_share"] for r in rows), 4) if rows else None
+    out["pages_with_areas"] = [r for r in rows if r["areas"]]
+    out["specks_per_page_median"] = sorted(r["specks"] for r in rows)[len(rows) // 2] if rows else None
     return out
 
 
