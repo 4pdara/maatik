@@ -8,7 +8,60 @@
 from __future__ import annotations
 
 
+def _xspan(l: dict) -> tuple[float, float]:
+    pts = l.get("boundary") or l["baseline"]
+    xs = [p[0] for p in pts]
+    return min(xs), max(xs)
+
+
+def fold(lines: list[dict]) -> float | None:
+    """The fold of a scan of two pages side by side: an x between 30% and 70% of the text's
+    width that no line crosses, with a band at least 1.5% of the width empty around it and five
+    lines or more on each side. None for a single page. Same rule as web geometry.ts foldX."""
+    body = [l for l in lines if l.get("region") != "decoration" and len(l.get("baseline") or []) >= 1]
+    if len(body) < 10:
+        return None
+    spans = [_xspan(l) for l in body]
+    lo, hi = min(a for a, _ in spans), max(b for _, b in spans)
+    W = max(hi - lo, 1)
+    step = max(2, round(W / 400))
+    best, start = None, None
+    x = lo + 0.3 * W
+    while x <= lo + 0.7 * W + step:
+        free = x <= lo + 0.7 * W and not any(a < x < b for a, b in spans)
+        if free and start is None:
+            start = x
+        if not free and start is not None:
+            width = x - start
+            if best is None or width > best[1]:
+                best = ((start + x - step) / 2, width)
+            start = None
+        x += step
+    if best is None or best[1] < 0.015 * W:
+        return None
+    X = best[0]
+    right = sum(a >= X for a, _ in spans)
+    left = sum(b <= X for _, b in spans)
+    return X if right >= 5 and left >= 5 else None
+
+
+def pages_of_scan(lines: list[dict]) -> list[list[dict]]:
+    """The lines of each page of the scan, right page first (one group for a single page)."""
+    X = fold(lines)
+    if X is None:
+        return [lines]
+    right = [l for l in lines if sum(_xspan(l)) / 2 >= X]
+    ids = {id(l) for l in right}
+    return [right, [l for l in lines if id(l) not in ids]]
+
+
 def column_order(lines: list[dict], full_width: float = 0.75) -> list[dict]:
+    """column_order_one for each page of the scan (a scan can hold two pages side by side,
+    each with its own columns: Birdugo, 09.12.2026), the right page first."""
+    return [l for half in pages_of_scan(lines) for l in column_order_one(half, full_width)]
+
+
+def column_order_one(lines: list[dict], full_width: float = 0.75) -> list[dict]:
     """Reading order for pages with two columns, right column first (RTL).
 
     Kraken orders lines top to bottom, which interleaves side-by-side columns.

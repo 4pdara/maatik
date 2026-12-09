@@ -48,3 +48,24 @@ def test_page_text_in_reading_order():
     page = {"lines": [dict(_manual(), order=1, text="שני", status="pending"), dict(_manual(), order=0, text="ראשון")]}
     assert pj.page_text(page) == "ראשון\nשני"
     assert pj.page_text(page, approved_only=True) == "ראשון"
+
+
+def test_two_pages_side_by_side_each_in_its_own_columns():
+    from maatik_engine.layout import column_order, fold
+
+    def ln(i, x0, x1, y):
+        return {"id": f"l{i}", "region": "main", "baseline": [[x0, y], [x1, y]],
+                "boundary": [[x0, y - 30], [x1, y - 30], [x1, y + 5], [x0, y + 5]]}
+    lines, i = [], 0
+    # Right page (x 2100-3500): two columns, read across row by row. Left page (x 100-1500): one column.
+    for r in range(8):
+        lines += [ln(i, 2900, 3500, 100 + 60 * r), ln(i + 1, 2100, 2700, 100 + 60 * r)]
+        i += 2
+    for r in range(8):
+        lines.append(ln(i, 100, 1500, 100 + 60 * r))
+        i += 1
+    assert 1500 < fold(lines) < 2100
+    ids = [l["id"] for l in column_order(lines)]
+    assert ids[:8] == [f"l{2 * r}" for r in range(8)]          # right page, right column
+    assert ids[8:16] == [f"l{2 * r + 1}" for r in range(8)]    # right page, left column
+    assert ids[16:] == [f"l{16 + r}" for r in range(8)]        # left page

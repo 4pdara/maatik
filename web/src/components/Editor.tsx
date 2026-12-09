@@ -5,7 +5,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { ListChecks, ScanLine, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { PAGE_OFF_LINES, PAGE_OFF_SHARE, suspectPlacement } from "@/lib/placement";
 import { EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
-import { acrossColumns, isTwoColumns, addArea, clampPoint, columnGap, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
+import { acrossColumns, hasTwoColumns, addArea, clampPoint, columnGaps, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { alignScanToRow, useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, PageSummary, Point, Region } from "@/lib/types";
@@ -510,14 +510,14 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   /** Every line that runs across the gap between the two columns, cut at the gap, and the page
    *  in column order (right column, then left). One Ctrl+Z brings it all back. */
   function splitAcrossGutter() {
-    if (!page || gutter === null) return;
-    const cut = new Set(across);
+    if (!page || !gapOf.size) return;
     const out: Line[] = [];
     let n = 0;
     for (const l of lines) {
-      const geo = cut.has(l.id) ? splitGeometry(l, gutter) : null;
-      if (!geo) { out.push(l); continue; }
-      const [rt, lt] = splitText(l, gutter);
+      const X = gapOf.get(l.id);
+      const geo = X === undefined ? null : splitGeometry(l, X);
+      if (!geo || X === undefined) { out.push(l); continue; }
+      const [rt, lt] = splitText(l, X);
       const base = { region: l.region, words: [], engine_text: "", llm: null, source: l.source, status: "pending" as const,
         model_version: l.model_version, derived_from: [l.id] };
       out.push({ ...base, id: newLineId(), order: l.order, baseline: geo.right.baseline, boundary: geo.right.boundary, text: rt },
@@ -805,11 +805,18 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const isTest = manuscript.split?.test.includes(pageNo) ?? false;
   const kinds = useMemo(() => columnKinds(lines), [lines]);
   // A page number or a heading off to one side is not a second column.
-  const twoColumns = useMemo(() => isTwoColumns(lines), [lines]);
+  const twoColumns = useMemo(() => hasTwoColumns(lines), [lines]);
   // Lines cut in pieces by a window in the writing (a gap inside the line).
   const windows = useMemo(() => (page ? windowGroups(lines, page.image.width) : []), [lines, page]);
-  const gutter = useMemo(() => (page ? columnGap(lines, page.image.width) : null), [lines, page]);
-  const across = useMemo(() => (gutter === null ? [] : acrossColumns(lines, gutter)), [lines, gutter]);
+  // Per page of the scan (a scan can hold two pages side by side, each with its own columns).
+  const gaps = useMemo(() => (page ? columnGaps(lines, page.image.width) : []), [lines, page]);
+  const gutter = gaps.length ? gaps[0].x : null;
+  const gapOf = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const g of gaps) for (const id of acrossColumns(g.lines, g.x)) m.set(id, g.x);
+    return m;
+  }, [gaps]);
+  const across = useMemo(() => [...gapOf.keys()], [gapOf]);
   const activeWindow = windows.find((g) => g.includes(activeId ?? "")) ?? null;
   const windowHint = activeWindow && {
     numbers: activeWindow.map((id) => lines.findIndex((l) => l.id === id) + 1),

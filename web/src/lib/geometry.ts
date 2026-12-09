@@ -131,6 +131,41 @@ export function splitText(l: Line, X: number): [string, string] {
   return [words.slice(0, cut).join(" "), words.slice(cut).join(" ")];
 }
 
+/** The fold of a scan of two pages side by side: an x between 30% and 70% of the text's width
+ *  that no line crosses, with a band at least 1.5% of the width empty around it and five lines
+ *  or more on each side. null for a single page. Same rule as engine layout.fold. */
+export function foldX(lines: Line[]): number | null {
+  const body = lines.filter((l) => l.region !== "decoration" && l.baseline.length);
+  if (body.length < 10) return null;
+  const spans = body.map((l) => { const b = lineBox(l); return [b.x, b.x + b.w] as [number, number]; });
+  const lo = Math.min(...spans.map((s) => s[0])), hi = Math.max(...spans.map((s) => s[1]));
+  const W = Math.max(hi - lo, 1);
+  let best: [number, number] | null = null;  // [x, width of the empty band]
+  const step = Math.max(2, Math.round(W / 400));
+  let start: number | null = null;
+  for (let x = lo + 0.3 * W; x <= lo + 0.7 * W + step; x += step) {
+    const free = x <= lo + 0.7 * W && !spans.some(([a, b]) => a < x && b > x);
+    if (free && start === null) start = x;
+    if (!free && start !== null) {
+      const width = x - start;
+      if (!best || width > best[1]) best = [(start + x - step) / 2, width];
+      start = null;
+    }
+  }
+  if (!best || best[1] < 0.015 * W) return null;
+  const X = best[0];
+  const right = spans.filter(([a]) => a >= X).length, left = spans.filter(([, b]) => b <= X).length;
+  return right >= 5 && left >= 5 ? Math.round(X) : null;
+}
+
+/** The lines of each page of the scan, right page first (one group for a single page). */
+export function pagesOfScan<T extends Line>(lines: T[]): T[][] {
+  const X = foldX(lines);
+  if (X === null) return [lines];
+  const right = lines.filter((l) => !l.baseline.length || lineBox(l).x + lineBox(l).w / 2 >= X);
+  return [right, lines.filter((l) => !right.includes(l))];
+}
+
 /** Reading order on a page with two columns: right column before left, each top to bottom;
  *  a full-width line closes the block above it. Specks ("decoration") go after the text, and
  *  lines with no place on the scan keep their place at the end. Same rule as
@@ -147,18 +182,21 @@ export function columnOrder(lines: Line[]): Line[] {
   const side = placed.filter((l) => l.region !== "decoration" && sideways(l));
   const text = placed.filter((l) => l.region !== "decoration" && !sideways(l));
   const decor = placed.filter((l) => l.region === "decoration").sort((a, b) => top(a) - top(b));
-  const kinds = columnKinds(text);
   const ordered: Line[] = [];
-  let block: Line[] = [];
-  const flush = () => {
-    ordered.push(...block.filter((l) => kinds.get(l.id) === "R").sort((a, b) => top(a) - top(b)));
-    ordered.push(...block.filter((l) => kinds.get(l.id) === "L").sort((a, b) => top(a) - top(b)));
-    block = [];
-  };
-  for (const l of [...text].sort((a, b) => top(a) - top(b))) {
-    if (kinds.get(l.id) === "full") { flush(); ordered.push(l); } else block.push(l);
+  // A scan of two pages side by side: the right page, then the left, each in its own columns.
+  for (const half of pagesOfScan(text)) {
+    const kinds = columnKinds(half);
+    let block: Line[] = [];
+    const flush = () => {
+      ordered.push(...block.filter((l) => kinds.get(l.id) === "R").sort((a, b) => top(a) - top(b)));
+      ordered.push(...block.filter((l) => kinds.get(l.id) === "L").sort((a, b) => top(a) - top(b)));
+      block = [];
+    };
+    for (const l of [...half].sort((a, b) => top(a) - top(b))) {
+      if (kinds.get(l.id) === "full") { flush(); ordered.push(l); } else block.push(l);
+    }
+    flush();
   }
-  flush();
   return [...ordered, ...side, ...decor, ...rest].map((l, i) => ({ ...l, order: i }));
 }
 
@@ -222,6 +260,22 @@ export function columnGap(lines: Line[], pageWidth: number): number | null {
   return Math.round((r + l) / 2);
 }
 
+/** The gap between the columns of each page of the scan that has two columns, with that
+ *  page's lines. Empty when no page of the scan has two columns. */
+export function columnGaps(lines: Line[], pageWidth: number): { x: number; lines: Line[] }[] {
+  const out: { x: number; lines: Line[] }[] = [];
+  for (const half of pagesOfScan(lines)) {
+    const x = columnGap(half, pageWidth);
+    if (x !== null) out.push({ x, lines: half });
+  }
+  return out;
+}
+
+/** Whether any page of the scan has two columns. */
+export function hasTwoColumns(lines: Line[]): boolean {
+  return pagesOfScan(lines).some((half) => isTwoColumns(half));
+}
+
 /** Lines that run across the gap between the columns (the engine took a line of each column
  *  as one): they reach well into both columns, and no word the engine read sits on the gap. */
 export function acrossGutter(lines: Line[], X: number): string[] {
@@ -232,8 +286,21 @@ export function acrossGutter(lines: Line[], X: number): string[] {
   return body.filter((l) => {
     const b = lineBox(l);
     if (b.x > X - reach || b.x + b.w < X + reach) return false;
-    const boxes = l.text === l.engine_text ? l.words.filter((w) => w.box).map((w) => w.box!) : [];
-    return !boxes.some(([x, , w]) => x + 4 < X && x + w - 4 > X);
+    // The engine's word boxes are where it read the words on this same line (also after the
+    // text was corrected). A word on the gap: one line. Otherwise the space the gap falls in
+    // must be wider than the spaces between words: a full-width line (a heading, text above
+    // the columns) has ordinary spaces all along (Birdugo, 09.12.2026).
+    const boxes = l.words.filter((w) => w.box).map((w) => w.box!).sort((p, q) => p[0] - q[0]);
+    if (!boxes.length) return true;
+    if (boxes.some(([x, , w]) => x + 4 < X && x + w - 4 > X)) return false;
+    const spaces = boxes.slice(1).map((bx, i) => bx[0] - (boxes[i][0] + boxes[i][2])).filter((g) => g > 0).sort((p, q) => p - q);
+    const typicalSpace = spaces.length ? spaces[Math.floor(spaces.length / 2)] : 0;
+    const before = boxes.filter(([x, , w]) => x + w <= X + 4).map(([x, , w]) => x + w);
+    const after = boxes.filter(([x]) => x >= X - 4).map(([x]) => x);
+    if (!before.length || !after.length) return true;
+    const gap = Math.min(...after) - Math.max(...before);
+    const heights = boxes.map((bx) => bx[3]).sort((p, q) => p - q);
+    return gap >= Math.max(1.6 * typicalSpace, 0.5 * heights[Math.floor(heights.length / 2)]);
   }).map((l) => l.id);
 }
 
