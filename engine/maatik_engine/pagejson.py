@@ -106,6 +106,16 @@ def kraken_words_by_line_id(alto_xml: str | bytes) -> dict[str, list[dict]]:
     return {tl.get("ID"): _kraken_words(tl) for tl in root.iter(f"{_N}TextLine")}
 
 
+def reading_baseline(baseline: list) -> list:
+    """A baseline in the order Kraken reads along it: from its left end to its right end.
+    Kraken's line finder writes every baseline that way (5,990 of 5,997 engine lines,
+    measured 09.12.2026, check_reread), also for Hebrew; recognition cuts the line image
+    along the baseline from its first point, so a baseline written right to left gives a
+    mirrored line, read as nothing or as nonsense (all 16 such lines, 09.12.2026)."""
+    pts = [list(p) for p in baseline]
+    return pts[::-1] if len(pts) >= 2 and pts[0][0] > pts[-1][0] else pts
+
+
 def rect_geometry(line: dict, x0: float, y0: float, x1: float, y1: float, width: int, height: int) -> dict:
     """New geometry for a line whose box the person dragged in the editor: the boundary is the
     box, and the baseline keeps its shape inside the box, stretched or cut to the box's sides,
@@ -116,7 +126,6 @@ def rect_geometry(line: dict, x0: float, y0: float, x1: float, y1: float, width:
     if x1 - x0 < 8 or y1 - y0 < 8:
         raise ValueError("the box is too small")
     old = [list(p) for p in line.get("baseline") or []]
-    rtl = len(old) >= 2 and old[0][0] > old[-1][0]
     pts = sorted(old, key=lambda p: p[0])
     default_y = y0 + 0.8 * (y1 - y0)
 
@@ -137,10 +146,8 @@ def rect_geometry(line: dict, x0: float, y0: float, x1: float, y1: float, width:
     base = [[int(x), c(y, height)] for x, y in base]
     # A baseline outside the box (the box was moved up or down) is put back inside it.
     base = [[x, min(max(y, y0 + (y1 - y0) // 2), y1)] for x, y in base]
-    if rtl:
-        base.reverse()
     boundary = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
-    return {"baseline": base, "boundary": boundary}
+    return {"baseline": reading_baseline(base), "boundary": boundary}
 
 
 def quad_geometry(line: dict, quad: list, width: int, height: int) -> dict:
@@ -156,7 +163,7 @@ def quad_geometry(line: dict, quad: list, width: int, height: int) -> dict:
         raise ValueError("the frame is too small")
     tr, tl, bl, br = pts
     at = lambda top, bottom: [c(top[0] + 0.8 * (bottom[0] - top[0]), width), c(top[1] + 0.8 * (bottom[1] - top[1]), height)]
-    return {"baseline": [at(tr, br), at(tl, bl)], "boundary": pts}
+    return {"baseline": reading_baseline([at(tr, br), at(tl, bl)]), "boundary": pts}
 
 
 def polygon_geometry(line: dict, polygon: list, width: int, height: int) -> dict:
@@ -183,7 +190,7 @@ def polygon_geometry(line: dict, polygon: list, width: int, height: int) -> dict
     if len(base) < 2:
         ys = [p[1] for p in pts]
         y = c(min(ys) + 0.8 * (max(ys) - min(ys)), height)
-        return {"baseline": [[hi, y], [lo, y]], "boundary": pts}
+        return {"baseline": [[lo, y], [hi, y]], "boundary": pts}
     left_first = base[0][0] <= base[-1][0]
     left, right = (base[0], base[-1]) if left_first else (base[-1], base[0])
     if lo < left[0]:
@@ -192,7 +199,7 @@ def polygon_geometry(line: dict, polygon: list, width: int, height: int) -> dict
     if hi > right[0]:
         new = [hi, right[1]]
         base = base + [new] if left_first else [new] + base
-    return {"baseline": base, "boundary": pts}
+    return {"baseline": reading_baseline(base), "boundary": pts}
 
 
 def baseline_geometry(line: dict, baseline: list, outline: list | None, width: int, height: int) -> dict:
@@ -208,7 +215,7 @@ def baseline_geometry(line: dict, baseline: list, outline: list | None, width: i
     area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1]))) / 2
     if area < 64:
         raise ValueError("the outline is too small")
-    return {"baseline": base, "boundary": pts}
+    return {"baseline": reading_baseline(base), "boundary": pts}
 
 
 def poor_lines(page: dict | None) -> bool:
@@ -410,7 +417,7 @@ def to_alto(page: dict) -> str:
                           DESCRIPTION=json.dumps(meta, ensure_ascii=False, separators=(",", ":")))
             bx, by, bw, bh = _bbox(l["boundary"] or l["baseline"])
             tl = ET.SubElement(block, f"{_N}TextLine", ID=l["id"], HPOS=str(bx), VPOS=str(by),
-                               WIDTH=str(bw), HEIGHT=str(bh), BASELINE=_flat(l["baseline"]),
+                               WIDTH=str(bw), HEIGHT=str(bh), BASELINE=_flat(reading_baseline(l["baseline"])),
                                TAGREFS=f"TYPE_line {tag_id}", BASEDIRECTION="rtl")
             shape = ET.SubElement(tl, f"{_N}Shape")
             ET.SubElement(shape, f"{_N}Polygon", POINTS=_flat(l["boundary"]))
