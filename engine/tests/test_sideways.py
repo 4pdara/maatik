@@ -1,0 +1,57 @@
+import numpy as np
+from PIL import Image, ImageDraw
+
+from maatik_engine import pagejson as pj
+from maatik_engine.layout import is_sideways, reading_order
+from maatik_engine.sideways import to_page, uncovered
+
+
+def test_to_page_undoes_the_turn():
+    W, H = 300, 200
+    im = Image.new("L", (W, H), 255)
+    im.putpixel((40, 150), 0)
+    for turn in (90, 180, 270):
+        r = np.asarray(im.rotate(turn, expand=True, fillcolor=255))
+        ys, xs = np.where(r < 128)
+        (x, y), = to_page([[int(xs[0]), int(ys[0])]], turn, W, H, 1000, 500)
+        assert abs(x - 1040) <= 1 and abs(y - 650) <= 1, turn
+
+
+def test_sideways_baseline_keeps_its_direction():
+    down = [[500, 100], [505, 900]]
+    assert pj.reading_baseline(down) == down
+    assert pj.reading_baseline([[900, 10], [100, 12]]) == [[100, 12], [900, 10]]
+
+
+def _line(id_, x0, x1, y, region="main"):
+    return {"id": id_, "order": 0, "region": region, "baseline": [[x0, y], [x1, y]],
+            "boundary": [[x0, y - 40], [x1, y - 40], [x1, y + 8], [x0, y + 8]]}
+
+
+def test_sideways_lines_go_after_the_text():
+    side = {"id": "s", "order": 0, "region": "margin", "baseline": [[1500, 100], [1500, 900]],
+            "boundary": [[1460, 100], [1510, 100], [1510, 900], [1460, 900]]}
+    lines = [side, _line("a", 100, 1000, 100), _line("b", 100, 1000, 200)]
+    assert is_sideways(side)
+    assert [l["id"] for l in reading_order(lines)] == ["a", "b", "s"]
+
+
+def test_uncovered_finds_ink_outside_the_lines(tmp_path):
+    W, H = 1200, 1600
+    im = Image.new("L", (W, H), 255)
+    d = ImageDraw.Draw(im)
+    lines = []
+    for i in range(10):
+        y = 150 + i * 80
+        d.rectangle([100, y - 30, 700, y], fill=30)
+        lines.append(_line(f"l{i}", 100, 700, y))
+    # A block of sideways writing at the right: tall thin strokes, no line covers it.
+    for k in range(8):
+        d.rectangle([900 + k * 35, 300, 915 + k * 35, 1300], fill=30)
+    f = tmp_path / "p.png"
+    im.save(f)
+    page = {"image": {"width": W, "height": H}, "lines": lines}
+    u = uncovered(page, f)
+    assert u["share"] > 0.3
+    x0, x1, y0, y1 = u["areas"][0]["box"]
+    assert 0.7 < x0 < 0.77 and x1 > 0.95 and 0.15 < y0 < 0.2 and 0.8 < y1 < 0.85

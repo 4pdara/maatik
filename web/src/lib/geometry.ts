@@ -140,7 +140,12 @@ export function columnOrder(lines: Line[]): Line[] {
   const placed = sorted.filter((l) => l.baseline.length && (l.boundary.length || l.baseline.length));
   const rest = sorted.filter((l) => !placed.includes(l));
   const top = (l: Line) => Math.min(...l.baseline.map((p) => p[1]));
-  const text = placed.filter((l) => l.region !== "decoration");
+  // Lines written up or down the page (sideways writing in a margin) come after the text, in
+  // the order they have. Same rule as layout.is_sideways in the engine.
+  const sideways = (l: Line) => l.baseline.length >= 2
+    && Math.abs(l.baseline[l.baseline.length - 1][1] - l.baseline[0][1]) > Math.abs(l.baseline[l.baseline.length - 1][0] - l.baseline[0][0]);
+  const side = placed.filter((l) => l.region !== "decoration" && sideways(l));
+  const text = placed.filter((l) => l.region !== "decoration" && !sideways(l));
   const decor = placed.filter((l) => l.region === "decoration").sort((a, b) => top(a) - top(b));
   const kinds = columnKinds(text);
   const ordered: Line[] = [];
@@ -154,7 +159,7 @@ export function columnOrder(lines: Line[]): Line[] {
     if (kinds.get(l.id) === "full") { flush(); ordered.push(l); } else block.push(l);
   }
   flush();
-  return [...ordered, ...decor, ...rest].map((l, i) => ({ ...l, order: i }));
+  return [...ordered, ...side, ...decor, ...rest].map((l, i) => ({ ...l, order: i }));
 }
 
 /** Whether the lines are already in column order (same sequence of ids). */

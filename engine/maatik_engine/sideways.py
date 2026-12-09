@@ -1,0 +1,231 @@
+"""Text written sideways (along the margin, as is common in letters), which the line finder
+does not find: it looks for lines across the page, so a block of sideways writing comes out
+as a heap of specks ("decoration") and nothing is read.
+
+- uncovered(): the ink on a page that no line covers, as a share of all the ink, and the
+  areas where it gathers (each a box, as shares of the page).
+- read_area(): one such area cut out, turned a quarter both ways, lines found and read in
+  each turn; the turn that reads best is kept when it finds real lines. The lines come back
+  in the page's own coordinates (baseline along the writing, so it runs up or down the page),
+  marked as margin lines.
+- add_sideways(): all of that for one page: new margin lines added, the specks inside the
+  area that they replace removed. Nothing else on the page changes.
+
+Measured on "Iggerot 2" page 13 (09.12.2026, check_region): the area at 52-80% across and
+22-100% down gave 149 specks as it is, and 31 lines (12 of them longer than 40% of the area)
+turned by 90 degrees.
+"""
+
+from __future__ import annotations
+
+import statistics
+from pathlib import Path
+
+MIN_AREA_INK_LINES = 3.0     # an area is worth reading with at least this many lines' worth of ink
+LONG_LINE = 0.4              # a found line this long (share of the area's width) is a real line
+MIN_LONG_LINES = 2
+MIN_CONFIDENCE = 0.5         # mean confidence of the words read in the turn that is kept
+
+
+def ink_mask(gray):
+    """Ink: darker than Otsu's threshold on the page, a little stricter (numpy array of bool)."""
+    import numpy as np
+
+    hist = np.bincount(gray.ravel(), minlength=256).astype(float)
+    w = np.cumsum(hist)
+    m = np.cumsum(hist * np.arange(256))
+    between = (m[-1] * w - m * w[-1]) ** 2 / np.maximum(w * (w[-1] - w), 1)
+    # The middle of the best thresholds (on a clean two-tone image every value between the
+    # tones is equally good; on a scan this is a single value).
+    best = np.where(between >= between.max() * 0.999)[0]
+    return gray < int(best.mean()) - 10
+
+
+def _lines_mask(lines: list[dict], W: int, H: int, grow: int):
+    import numpy as np
+    from PIL import Image, ImageDraw
+
+    mk = Image.new("L", (W, H), 0)
+    d = ImageDraw.Draw(mk)
+    for l in lines:
+        pts = l.get("boundary") or []
+        if len(pts) >= 3 and l.get("region") != "decoration":
+            d.polygon([tuple(p) for p in pts], fill=255)
+            if grow:
+                d.line([tuple(p) for p in pts] + [tuple(pts[0])], fill=255, width=2 * grow)
+    return np.asarray(mk) > 0
+
+
+def typical_height(lines: list[dict]) -> int:
+    hs = sorted(max(p[1] for p in l["boundary"]) - min(p[1] for p in l["boundary"])
+                for l in lines if len(l.get("boundary") or []) >= 3 and l.get("region") != "decoration")
+    return hs[len(hs) // 2] if hs else 60
+
+
+def uncovered(page: dict, image: Path) -> dict:
+    """{"share": ink no line covers / all ink, "areas": [{"box": [x0, x1, y0, y1] as shares,
+    "ink_lines": ink in it, counted in typical lines' worth}]} (largest first)."""
+    import numpy as np
+    from PIL import Image
+
+    with Image.open(image) as im:
+        gray = np.asarray(im.convert("L"), dtype=np.uint8)
+    H, W = gray.shape
+    ink = ink_mask(gray)
+    lines = page.get("lines", [])
+    th = typical_height(lines)
+    free = ink & ~_lines_mask(lines, W, H, grow=3)
+    total = int(ink.sum()) or 1
+    # Gather the free ink on a coarse grid (cells of half a line), and join neighbouring cells.
+    cell = max(8, th // 2)
+    gh, gw = (H + cell - 1) // cell, (W + cell - 1) // cell
+    pad = np.zeros((gh * cell, gw * cell), dtype=bool)
+    pad[:H, :W] = free
+    counts = pad.reshape(gh, cell, gw, cell).sum(axis=(1, 3))
+    busy = counts > 0.02 * cell * cell
+    seen = np.zeros_like(busy)
+    # ink of one typical line: a line as tall as `th` across a third of the page, 8% inked
+    line_ink = max(1.0, th * W / 3 * 0.08)
+    areas = []
+    for sy in range(gh):
+        for sx in range(gw):
+            if not busy[sy, sx] or seen[sy, sx]:
+                continue
+            stack, cells = [(sy, sx)], []
+            seen[sy, sx] = True
+            while stack:
+                y, x = stack.pop()
+                cells.append((y, x))
+                for dy in (-2, -1, 0, 1, 2):
+                    for dx in (-2, -1, 0, 1, 2):
+                        ny, nx = y + dy, x + dx
+                        if 0 <= ny < gh and 0 <= nx < gw and busy[ny, nx] and not seen[ny, nx]:
+                            seen[ny, nx] = True
+                            stack.append((ny, nx))
+            amount = float(sum(counts[y, x] for y, x in cells))
+            if amount / line_ink < MIN_AREA_INK_LINES:
+                continue
+            ys, xs = [c[0] for c in cells], [c[1] for c in cells]
+            areas.append({"box": [round(min(xs) * cell / W, 4), round(min(1.0, (max(xs) + 1) * cell / W), 4),
+                                  round(min(ys) * cell / H, 4), round(min(1.0, (max(ys) + 1) * cell / H), 4)],
+                          "ink_lines": round(amount / line_ink, 1)})
+    areas.sort(key=lambda a: -a["ink_lines"])
+    return {"share": round(float(free.sum()) / total, 4), "areas": areas, "typical_height": th}
+
+
+def to_page(points, turn: int, cw: int, ch: int, ox: int, oy: int) -> list[list[int]]:
+    """Points found in the area turned by `turn` degrees counter-clockwise (PIL's rotate with
+    expand) back to the page: the area was cw x ch at (ox, oy)."""
+    out = []
+    for X, Y in points:
+        if turn == 90:
+            x, y = cw - Y, X
+        elif turn == 270:
+            x, y = Y, ch - X
+        elif turn == 180:
+            x, y = cw - X, ch - Y
+        else:
+            x, y = X, Y
+        out.append([int(round(x + ox)), int(round(y + oy))])
+    return out
+
+
+def _box_to_page(box, turn, cw, ch, ox, oy):
+    x, y, w, h = box
+    pts = to_page([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], turn, cw, ch, ox, oy)
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)]
+
+
+def read_area(image: Path, box: list[float], model: Path, work: Path, *, model_version: str,
+              threads: int = 2, device: str = "cpu") -> dict:
+    """Cut the area out (with a margin), turn it a quarter each way, find and read lines in
+    each turn, and keep the turn that reads best if it finds real lines. Returns
+    {"turn", "scores", "lines": [page lines, margin, pending]}."""
+    from PIL import Image
+
+    from . import pagejson as pj
+    from .recognize import recognize_page
+
+    work.mkdir(parents=True, exist_ok=True)
+    with Image.open(image) as im:
+        W, H = im.size
+        mx, my = int(0.01 * W), int(0.01 * H)
+        ox, oy = max(0, int(box[0] * W) - mx), max(0, int(box[2] * H) - my)
+        ex, ey = min(W, int(box[1] * W) + mx), min(H, int(box[3] * H) + my)
+        crop = im.convert("RGB").crop((ox, oy, ex, ey))
+    cw, ch = crop.size
+    scores, found = {}, {}
+    for turn in (90, 270):
+        f = work / f"turn{turn}.jpg"
+        crop.rotate(turn, expand=True, fillcolor="white").save(f, quality=95)
+        alto = work / f"turn{turn}.xml"
+        recognize_page(f, alto, model, threads=threads, device=device, pad_strips=False)
+        got = pj.from_kraken_alto(alto.read_text(encoding="utf-8"), f.name, model_version)
+        rw = got["image"]["width"] or 1
+        lines = [l for l in got["lines"] if l.get("region") != "decoration" and l.get("baseline")]
+        long_ = [l for l in lines if (max(p[0] for p in l["baseline"]) - min(p[0] for p in l["baseline"])) / rw >= LONG_LINE]
+        confs = [w["confidence"] for l in long_ for w in l.get("words") or [] if w.get("confidence") is not None]
+        conf = statistics.mean(confs) if confs else 0.0
+        scores[turn] = {"lines": len(lines), "long": len(long_), "confidence": round(conf, 3)}
+        found[turn] = long_
+    best = max(scores, key=lambda t: (scores[t]["long"] >= MIN_LONG_LINES, scores[t]["confidence"], scores[t]["long"]))
+    if scores[best]["long"] < MIN_LONG_LINES or scores[best]["confidence"] < MIN_CONFIDENCE:
+        return {"turn": None, "scores": scores, "lines": []}
+    out = []
+    for l in found[best]:
+        words = [dict(w, box=_box_to_page(w["box"], best, cw, ch, ox, oy)) if w.get("box") else w
+                 for w in l.get("words") or []]
+        out.append(dict(l, region="margin", baseline=to_page(l["baseline"], best, cw, ch, ox, oy),
+                        boundary=to_page(l["boundary"], best, cw, ch, ox, oy), words=words,
+                        status="pending", source="engine"))
+    return {"turn": best, "scores": scores, "lines": out}
+
+
+def _inside(l: dict, box_px: tuple[int, int, int, int]) -> bool:
+    pts = l.get("boundary") or l.get("baseline") or []
+    if not pts:
+        return False
+    cx = sum(p[0] for p in pts) / len(pts)
+    cy = sum(p[1] for p in pts) / len(pts)
+    x0, x1, y0, y1 = box_px
+    return x0 <= cx <= x1 and y0 <= cy <= y1
+
+
+def add_sideways(page: dict, image: Path, model: Path, work: Path, *, model_version: str,
+                 threads: int = 2, device: str = "cpu", max_areas: int = 3) -> dict:
+    """Read the sideways writing on a page and add it as margin lines, in place. The specks
+    (engine "decoration" lines nobody touched) inside an area that was read are removed:
+    they were bits of that writing. Returns a report (numbers only)."""
+    from . import pagejson as pj
+
+    W, H = page["image"]["width"], page["image"]["height"]
+    unc = uncovered(page, image)
+    report = {"uncovered_share": unc["share"], "areas": [], "added": 0, "specks_removed": 0}
+    new_lines, drop = [], set()
+    for k, a in enumerate(unc["areas"][:max_areas]):
+        r = read_area(image, a["box"], model, work / f"area{k}", model_version=model_version,
+                      threads=threads, device=device)
+        report["areas"].append({"box": a["box"], "ink_lines": a["ink_lines"], "turn": r["turn"], "scores": r["scores"],
+                                "lines": len(r["lines"])})
+        if not r["lines"]:
+            continue
+        x0, x1, y0, y1 = a["box"]
+        box_px = (int(x0 * W), int(x1 * W), int(y0 * H), int(y1 * H))
+        drop |= {l["id"] for l in page["lines"] if l.get("region") == "decoration" and l.get("source") == "engine"
+                 and l.get("status") == "pending" and _inside(l, box_px)}
+        new_lines += r["lines"]
+    if not new_lines:
+        return report
+    report["specks_removed"] = len(drop)
+    kept = [l for l in page["lines"] if l["id"] not in drop]
+    taken = {l["id"] for l in kept}
+    for l in new_lines:
+        while l["id"] in taken:
+            l["id"] = pj.new_line_id()
+        taken.add(l["id"])
+    from .layout import reading_order
+
+    page["lines"] = reading_order(kept + new_lines)
+    report["added"] = len(new_lines)
+    return report

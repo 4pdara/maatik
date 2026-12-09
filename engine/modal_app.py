@@ -271,6 +271,10 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
             if _page_is_untouched(current):
                 new = pj.from_kraken_alto((pages / alto_name).read_text(encoding="utf-8"),
                                           img.name, model_version)
+                try:
+                    summary["sideways"] = _read_sideways_into(new, img, weights, model_version)
+                except Exception as e:  # noqa: BLE001 - the page itself is fine; note and go on
+                    summary["sideways"] = {"error": str(e)[:300]}
                 if current:
                     new["revision"] = current["revision"] + 1
                 _write_json(page_json, new)
@@ -289,6 +293,63 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
         _log_run(slug, record)
         volume.commit()
     return record
+
+
+SIDEWAYS_FROM_SHARE = 0.08  # read sideways writing only when this share of the ink is in no line
+
+
+def _read_sideways_into(page: dict, img: Path, weights: Path, model_version: str) -> dict:
+    """Sideways writing on a page (maatik_engine/sideways.py): margin lines added in place when
+    much of the ink is in no line and a turned cut-out reads as real lines."""
+    import tempfile
+
+    from maatik_engine import sideways
+
+    unc = sideways.uncovered(page, img)
+    if unc["share"] < SIDEWAYS_FROM_SHARE or not unc["areas"]:
+        return {"uncovered_share": unc["share"], "added": 0}
+    with tempfile.TemporaryDirectory() as tmp:
+        return sideways.add_sideways(page, img, weights, Path(tmp), model_version=model_version,
+                                     threads=int(WORKER_CPU))
+
+
+@app.function(volumes={DATA.as_posix(): volume}, cpu=WORKER_CPU, memory=WORKER_MEMORY_MIB, timeout=900)
+def read_sideways(slug: str, page: int, started_by: str | None = None) -> dict:
+    """Read the sideways writing on a page that was already recognised (and maybe proofread):
+    only margin lines are added and the specks they replace removed; every other line stays.
+    A page marked "lines found right" loses the mark when lines are added: it needs a look."""
+    t0 = time.monotonic()
+    volume.reload()
+    path = _page_dir(slug) / f"{page:04d}.json"
+    current = _read_json(path)
+    if current is None:
+        raise FileNotFoundError("page not recognised yet")
+    weights, model_version = _active_weights(slug)
+    img = _page_dir(slug) / current["image"]["file"]
+    record = {"kind": "read-sideways", "slug": slug, "page": page, "model": model_version, "started_by": started_by,
+              "started_at": datetime.now(timezone.utc).isoformat()}
+    try:
+        report = _read_sideways_into(current, img, weights, model_version)
+        if report.get("added"):
+            volume.reload()
+            latest = _read_json(path)
+            if latest["revision"] != current["revision"]:
+                return {"status": "conflict", "report": report}
+            current["revision"] += 1
+            if current.get("layout_checked"):
+                current["layout_checked"] = None
+                report["layout_mark_cleared"] = True
+            _write_json(path, current)
+        record.update(status="ok", report=report)
+    except Exception as e:  # noqa: BLE001
+        record.update(status="failed", error=str(e)[:2000])
+        raise
+    finally:
+        seconds = round(time.monotonic() - t0, 2)
+        record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds))
+        _log_run(slug, record)
+        volume.commit()
+    return {"status": "ok", "report": report, "revision": current["revision"]}
 
 
 def _active_weights(slug: str) -> tuple[Path, str]:
@@ -1624,6 +1685,14 @@ def api():
         if revisions:
             volume.commit()
         return {"lines_changed": lines_changed, "pages_changed": len(revisions), "revisions": revisions}
+
+    @web.post("/v1/manuscripts/{slug}/pages/{page}/sideways")
+    def start_sideways(slug: str, page: int, request: Request):
+        """Read the writing that runs sideways on a page (a job, like recognition)."""
+        check(slug, page)
+        call = read_sideways.spawn(slug, page, actor(request))
+        log(request, "read_sideways", slug=slug, page=page)
+        return {"job_id": call.object_id}
 
     @web.post("/v1/manuscripts/{slug}/pages/{page}/reading-order")
     def fix_reading_order(slug: str, page: int):

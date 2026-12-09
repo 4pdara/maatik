@@ -113,7 +113,14 @@ def reading_baseline(baseline: list) -> list:
     along the baseline from its first point, so a baseline written right to left gives a
     mirrored line, read as nothing or as nonsense (all 16 such lines, 09.12.2026)."""
     pts = [list(p) for p in baseline]
-    return pts[::-1] if len(pts) >= 2 and pts[0][0] > pts[-1][0] else pts
+    if len(pts) < 2:
+        return pts
+    dx, dy = pts[-1][0] - pts[0][0], pts[-1][1] - pts[0][1]
+    # A line written up or down the page (sideways writing, read from a turned cut-out) keeps
+    # its direction: it runs the way the writing goes.
+    if abs(dy) > abs(dx):
+        return pts
+    return pts[::-1] if dx < 0 else pts
 
 
 def rect_geometry(line: dict, x0: float, y0: float, x1: float, y1: float, width: int, height: int) -> dict:

@@ -153,10 +153,13 @@ def add_scores(rows: list[dict]) -> dict:
 
 # --- which pages ---------------------------------------------------------------------------
 
+UNCOVERED_MAX = 0.10  # a marked page with more of its ink in no line is not right after all
+
+
 def pages_for_training(ms_root: Path, holdout: list[str]) -> tuple[list[tuple], list[tuple]]:
     """(train, test): (slug, page number) of the marked pages of the manuscripts that may teach
     a shared model. Test: the manuscript's test pages, and every marked page of the holdout."""
-    train, test = [], []
+    train, test, skipped = [], [], []
     for d in sorted(ms_root.iterdir()):
         mf = d / "manuscript.json"
         if not mf.exists():
@@ -170,7 +173,15 @@ def pages_for_training(ms_root: Path, holdout: list[str]) -> tuple[list[tuple], 
             if not isinstance(page, dict) or not page.get("layout_checked") or not training_lines(page):
                 continue
             n = int(p.stem)
+            # A page marked right whose lines leave much ink out (e.g. sideways writing in the
+            # margin, Iggerot 2 page 13: 26.7%) would teach the line finder to skip writing.
+            from .sideways import uncovered
+
+            if uncovered(page, d / "pages" / page["image"]["file"])["share"] > UNCOVERED_MAX:
+                skipped.append((d.name, n))
+                continue
             (test if d.name in holdout or n in tests else train).append((d.name, n))
+    pages_for_training.skipped = skipped
     return train, test
 
 
@@ -299,7 +310,8 @@ def train(ms_root: Path, models_root: Path, holdout: list[str], *, epochs: int =
     metrics = {
         "layer": SEG_LAYER, "version": version, "trained_from": f"{SEG_LAYER}:{registry(models_root).get(SEG_LAYER, {}).get('active')}" if current else "kraken:blla",
         "created_at": datetime.now(timezone.utc).isoformat(), "started_by": started_by,
-        "holdout": holdout, "train_pages": len(fit), "val_pages": len(val), "test_pages": len(test_pages),
+        "holdout": holdout, "skipped_pages_ink_outside_lines": getattr(pages_for_training, "skipped", []),
+        "train_pages": len(fit), "val_pages": len(val), "test_pages": len(test_pages),
         "train_lines": None, "exit_code": proc.returncode, "weights": weights.name if weights else None,
         "train_seconds": train_seconds, "before": before, "after": after, "promoted": better,
         "settings": {"epochs": epochs, "min_epochs": min_epochs, "lag": lag, "augment": True, "device": device},

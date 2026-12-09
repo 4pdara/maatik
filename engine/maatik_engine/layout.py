@@ -116,6 +116,12 @@ def furniture_kinds(lines: list[dict]) -> dict[str, str]:
     return out
 
 
+def is_sideways(line: dict) -> bool:
+    """A line written up or down the page: its baseline runs more down than across."""
+    b = line.get("baseline") or []
+    return len(b) >= 2 and abs(b[-1][1] - b[0][1]) > abs(b[-1][0] - b[0][0])
+
+
 def reading_order(lines: list[dict]) -> list[dict]:
     """Return the lines in reading order with their "order" field renumbered.
 
@@ -127,9 +133,12 @@ def reading_order(lines: list[dict]) -> list[dict]:
     rest = [l for l in lines if l not in placed]
     # Specks and stray marks (region "decoration") neither decide the columns nor come first:
     # they go after the text, top to bottom.
-    text = [l for l in placed if l.get("region") != "decoration"]
+    # Lines written up or down the page (sideways writing in a margin) come after the text,
+    # in the order they already have; they neither decide the columns nor break them.
+    sideways = [l for l in placed if l.get("region") != "decoration" and is_sideways(l)]
+    text = [l for l in placed if l.get("region") != "decoration" and not is_sideways(l)]
     decor = sorted((l for l in placed if l.get("region") == "decoration"), key=lambda l: min(p[1] for p in l["baseline"]))
-    ordered = column_order(text) + decor + rest
+    ordered = column_order(text) + sideways + decor + rest
     for i, l in enumerate(ordered):
         l["order"] = i
     return ordered
