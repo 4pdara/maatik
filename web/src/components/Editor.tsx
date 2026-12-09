@@ -892,7 +892,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         <div className="m-0 grid gap-1.5 border-2 border-danger bg-[rgba(155,44,31,0.07)] px-3 py-2.5 text-[15px]" role="alert">
           <strong className="text-[16.5px] text-danger">השיבוץ של התעתוק בעמוד הזה זז</strong>
           <span>
-            ב-<span className="num">{suspectIds.length}</span> מתוך <span className="num">{mainCount}</span> שורות הטקסט רחוק מאוד ממה שהמודל קרא
+            ב-<span className="num">{suspectIds.length}</span> מתוך <span className="num">{mainCount}</span> שורות התעתוק לא מתאים למה שהמודל קרא
             (שורות <span className="num">{suspectIds.map((id) => lines.findIndex((l) => l.id === id) + 1).join(", ")}</span>).
             זו לא טעות בשורה אחת: כנראה החלוקה של התעתוק לשורות או לעמודים לא מתאימה לעמוד. אל תאשר שורות לפני שזה מסודר.
           </span>
@@ -1292,7 +1292,9 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef, 
                 <span className="num text-end text-[15px] text-muted">{i + 1}</span>
                 <span className="font-text text-[19px] leading-[33px] [overflow-wrap:anywhere]">
                   {l.region !== "main" && <span className="chip me-2 align-middle">{REGION_LABEL[l.region]}</span>}
-                  {suspectPlacement(l) && <span className="chip me-2 align-middle border-danger text-danger" title="הטקסט רחוק מאוד ממה שהמודל קרא בשורה הזו: כנראה טקסט של שורה אחרת.">שיבוץ חשוד</span>}
+                  {suspectPlacement(l) && (l.unplaced
+                    ? <span className="chip me-2 align-middle border-danger text-danger" title="הטקסט שהתעתוק נתן לשורה הזו היה של שורה אחרת, ולכן לא נכנס. מוצג מה שהמודל קרא.">לא נמצא בתעתוק</span>
+                    : <span className="chip me-2 align-middle border-danger text-danger" title="הטקסט רחוק מאוד ממה שהמודל קרא בשורה הזו: כנראה טקסט של שורה אחרת.">שיבוץ חשוד</span>)}
                   {l.likely && l.status !== "approved" && !suspectPlacement(l) && <span className="chip me-2 align-middle" title="מהתעתוק, בין שתי שורות ודאיות: כנראה נכון. מומלץ להעיף מבט ולאשר.">כנראה נכון</span>}
                   <MarkedText line={l} />
                   {showModel && <ModelReading line={l} compact />}

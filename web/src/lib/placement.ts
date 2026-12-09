@@ -36,6 +36,7 @@ export const PAGE_OFF_LINES = 3;
 export const PAGE_OFF_SHARE = 0.15;
 export function suspectPlacement(l: Line): boolean {
   if (l.status === "approved" || l.source !== "engine" || l.region !== "main") return false;
+  if (l.unplaced) return true;
   if ((l.text ?? "").replace(/\s/g, "").length < 6 || (l.engine_text ?? "").replace(/\s/g, "").length < 6) return false;
   const d = textVsReading(l);
   return d !== null && d >= SUSPECT_FROM;

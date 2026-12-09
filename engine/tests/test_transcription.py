@@ -373,3 +373,33 @@ def test_paragraphs_on_no_scan_are_suggested_for_leaving_out():
     paras = rep["transcription"]["paragraphs"]
     assert [p["suggest_skip"] for p in paras] == [True, False, False, False]
     assert paras[0]["on_pages"] < 53 <= min(p["on_pages"] for p in paras[1:])
+
+
+def test_two_columns_read_across_get_each_its_own_text():
+    """A poem beside its commentary: the engine reads one line of each in turn, the file has
+    the poem's stanza, then the commentary on it (Birdugo, 09.12.2026)."""
+    poem = [" ".join(_words(500 + i, 6)) for i in range(8)]
+    comm = [" ".join(_words(600 + i, 6)) for i in range(8)]
+    truth = "\n".join([" ".join(poem[:4]), " ".join(comm[:4]), " ".join(poem[4:]), " ".join(comm[4:])])
+    ls = []
+    for i in range(8):
+        ls.append(line(2 * i, _noisy(poem[i], i), 100 + 60 * i, 600, 950))
+        ls.append(line(2 * i + 1, _noisy(comm[i], 50 + i), 100 + 60 * i, 100, 500))
+    pages = [(1, page(ls))]
+    tr.apply(pages, truth)
+    got = {l["id"]: l["text"] for l in pages[0][1]["lines"]}
+    for i in range(8):
+        assert got[ls[2 * i]["id"]] == poem[i]
+        assert got[ls[2 * i + 1]["id"]] == comm[i]
+
+
+def test_a_line_whose_chunk_is_another_lines_text_keeps_its_reading():
+    from maatik_engine.align import LineMatch
+
+    l = line(0, "אחר קריאת התורה יכין כל אדם", 100)
+    info = {"lines": 0, "approved": 0, "suggested": 0, "unmatched": 0, "changed": 0}
+    tr._assign(l, LineMatch(0, "לקיים מצות עשה של תקיעת שופר", 0.2, False, False, False), info)
+    assert l["text"] == l["engine_text"] and l["status"] == "pending" and l["unplaced"]
+    assert info["unplaced"] == 1
+    tr._assign(l, LineMatch(0, "אחר קריאת התורה יכין כל אדם", 0.0, True, True, True), info)
+    assert l["status"] == "approved" and "unplaced" not in l

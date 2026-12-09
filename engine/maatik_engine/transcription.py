@@ -26,6 +26,7 @@ import re
 import unicodedata
 from datetime import datetime, timezone
 
+from . import placement
 from .align import align_lines, prepare_transcription
 from .layout import furniture_kinds
 from .metrics import normalize, score
@@ -375,6 +376,124 @@ def _block_order(lines: list[tuple[int, dict]], texts: list[str], main: str) -> 
     return [k for _, a, b in sorted(key) for k in range(a, b)]
 
 
+def _line_positions(texts: list[str], main: str) -> list[int | None]:
+    """Where each line's text starts in the transcription (None: too short, or not found well)."""
+    from rapidfuzz import fuzz
+
+    pos: list[int | None] = []
+    for t in texts:
+        t = normalize(t)
+        if len(t.replace(" ", "")) < _LINE_LETTERS:
+            pos.append(None)
+            continue
+        al = fuzz.partial_ratio_alignment(t, main)
+        pos.append(al.dest_start if al.score >= _BLOCK_SCORE else None)
+    return pos
+
+
+def _breaks(seq: list[int], pos: list[int | None], texts: list[str]) -> int:
+    """How many times, going down `seq`, a placed line's text is not right after the one before."""
+    out, prev = 0, None
+    for k in seq:
+        if pos[k] is None:
+            continue
+        if prev is not None:
+            gap = pos[k] - pos[prev]
+            if not 0 <= gap <= 2 * (len(normalize(texts[prev])) + 1) + 60:
+                out += 1
+        prev = k
+    return out
+
+
+def _xspan(l: dict) -> tuple[float, float]:
+    xs = [p[0] for p in (l.get("boundary") or l["baseline"])]
+    return min(xs), max(xs)
+
+
+def _by_columns(seq: list[int], page_lines: list[dict], share: float = 0.6) -> list[int]:
+    """`seq` (one page's lines, in the page's order) column by column: each line joins the
+    nearest line above it that shares most of its width both ways (`share` of each), so a
+    column of a poem, the commentary beside it, and each half of a two-page scan make separate
+    chains, and a full-width line does not join a narrow one. Chains keep their inner order
+    and come in the order they start."""
+    top = [min(p[1] for p in l["baseline"]) for l in page_lines]
+    span = [_xspan(l) for l in page_lines]
+    chain = list(range(len(page_lines)))
+    for a in range(len(page_lines)):
+        best = None
+        for b in range(len(page_lines)):
+            if b == a or top[b] >= top[a]:
+                continue
+            over = min(span[a][1], span[b][1]) - max(span[a][0], span[b][0])
+            wa, wb = span[a][1] - span[a][0], span[b][1] - span[b][0]
+            if over >= share * max(wa, 1) and over >= share * max(wb, 1) and (best is None or top[b] > top[best]):
+                best = b
+        if best is not None:
+            chain[a] = chain[best] if best < a else chain[a]
+            if best > a:  # the line above comes later in the page's order: join it to this chain
+                chain[best] = chain[a]
+    # Resolve chains to their root (a line's chain is the chain of the line it joined).
+    def root(k):
+        while chain[k] != k:
+            k = chain[k]
+        return k
+    groups: dict[int, list[int]] = {}
+    for k in range(len(page_lines)):
+        groups.setdefault(root(k), []).append(k)
+    ordered = sorted(groups.values(), key=lambda g: g[0])
+    return [seq[k] for g in ordered for k in g]
+
+
+def _by_file(chained: list[int], pos: list[int | None], texts: list[str]) -> list[int]:
+    """One page's lines (given column by column) in the order of their text in the file: each
+    line the transcription has in full (its reading found there, `pos`) goes where its text
+    is; a line it could not find stays right after the line before it in its column. A found
+    line whose place disagrees with both neighbours of its column, while they agree with each
+    other, was found in the wrong place (a phrase that comes twice) and is treated as not found."""
+    near = lambda a, b: pos[a] is not None and pos[b] is not None and 0 <= pos[b] - pos[a] <= 2 * (len(normalize(texts[a])) + 1) + 400
+    placed = [k for k in chained if pos[k] is not None]
+    trust = {k: True for k in placed}
+    for x, k in enumerate(placed[1:-1], 1):
+        a, b = placed[x - 1], placed[x + 1]
+        if near(a, b) and not (near(a, k) and near(k, b)):
+            trust[k] = False
+    key: dict[int, float] = {}
+    last = None
+    for k in chained:
+        if pos[k] is not None and trust[k]:
+            last = float(pos[k])
+        else:
+            last = (last if last is not None else -1.0) + 1e-3
+        key[k] = last
+    return sorted(chained, key=lambda k: key[k])
+
+
+def _column_first(lines: list[tuple[int, dict]], texts: list[str], main: str) -> list[int]:
+    """Pages with two columns side by side (a poem and its commentary, say) are read by the
+    engine line by line across both, so their lines alternate between two places in the
+    transcription and the split puts one column's text on the other's lines (Birdugo, 09.12.2026).
+    Per page, the lines are put column by column (layout.column_order) when that makes the text
+    follow the lines better: fewer places where the next line's text is elsewhere in the file.
+    Returns indexes into `lines`; each page keeps its place."""
+    if len(lines) < 4:
+        return list(range(len(lines)))
+    pos = _line_positions(texts, main)
+    out: list[int] = []
+    i = 0
+    while i < len(lines):
+        j = i
+        while j < len(lines) and lines[j][0] == lines[i][0]:
+            j += 1
+        seq = list(range(i, j))
+        if j - i >= 6:
+            alt = _by_file(_by_columns(seq, [lines[k][1] for k in seq]), pos, texts)
+            if _breaks(alt, pos, texts) + 2 <= _breaks(seq, pos, texts):
+                seq = alt
+        out.extend(seq)
+        i = j
+    return out
+
+
 def _ends_on_edge_pages(order: list[tuple[int, dict]], first: int, last: int, how: dict,
                         where: list[dict]) -> tuple[int, int, dict]:
     """A start or end found by the text (not marked) counts only on the first or last page that
@@ -491,6 +610,7 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
     away = [(n, l) for n, l in order[first:last + 1] if n in absent]
     inside = [(n, l) for n, l in order[first:last + 1] if n not in absent]
     # Parts of pages the file has in another order (e.g. the bottom of a page before its top).
+    inside = [inside[k] for k in _column_first(inside, [anchor(l) for _, l in inside], main)] if inside else inside
     inside = [inside[k] for k in _block_order(inside, [anchor(l) for _, l in inside], main)] if inside else inside
     # Lines at the edge of a page in the middle of the file whose text is not in it.
     edge = _edge_lines_not_in_file(inside, [anchor(l) for _, l in inside], main) if inside else set()
@@ -598,6 +718,7 @@ def realign_page(pages: list[tuple[int, dict]], text: str, target: int,
     first, last, _ = _ends_on_edge_pages(order, first, last, how, where)
     absent = {w["page"] for w in where if w.get("absent")} - ({order[first][0], order[last][0]} if order else set())
     inside = [(n, l) for n, l in order[first:last + 1] if n not in absent]
+    inside = [inside[k] for k in _column_first(inside, [anchor(n, l) for n, l in inside], main)] if inside else inside
     inside = [inside[k] for k in _block_order(inside, [anchor(n, l) for n, l in inside], main)] if inside else inside
     edge = _edge_lines_not_in_file(inside, [anchor(n, l) for n, l in inside], main) if inside else set()
     edge_lines = [x for k, x in enumerate(inside) if k in edge]
@@ -681,7 +802,16 @@ def _assign(l: dict, m, info: dict) -> None:
     info["lines"] += 1
     before = (l["text"], l["status"])
     seen = normalize(l.get("engine_text") or l["text"])
-    if not m.text or len(m.text) > MAX_STRETCH * max(len(seen), 8):
+    l.pop("unplaced", None)
+    if m.text and l["source"] == "engine" and l.get("engine_text") and placement.far(m.text, l["engine_text"]):
+        # The chunk is very far from what the engine read here: text of another line (the
+        # split slipped, or the file has this place in another order). What the engine read
+        # is a better start than another line's text; the line is flagged for the editor.
+        info["unmatched"] += 1
+        info["unplaced"] = info.get("unplaced", 0) + 1
+        l["text"], l["status"], l["unplaced"] = l["engine_text"], "pending", True
+        l.pop("likely", None)
+    elif not m.text or len(m.text) > MAX_STRETCH * max(len(seen), 8):
         info["unmatched"] += 1
         if l["source"] == "engine" and l.get("engine_text"):
             l["text"], l["status"] = l["engine_text"], "pending"

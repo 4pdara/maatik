@@ -25,13 +25,22 @@ def _norm(s: str) -> str:
     return re.sub(r"\s+", " ", unicodedata.normalize("NFC", s or "").translate(_Q)).strip()
 
 
-def suspect(line: dict) -> bool:
-    if line.get("status") == "approved" or line.get("source") != "engine" or line.get("region") != "main":
-        return False
-    t, e = _norm(line.get("text") or ""), _norm(line.get("engine_text") or "")
+def far(text: str, reading: str) -> bool:
+    """Is `text` very far from what the engine read (both long enough to tell)?"""
+    t, e = _norm(text), _norm(reading)
     if len(t.replace(" ", "")) < 6 or len(e.replace(" ", "")) < 6:
         return False
     return edit_distance(e, t) / max(len(t), len(e)) >= SUSPECT_FROM
+
+
+def suspect(line: dict) -> bool:
+    """A waiting line whose text is very far from what the engine read on it, or whose text the
+    split held back for that reason (`unplaced`: it shows what the engine read)."""
+    if line.get("status") == "approved" or line.get("source") != "engine" or line.get("region") != "main":
+        return False
+    if line.get("unplaced"):
+        return True
+    return far(line.get("text") or "", line.get("engine_text") or "")
 
 
 def page_report(page: dict | None) -> dict:

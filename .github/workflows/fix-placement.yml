@@ -1,0 +1,32 @@
+name: fix-placement
+
+# Split a manuscript's transcription again with the current alignment; fixes only waiting
+# lines that hold another line's text (engine/scripts/fix_placement.py).
+
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        required: true
+      dry_run:
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/fix_placement.py --slug "${{ inputs.slug }}" ${{ inputs.dry_run && '--dry-run' || '' }}
