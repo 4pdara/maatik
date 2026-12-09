@@ -1,0 +1,27 @@
+name: show-seg-log
+
+# Read-only: the end of a line-finder training log (engine/scripts/show_seg_log.py).
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        default: "v2"
+
+permissions:
+  contents: read
+
+jobs:
+  show:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/show_seg_log.py --version "${{ inputs.version }}"
