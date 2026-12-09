@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ScanLine, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
-import { acrossColumns, addArea, clampPoint, columnGap, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
+import { acrossColumns, isTwoColumns, addArea, clampPoint, columnGap, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { alignScanToRow, useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, PageSummary, Point, Region } from "@/lib/types";
@@ -767,7 +767,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const label = manuscript.page_labels[String(pageNo)];
   const isTest = manuscript.split?.test.includes(pageNo) ?? false;
   const kinds = useMemo(() => columnKinds(lines), [lines]);
-  const twoColumns = [...kinds.values()].includes("L") && [...kinds.values()].includes("R");
+  // A page number or a heading off to one side is not a second column.
+  const twoColumns = useMemo(() => isTwoColumns(lines), [lines]);
   // Lines cut in pieces by a window in the writing (a gap inside the line).
   const windows = useMemo(() => (page ? windowGroups(lines, page.image.width) : []), [lines, page]);
   const gutter = useMemo(() => (page ? columnGap(lines, page.image.width) : null), [lines, page]);

@@ -98,6 +98,36 @@ def _overlap(t: list, p: list, tol: float, step: float = 4.0) -> float:
     return (hi - lo) * near / n
 
 
+def _tolerance(true_lines: list[dict]) -> float:
+    """How far (in y) two baselines may be and still be the same line: under half a line's
+    height, and under 0.4 of the spacing between the lines (on dense pages the outlines are
+    taller than the spacing, and a line found between two rows would count as both)."""
+    T = [l for l in true_lines if len(l.get("baseline") or []) >= 2]
+    hs = sorted(max(p[1] for p in l["boundary"]) - min(p[1] for p in l["boundary"])
+                for l in T if len(l.get("boundary") or []) >= 3)
+    tol = 0.45 * (hs[len(hs) // 2] if hs else 60)
+    ys = [sum(p[1] for p in l["baseline"]) / len(l["baseline"]) for l in T]
+    spans = [_span(l["baseline"]) for l in T]
+    gaps = []
+    for i in range(len(T)):
+        best = None
+        for k in range(len(T)):
+            if k == i:
+                continue
+            lo, hi = max(spans[i][0], spans[k][0]), min(spans[i][1], spans[k][1])
+            shorter = min(spans[i][1] - spans[i][0], spans[k][1] - spans[k][0]) or 1
+            if hi - lo >= 0.3 * shorter:
+                d = abs(ys[i] - ys[k])
+                if d > 0 and (best is None or d < best):
+                    best = d
+        if best is not None:
+            gaps.append(best)
+    if gaps:
+        gaps.sort()
+        tol = min(tol, 0.4 * gaps[len(gaps) // 2])
+    return tol
+
+
 def line_scores(true_lines: list[dict], found: list[dict]) -> dict:
     """Each fixed line (true_lines) gets one verdict, the first that holds:
     missing (no found line covers 30% of it), merged (the found line that covers it also
@@ -107,9 +137,7 @@ def line_scores(true_lines: list[dict], found: list[dict]) -> dict:
     length) are "extra" (a line where there is none, e.g. a speck)."""
     T = [l["baseline"] for l in true_lines if len(l.get("baseline") or []) >= 2]
     P = [l["baseline"] for l in found if len(l.get("baseline") or []) >= 2]
-    hs = sorted(max(p[1] for p in l["boundary"]) - min(p[1] for p in l["boundary"])
-                for l in true_lines if len(l.get("boundary") or []) >= 3)
-    tol = 0.45 * (hs[len(hs) // 2] if hs else 60)
+    tol = _tolerance(true_lines)
     out = {"lines": len(T), "right": 0, "cut": 0, "merged": 0, "split": 0, "missing": 0,
            "found": len(P), "extra": 0, "coverage": []}
     if not T:
@@ -151,7 +179,7 @@ def merge_kinds(true_lines: list[dict], found: list[dict]) -> dict:
     hs = sorted(max(p[1] for p in l["boundary"]) - min(p[1] for p in l["boundary"])
                 for l in T if len(l.get("boundary") or []) >= 3)
     th = hs[len(hs) // 2] if hs else 60
-    tol = 0.45 * th
+    tol = _tolerance(T)
     tlen = [max(_span(l["baseline"])[1] - _span(l["baseline"])[0], 1.0) for l in T]
     ov = [[_overlap(l["baseline"], p, tol) for p in P] for l in T]
     ymean = [sum(p[1] for p in l["baseline"]) / len(l["baseline"]) for l in T]

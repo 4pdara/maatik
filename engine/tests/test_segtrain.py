@@ -31,3 +31,16 @@ def test_alto_skips_decoration_and_regions():
 def test_add_scores():
     t = add_scores([line_scores([line(0, 100, 50)], [line(0, 100, 50)])])
     assert t["right_share"] == 1.0 and t["pages"] == 1
+
+
+def test_dense_page_a_line_between_two_rows_is_not_both():
+    # Lines 50 apart with outlines 90 tall (dense writing): a found line exactly on each row is
+    # right, and a found line half-way between two rows matches neither.
+    true = [{"id": f"t{i}", "region": "main", "baseline": [[100, 100 + 50 * i], [1000, 100 + 50 * i]],
+             "boundary": [[100, 30 + 50 * i], [1000, 30 + 50 * i], [1000, 120 + 50 * i], [100, 120 + 50 * i]]}
+            for i in range(6)]
+    on_rows = [dict(t) for t in true]
+    assert line_scores(true, on_rows)["right"] == 6
+    between = [dict(true[0], baseline=[[100, 125], [1000, 125]])]
+    s = line_scores(true[:2], between)
+    assert s["merged"] == 0 and s["missing"] == 2
