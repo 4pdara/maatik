@@ -39,6 +39,6 @@ jobs:
           while read -r args; do
             [ -z "$args" ] && continue
             echo "=== $args"
-            modal run experiments/ai_options/app.py $args || rc=1
+            modal run experiments/ai_options/app.py $args < /dev/null || rc=1
           done < experiments/ai_options/run.txt
           exit $rc
