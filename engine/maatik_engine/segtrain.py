@@ -276,8 +276,11 @@ def train(ms_root: Path, models_root: Path, holdout: list[str], *, epochs: int =
         val = files[3::6]
         fit = [f for f in files if f not in val]
         (out / "eval_files.txt").write_text("\n".join(map(str, val)) + "\n", encoding="utf-8")
+        # No "-bl": in kraken 7.2 it reaches the model as the string "False" and setup fails
+        # (KeyError: 'False', blla.py:599, reproduced 09.12.2026). Without it the baseline
+        # location stays the model's own (blla: baseline), as wanted.
         cmd = ["ketos", "-d", device, "--threads", str(threads), "--workers", str(workers),
-               "segtrain", "-f", "alto", "-i", str(start), "--resize", "union", "-bl",
+               "segtrain", "-f", "alto", "-i", str(start), "--resize", "union",
                "-q", "early", "--min-epochs", str(min_epochs), "--lag", str(lag), "-N", str(epochs),
                "--augment", "-o", str(out), "-e", str(out / "eval_files.txt"), *map(str, fit)]
         t1 = time.monotonic()
