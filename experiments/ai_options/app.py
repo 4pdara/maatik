@@ -777,6 +777,152 @@ def gemini(max_lines: int, per_ms: int, seed: int = 7, provider: str = "gemini")
     return out
 
 
+PROMPT_CHECK = """This image shows {n} consecutive lines of a handwritten Hebrew manuscript (rabbinic, 18th to 20th century), top to bottom.
+A proofreader typed these lines (line 1 is the top line in the image):
+{lines}
+Check the typed text against the image, the way a second proofreader would before the work is delivered. Report only real mismatches: a word that is missing, a word that is not in the image, a word that is written differently in the image, or a typed line that belongs to another line. Ignore punctuation, and do not report spelling or abbreviation choices that copy the manuscript as written. If a line matches, do not list it. Be precise: list a line only when you can see the mismatch in the image."""
+
+SCHEMA_CHECK = {"type": "object", "properties": {"problems": {"type": "array", "items": {
+    "type": "object", "properties": {"line": {"type": "integer"}, "typed": {"type": "string"},
+                                     "in_image": {"type": "string"}, "kind": {"type": "string"}},
+    "required": ["line", "typed", "in_image", "kind"]}}}, "required": ["problems"]}
+
+
+def _plant(lines: list[str], rnd: random.Random, pool: list[str]) -> tuple[list[str], dict[int, str]]:
+    """About half of the lines get one known error: a word dropped, a word changed to a word from
+    elsewhere in the manuscript, a word doubled, or the text of the next line. Returns the new
+    lines and {index: kind}."""
+    out, planted = list(lines), {}
+    idx = [k for k, t in enumerate(lines) if len(t.split()) >= 4]
+    rnd.shuffle(idx)
+    for k in idx[: max(1, len(lines) // 2)]:
+        ws = out[k].split()
+        kind = rnd.choice(["drop", "swap", "double", "other_line"])
+        j = rnd.randrange(1, len(ws) - 1)
+        if kind == "drop":
+            ws.pop(j)
+        elif kind == "swap":
+            ws[j] = rnd.choice([w for w in pool if _n(w) != _n(ws[j])])
+        elif kind == "double":
+            ws.insert(j, ws[j])
+        else:
+            other = [m for m in range(len(lines)) if m != k and abs(m - k) <= 2]
+            ws = lines[rnd.choice(other)].split()
+        out[k], planted[k] = " ".join(ws), kind
+    return out, planted
+
+
+def _band(img_path: Path, boundaries: list[list], pad: int = 16) -> bytes:
+    import io
+
+    from PIL import Image
+
+    xs = [p[0] for b in boundaries for p in b]
+    ys = [p[1] for b in boundaries for p in b]
+    with Image.open(img_path) as im:
+        im = im.convert("RGB")
+        c = im.crop((max(0, min(xs) - pad), max(0, min(ys) - pad), min(im.width, max(xs) + pad), min(im.height, max(ys) + pad)))
+        if c.width > 1900:
+            c = c.resize((1900, max(1, round(c.height * 1900 / c.width))))
+        b = io.BytesIO()
+        c.save(b, "JPEG", quality=90)
+        return b.getvalue()
+
+
+@app.function(image=remark_image, volumes={DATA.as_posix(): volume}, cpu=2.0, memory=4096,
+              timeout=3600, secrets=[claude_secret])
+def proofcheck(bands: int, per_band: int = 6, seed: int = 11) -> dict:
+    """A last check before delivery: Claude gets a band of approved lines (the image) and their
+    text, with known errors planted in about half of them, and lists the lines that do not match.
+    Measured: planted errors found (per kind), and lines flagged that had no planted error (false
+    alarms, or a real slip in the approved text). Nothing is written to any page; the replies are
+    kept in the experiment folder; the log gets numbers."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from maatik_engine.placement import far
+
+    if not _os.environ.get("ANTHROPIC_API_KEY"):
+        raise ValueError("ANTHROPIC_API_KEY is not set (GitHub secret)")
+    rnd = random.Random(seed)
+    jobs = []
+    for d in sorted((DATA / "manuscripts").iterdir()):
+        man = _json(d / "manuscript.json")
+        if not man or d.name.startswith("synthetic") or man.get("same_as"):
+            continue
+        runs = []
+        for f in sorted((d / "pages").glob("[0-9][0-9][0-9][0-9].json")):
+            page = _json(f) or {}
+            ls = sorted((l for l in page.get("lines", []) if l.get("region") == "main"), key=lambda l: l["order"])
+            run = []
+            for l in ls + [None]:
+                ok = (l is not None and l.get("status") == "approved" and l.get("boundary") and l.get("engine_text")
+                      and len(_n(l["text"]).split()) >= 3 and not far(l["text"], l["engine_text"]))
+                if ok:
+                    run.append(l)
+                    if len(run) == per_band:
+                        runs.append((d, page, run))
+                        run = []
+                else:
+                    run = []
+        rnd.shuffle(runs)
+        jobs.extend(runs[:2])
+    rnd.shuffle(jobs)
+    jobs = jobs[:bands]
+
+    def ask(job):
+        d, page, run = job
+        texts = [l["text"] for l in run]
+        pool = [w for l in run for w in l["text"].split()] + [w for l in run for w in (l.get("engine_text") or "").split()]
+        typed, planted = _plant(texts, random.Random(rnd.random()), pool)
+        jpeg = _band(d / "pages" / page["image"]["file"], [l["boundary"] for l in run])
+        prompt = PROMPT_CHECK.format(n=len(run), lines="\n".join(f"{k + 1}: {t}" for k, t in enumerate(typed)))
+        reply, tok, err = _claude(prompt, jpeg, SCHEMA_CHECK)
+        return d.name, typed, planted, reply, tok, err
+
+    with ThreadPoolExecutor(6) as ex:
+        answers = list(ex.map(ask, jobs))
+    res = {"bands": 0, "lines": 0, "planted": 0, "found": 0, "clean_lines": 0, "clean_flagged": 0, "errors": 0,
+           "by_kind": {}, "per_manuscript": {}}
+    tin = tout = 0
+    kept = []
+    for slug, typed, planted, reply, tok, err in answers:
+        tin += tok.get("input_tokens", 0)
+        tout += tok.get("output_tokens", 0)
+        if reply is None:
+            res["errors"] += 1
+            continue
+        flagged = {p["line"] - 1 for p in reply.get("problems", []) if isinstance(p.get("line"), int)}
+        res["bands"] += 1
+        res["lines"] += len(typed)
+        pm = res["per_manuscript"].setdefault(slug, {"planted": 0, "found": 0, "clean": 0, "flagged_clean": 0})
+        for k in range(len(typed)):
+            if k in planted:
+                kd = res["by_kind"].setdefault(planted[k], {"planted": 0, "found": 0})
+                kd["planted"] += 1
+                res["planted"] += 1
+                pm["planted"] += 1
+                if k in flagged:
+                    kd["found"] += 1
+                    res["found"] += 1
+                    pm["found"] += 1
+            else:
+                res["clean_lines"] += 1
+                pm["clean"] += 1
+                if k in flagged:
+                    res["clean_flagged"] += 1
+                    pm["flagged_clean"] += 1
+        kept.append({"slug": slug, "typed": typed, "planted": planted, "reply": reply})
+    res["tokens"] = {"in": tin, "out": tout}
+    res["claude_usd"] = round(tin / 1e6 * CLAUDE["usd_per_mtok_in"] + tout / 1e6 * CLAUDE["usd_per_mtok_out"], 2)
+    res["usd_per_line"] = round(res["claude_usd"] / max(res["lines"], 1), 4)
+    run_dir = OUT_ROOT / ("proofcheck-" + datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S"))
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "replies.json").write_text(json.dumps(kept, ensure_ascii=False, indent=1), encoding="utf-8")
+    (run_dir / "result.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    volume.commit()
+    return res
+
+
 @app.local_entrypoint()
 def main(step: str = "inventory", slug: str = "", budget: str = "60", epochs: int = 6,
          arms: str = "order,pages,lines", holdout: str = "ms-20261130-72fe,ms-20261202-5fbc",
@@ -792,6 +938,8 @@ def main(step: str = "inventory", slug: str = "", budget: str = "60", epochs: in
         r = gemini.remote(int(budget), 25)
     elif step == "claude":
         r = gemini.remote(int(budget), 25, 7, "claude")
+    elif step == "proofcheck":
+        r = proofcheck.remote(int(budget))
     elif step == "remark":
         r = remark.remote()
     elif step == "doubtstats":
