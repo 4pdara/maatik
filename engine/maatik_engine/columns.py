@@ -75,12 +75,15 @@ def two_columns(lines: list[dict]) -> bool:
 
 
 def gutter(lines: list[dict], page_width: int) -> float | None:
-    """The gap between the columns, also where the columns are ragged."""
+    """The gap between the columns, also where the columns are ragged. Only on a page that has
+    two columns (two_columns): on a page of one column, gaps lining up on a few rows (a margin
+    note beside the text, windows) are not a gutter (09.12.2026, experiment_merges: cutting
+    there cut 26 and 30 of 36 lines on two pages of one column)."""
+    if not two_columns(lines):
+        return None
     exact = gutter_exact(lines, page_width)
     if exact is not None:
         return exact
-    if not two_columns(lines):
-        return None
     body = _body(lines)
     k = kinds(body)
     r_starts = sorted(_box(l)[0] for l in body if k[l["id"]] == "R")
@@ -102,7 +105,9 @@ def across(lines: list[dict], X: float) -> list[str]:
         if any(bx + 4 < X < bx + bw - 4 for bx, _, bw, _ in boxes):
             continue
         out.append(l["id"])
-    return out
+    # Two columns with a few rows read as one: the lines across are the exception. When most
+    # lines run across, the page is one column after all.
+    return out if len(out) <= 0.4 * len(body) else []
 
 
 def _clip(poly, X, keep_right):

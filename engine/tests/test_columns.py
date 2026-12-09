@@ -43,3 +43,13 @@ def test_one_column_page_is_left_alone():
     lines = [line(f"a{i}", 100, 1600, 100 + 60 * i) for i in range(10)]
     p = {"image": {"width": 1700, "height": 1000}, "lines": lines}
     assert split_across(p) == 0
+
+
+def test_page_of_one_column_with_a_margin_note_is_not_cut():
+    # One column of long lines; beside a few of them a short note in the margin.
+    lines = [line(f"a{i}", 100, 1500, 100 + 60 * i) for i in range(12)]
+    lines += [line(f"n{i}", 1530, 1690, 100 + 60 * i) for i in (2, 5, 8)]
+    for k, l in enumerate(lines):
+        l["order"] = k
+    p = {"image": {"width": 1700, "height": 1000}, "lines": lines}
+    assert split_across(p) == 0

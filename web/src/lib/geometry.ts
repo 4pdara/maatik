@@ -209,9 +209,11 @@ export function isTwoColumns(lines: Line[]): boolean {
  *  edges do not line up row by row): between where most right-column lines start and where
  *  most left-column lines end. null on a page with one column. */
 export function columnGap(lines: Line[], pageWidth: number): number | null {
+  // Only on a page with two columns: on one column, gaps lining up on a few rows (a margin note,
+  // windows) are not a gutter. Same rule as engine/maatik_engine/columns.py.
+  if (!isTwoColumns(lines)) return null;
   const exact = gutterX(lines, pageWidth);
   if (exact !== null) return exact;
-  if (!isTwoColumns(lines)) return null;
   const body = lines.filter((l) => l.region === "main" && l.baseline.length);
   const kinds = columnKinds(body);
   const rStarts = body.filter((l) => kinds.get(l.id) === "R").map((l) => lineBox(l).x).sort((a, b) => a - b);
@@ -233,6 +235,14 @@ export function acrossGutter(lines: Line[], X: number): string[] {
     const boxes = l.text === l.engine_text ? l.words.filter((w) => w.box).map((w) => w.box!) : [];
     return !boxes.some(([x, , w]) => x + 4 < X && x + w - 4 > X);
   }).map((l) => l.id);
+}
+
+/** acrossGutter, but only when those lines are the exception (at most 40% of the body lines):
+ *  when most lines run across, the page is one column after all. */
+export function acrossColumns(lines: Line[], X: number): string[] {
+  const ids = acrossGutter(lines, X);
+  const body = lines.filter((l) => l.region === "main" && l.baseline.length);
+  return ids.length <= 0.4 * body.length ? ids : [];
 }
 
 /** Lines the engine cut where the writer left a window (a gap inside a line): pieces on the

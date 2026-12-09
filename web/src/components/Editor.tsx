@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ScanLine, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
-import { acrossGutter, addArea, clampPoint, columnGap, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
+import { acrossColumns, addArea, clampPoint, columnGap, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { alignScanToRow, useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, PageSummary, Point, Region } from "@/lib/types";
@@ -771,7 +771,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // Lines cut in pieces by a window in the writing (a gap inside the line).
   const windows = useMemo(() => (page ? windowGroups(lines, page.image.width) : []), [lines, page]);
   const gutter = useMemo(() => (page ? columnGap(lines, page.image.width) : null), [lines, page]);
-  const across = useMemo(() => (gutter === null ? [] : acrossGutter(lines, gutter)), [lines, gutter]);
+  const across = useMemo(() => (gutter === null ? [] : acrossColumns(lines, gutter)), [lines, gutter]);
   const activeWindow = windows.find((g) => g.includes(activeId ?? "")) ?? null;
   const windowHint = activeWindow && {
     numbers: activeWindow.map((id) => lines.findIndex((l) => l.id === id) + 1),
