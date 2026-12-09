@@ -1,0 +1,30 @@
+name: mark-likely
+
+# One-off: mark "likely right" on lines from uploaded transcriptions that lie between two
+# lines whose split is sure (engine/scripts/mark_likely.py). Only by hand. Numbers only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "true: only count, write nothing"
+        default: "true"
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/mark_likely.py ${{ inputs.dry_run == 'true' && '--dry-run' || '--no-dry-run' }}
