@@ -825,7 +825,7 @@ def localfix(seed: int = 7, first: int = 0) -> dict:
         with torch.no_grad():
             lp = torch.log_softmax(lm.model(input_ids=ids).logits[0, 1 + len(left)], -1)
         top = torch.topk(lp, k).indices.tolist()
-        return [t for t in tok.convert_ids_to_tokens(top) if not t.startswith("##") and t.isalpha()]
+        return [t for t in tok.convert_ids_to_tokens(top) if t and not t.startswith("##") and t.isalpha()]
 
     def ranked(words, i, w, own, extra):
         rows = sg.candidates(w, index, own, limit=12)
