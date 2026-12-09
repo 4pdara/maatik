@@ -333,8 +333,12 @@ def read_sideways(slug: str, page: int, started_by: str | None = None) -> dict:
     record = {"kind": "read-sideways", "slug": slug, "page": page, "model": model_version, "started_by": started_by,
               "started_at": datetime.now(timezone.utc).isoformat()}
     try:
+        from maatik_engine.sideways import drop_repeated_margin_lines
+
+        repeated = drop_repeated_margin_lines(current)
         report = _read_sideways_into(current, img, weights, model_version)
-        if report.get("added"):
+        report["repeated_removed"] = repeated
+        if report.get("added") or repeated:
             volume.reload()
             latest = _read_json(path)
             if latest["revision"] != current["revision"]:

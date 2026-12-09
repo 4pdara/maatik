@@ -55,3 +55,32 @@ def test_uncovered_finds_ink_outside_the_lines(tmp_path):
     assert u["share"] > 0.3
     x0, x1, y0, y1 = u["areas"][0]["box"]
     assert 0.7 < x0 < 0.77 and x1 > 0.95 and 0.15 < y0 < 0.2 and 0.8 < y1 < 0.85
+
+
+def test_dark_edges_are_not_ink(tmp_path):
+    W, H = 1200, 1600
+    im = Image.new("L", (W, H), 225)
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, 150, H], fill=40)          # a dark scan edge
+    d.rectangle([150, 0, 260, H], fill=150)       # a shadow by the binding
+    lines = []
+    for i in range(10):
+        y = 150 + i * 80
+        for k in range(12):                       # letters, not a solid bar
+            d.rectangle([320 + k * 50, y - 30, 350 + k * 50, y], fill=30)
+        lines.append(_line(f"l{i}", 300, 950, y))
+    f = tmp_path / "p.png"
+    im.save(f)
+    u = uncovered({"image": {"width": W, "height": H}, "lines": lines}, f)
+    assert u["share"] < 0.1 and not u["areas"]
+
+
+def test_repeated_margin_lines_are_dropped():
+    from maatik_engine.sideways import drop_repeated_margin_lines
+
+    side = {"region": "margin", "source": "engine", "status": "pending", "text": "x", "engine_text": "x",
+            "baseline": [[1500, 100], [1500, 900]], "boundary": [[1460, 100], [1510, 100], [1510, 900], [1460, 900]]}
+    page = {"lines": [dict(side, id="a", order=0), dict(side, id="b", order=1), _line("c", 100, 900, 100)]}
+    page["lines"][2]["order"] = 2
+    assert drop_repeated_margin_lines(page) == 1
+    assert [l["id"] for l in page["lines"]] == ["a", "c"]

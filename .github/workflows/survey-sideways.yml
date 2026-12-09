@@ -1,0 +1,31 @@
+name: survey-sideways
+
+# Read-only survey of ink in no line on every page; optionally reads one page for sideways
+# writing first (engine/scripts/survey_sideways.py). Numbers only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      fix_slug:
+        default: ""
+      fix_page:
+        default: "0"
+
+permissions:
+  contents: read
+
+jobs:
+  survey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/survey_sideways.py --fix-slug "${{ inputs.fix_slug }}" --fix-page "${{ inputs.fix_page }}"

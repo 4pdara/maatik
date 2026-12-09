@@ -27,18 +27,29 @@ MIN_LONG_LINES = 2
 MIN_CONFIDENCE = 0.5         # mean confidence of the words read in the turn that is kept
 
 
-def ink_mask(gray):
-    """Ink: darker than Otsu's threshold on the page, a little stricter (numpy array of bool)."""
+def ink_mask(gray, window: int | None = None):
+    """Ink: strokes darker than their surroundings (Sauvola's local threshold, k=0.2, R=128).
+    A dark scan edge, a shadow or a stained page is not ink: it is about as dark as its
+    surroundings (09.12.2026: Otsu on the whole page counted such areas, 80-98% "ink outside
+    the lines" on most pages). numpy array of bool."""
     import numpy as np
 
-    hist = np.bincount(gray.ravel(), minlength=256).astype(float)
-    w = np.cumsum(hist)
-    m = np.cumsum(hist * np.arange(256))
-    between = (m[-1] * w - m * w[-1]) ** 2 / np.maximum(w * (w[-1] - w), 1)
-    # The middle of the best thresholds (on a clean two-tone image every value between the
-    # tones is equally good; on a scan this is a single value).
-    best = np.where(between >= between.max() * 0.999)[0]
-    return gray < int(best.mean()) - 10
+    g = gray.astype(np.float64)
+    H, W = g.shape
+    win = window or max(31, (min(H, W) // 40) | 1)
+    r = win // 2
+    ii = np.pad(g, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+    ii2 = np.pad(g * g, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+    ys = np.arange(H)
+    xs = np.arange(W)
+    y0, y1 = np.clip(ys - r, 0, H), np.clip(ys + r + 1, 0, H)
+    x0, x1 = np.clip(xs - r, 0, W), np.clip(xs + r + 1, 0, W)
+    area = (y1 - y0)[:, None] * (x1 - x0)[None, :]
+    box = lambda t: t[y1][:, x1] - t[y0][:, x1] - t[y1][:, x0] + t[y0][:, x0]
+    mean = box(ii) / area
+    var = np.maximum(box(ii2) / area - mean * mean, 0)
+    thr = mean * (1 + 0.2 * (np.sqrt(var) / 128 - 1))
+    return g < thr
 
 
 def _lines_mask(lines: list[dict], W: int, H: int, grow: int):
@@ -103,14 +114,18 @@ def uncovered(page: dict, image: Path) -> dict:
                             seen[ny, nx] = True
                             stack.append((ny, nx))
             amount = float(sum(counts[y, x] for y, x in cells))
-            if amount / line_ink < MIN_AREA_INK_LINES:
-                continue
             ys, xs = [c[0] for c in cells], [c[1] for c in cells]
+            # A strip a few cells thin is the edge of the scan, a shadow or a fold, not writing.
+            if amount / line_ink < MIN_AREA_INK_LINES or max(xs) - min(xs) < 4 or max(ys) - min(ys) < 4:
+                continue
             areas.append({"box": [round(min(xs) * cell / W, 4), round(min(1.0, (max(xs) + 1) * cell / W), 4),
                                   round(min(ys) * cell / H, 4), round(min(1.0, (max(ys) + 1) * cell / H), 4)],
                           "ink_lines": round(amount / line_ink, 1)})
     areas.sort(key=lambda a: -a["ink_lines"])
-    return {"share": round(float(free.sum()) / total, 4), "areas": areas, "typical_height": th}
+    # Share of the ink in blocks no line covers (thin strips and single specks left out).
+    in_areas = sum(a["ink_lines"] for a in areas) * line_ink
+    return {"share": round(min(1.0, in_areas / total), 4), "free_share": round(float(free.sum()) / total, 4),
+            "areas": areas, "typical_height": th}
 
 
 def to_page(points, turn: int, cw: int, ch: int, ox: int, oy: int) -> list[list[int]]:
@@ -182,6 +197,37 @@ def read_area(image: Path, box: list[float], model: Path, work: Path, *, model_v
     return {"turn": best, "scores": scores, "lines": out}
 
 
+def _bbox(l: dict) -> tuple[float, float, float, float]:
+    pts = l.get("boundary") or l.get("baseline") or [[0, 0]]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _same_place(a: dict, b: dict, share: float = 0.5) -> bool:
+    """Whether b covers at least `share` of a's box."""
+    ax0, ay0, ax1, ay1 = _bbox(a)
+    bx0, by0, bx1, by1 = _bbox(b)
+    w, h = min(ax1, bx1) - max(ax0, bx0), min(ay1, by1) - max(ay0, by0)
+    return w > 0 and h > 0 and w * h >= share * max(1.0, (ax1 - ax0) * (ay1 - ay0))
+
+
+def drop_repeated_margin_lines(page: dict) -> int:
+    """Margin lines laid twice at the same place (read twice): the later copy goes, if nobody
+    worked on it. Returns how many went."""
+    lines = sorted(page["lines"], key=lambda l: l["order"])
+    keep, gone = [], 0
+    for l in lines:
+        if (l.get("region") == "margin" and l.get("source") == "engine" and l.get("status") == "pending"
+                and (l.get("text") or "") == (l.get("engine_text") or "")
+                and any(o.get("region") == "margin" and _same_place(l, o, 0.9) for o in keep)):
+            gone += 1
+            continue
+        keep.append(l)
+    if gone:
+        page["lines"] = keep
+    return gone
+
+
 def _inside(l: dict, box_px: tuple[int, int, int, int]) -> bool:
     pts = l.get("boundary") or l.get("baseline") or []
     if not pts:
@@ -215,6 +261,10 @@ def add_sideways(page: dict, image: Path, model: Path, work: Path, *, model_vers
         drop |= {l["id"] for l in page["lines"] if l.get("region") == "decoration" and l.get("source") == "engine"
                  and l.get("status") == "pending" and _inside(l, box_px)}
         new_lines += r["lines"]
+    # A line already on the page at that place (read earlier, or drawn by hand) is not added again.
+    before = len(new_lines)
+    new_lines = [l for l in new_lines if not any(_same_place(l, o) for o in page["lines"] if o.get("region") != "decoration")]
+    report["already_there"] = before - len(new_lines)
     if not new_lines:
         return report
     report["specks_removed"] = len(drop)
