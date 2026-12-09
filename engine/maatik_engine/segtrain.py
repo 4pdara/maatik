@@ -183,6 +183,7 @@ def _prepared_image(img: Path, work: Path) -> tuple[Path, int | None]:
 
     from .recognize import _padded_for_lines
 
+    work.mkdir(parents=True, exist_ok=True)
     out, strip = _padded_for_lines(img, work)
     if not strip:
         return img, None
