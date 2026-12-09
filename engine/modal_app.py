@@ -2136,6 +2136,65 @@ def api():
         volume.commit()
         return {"job_id": call.object_id}
 
+    CALIBRATE_ALL_MIN_LINES = 30   # a manuscript's own model needs at least this many approved lines
+    CALIBRATE_ALL_MIN_NEW = 20     # ... and this many new ones since its last training
+
+    @web.post("/v1/calibrate-all")
+    async def calibrate_all(request: Request):
+        """"Improve all the models": for every manuscript with enough approved lines that are new
+        since its last training, start its own "improve the model". With dry_run (the default)
+        only says which ones and what it would cost. Admin only (it spends credit); over $2 in
+        all it needs confirm_over_2 (CLAUDE.md rule 2)."""
+        from maatik_engine import shared
+
+        try:
+            body = await request.json()
+        except Exception:  # noqa: BLE001 - an empty body is a dry run
+            body = {}
+        dry = body.get("dry_run", True) is not False
+        if load_users().get(actor(request) or "", {}).get("role") != "admin":
+            raise HTTPException(status_code=403, detail="רק מנהל יכול להפעיל אימון לכל כתבי היד")
+        fresh(0)
+        rows = []
+        for d in sorted((DATA / "manuscripts").iterdir()):
+            mf = d / "manuscript.json"
+            if not mf.exists() or not SLUG_RE.match(d.name) or d.name.startswith("synthetic"):
+                continue
+            m = _read_json(mf, {})
+            versions = [v for v in (_read_json(x / "metrics.json") for x in (d / "models").glob("v*")) if v]
+            last = max(versions, key=lambda v: int(v["version"][1:]), default=None)
+            approved = _approved_train_lines(d.name)
+            last_lines = last["train_lines"] if last else 0
+            t = _read_json(d / "training.json")
+            running = bool(t) and job_state(t["job_id"])["status"] == "running"
+            new = approved - last_lines
+            why = ("running" if running else "few_lines" if approved < CALIBRATE_ALL_MIN_LINES
+                   else "few_new" if new < CALIBRATE_ALL_MIN_NEW else None)
+            est = shared.estimate(approved, 6)
+            rows.append({"slug": d.name, "name": m.get("name"), "approved_train_lines": approved,
+                         "last_trained_lines": last_lines, "last_version": last["version"] if last else None,
+                         "new_lines": new, "will_train": why is None, "why_not": why,
+                         "estimated_usd": est["usd"], "estimated_seconds": est["seconds"]})
+        chosen = [r for r in rows if r["will_train"]]
+        total = round(sum(r["estimated_usd"] for r in chosen), 2)
+        out = {"manuscripts": rows, "chosen": len(chosen), "estimated_usd": total,
+               "estimated_minutes": round(max((r["estimated_seconds"] for r in chosen), default=0) / 60),
+               "started": []}
+        if dry or not chosen:
+            return out
+        if total > 2 and body.get("confirm_over_2") is not True:
+            raise HTTPException(status_code=409, detail=f"העלות המשוערת {total}$ גבוהה מ-2$. צריך אישור מפורש.")
+        who = actor(request)
+        for r in chosen:
+            call = calibrate_manuscript.spawn(r["slug"], 6, 3, who)
+            _write_json(_ms_dir(r["slug"]) / "training.json",
+                        {"job_id": call.object_id, "epochs": 6, "started_by": who,
+                         "started_at": datetime.now(timezone.utc).isoformat(), "from": "calibrate-all"})
+            log(request, "train_start", slug=r["slug"], job_id=call.object_id)
+            out["started"].append(r["slug"])
+        volume.commit()
+        return out
+
     @web.get("/v1/manuscripts/{slug}/models")
     def list_models(slug: str):
         check(slug, 1)

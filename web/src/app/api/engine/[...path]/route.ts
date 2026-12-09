@@ -23,7 +23,7 @@ const ALLOWED: Record<string, RegExp[]> = {
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/image$`),
   ],
   POST: [
-    /^v1\/(users|activity|manuscripts|lexicon|invites)$/,
+    /^v1\/(users|activity|manuscripts|lexicon|invites|calibrate-all)$/,
     /^v1\/shared-models\/(general|script-[a-z_]+)\/train$/,
     new RegExp(`^v1/manuscripts/${SLUG}/(calibrate|recognize-all|replace|error-report|transcription|transcription-marks|doubt)$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/(recognize|reading-order|restore|realign|transcription|sideways)$`),

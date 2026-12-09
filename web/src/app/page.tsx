@@ -2,6 +2,7 @@ import Link from "next/link";
 import { FreshOnReturn } from "@/components/FreshOnReturn";
 import { SignInAgain } from "@/components/SignInAgain";
 import { NewManuscript } from "@/components/NewManuscript";
+import { TrainAll } from "@/components/TrainAll";
 import { ContinueCard } from "@/components/ContinueCard";
 import { TopBar } from "@/components/TopBar";
 import { ManuscriptMenu } from "@/components/ManuscriptMenu";
@@ -66,6 +67,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
         <div className="mb-6 flex flex-wrap items-center gap-4">
           <h1 className="title m-0 flex-1">כתבי היד</h1>
           <Link href="/quick" className="btn btn-primary phone:hidden">תעתוק מהיר</Link>
+          {user.role === "admin" && <TrainAll />}
           <NewManuscript />
         </div>
         {deleted && (
