@@ -15,7 +15,7 @@ volume = modal.Volume.from_name("maatik-data")
 
 
 @app.function(image=image, volumes={DATA.as_posix(): volume}, cpu=2.0, memory=4096, timeout=3600)
-def survey(fix_slug: str = "", fix_page: int = 0) -> dict:
+def survey(fix_slug: str = "", fix_page: int = 0, try_all: bool = False) -> dict:
     from maatik_engine.sideways import speck_areas
 
     out = {}
@@ -38,10 +38,20 @@ def survey(fix_slug: str = "", fix_page: int = 0) -> dict:
                          "marked_right": bool(pg.get("layout_checked"))})
     out["pages"] = len(rows)
     out["pages_with_areas"] = [r for r in rows if r["areas"]]
+    if try_all:
+        # Read every candidate turned, without saving anything (dry run): which ones the
+        # engine would take as sideways writing, and how sure it is.
+        fn = modal.Function.from_name("maatik-engine", "read_sideways")
+        out["tried"] = []
+        for r in out["pages_with_areas"]:
+            res = fn.remote(r["slug"], r["page"], "claude-session", True)
+            rep = res.get("report") or {}
+            out["tried"].append({"slug": r["slug"], "page": r["page"], "would_add": rep.get("added"),
+                                 "areas": [{k: a.get(k) for k in ("specks", "turn", "scores", "lines")} for a in rep.get("areas", [])]})
     out["specks_per_page_median"] = sorted(r["specks"] for r in rows)[len(rows) // 2] if rows else None
     return out
 
 
 @app.local_entrypoint()
-def main(fix_slug: str = "", fix_page: int = 0):
-    print("SURVEY " + json.dumps(survey.remote(fix_slug, fix_page), ensure_ascii=False))
+def main(fix_slug: str = "", fix_page: int = 0, try_all: bool = False):
+    print("SURVEY " + json.dumps(survey.remote(fix_slug, fix_page, try_all), ensure_ascii=False))

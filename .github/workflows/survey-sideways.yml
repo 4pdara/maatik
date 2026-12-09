@@ -10,6 +10,9 @@ on:
         default: ""
       fix_page:
         default: "0"
+      try_all:
+        description: "read every candidate turned, without saving (true/false)"
+        default: "false"
 
 permissions:
   contents: read
@@ -28,4 +31,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install modal==1.6.4
-      - run: modal run engine/scripts/survey_sideways.py --fix-slug "${{ inputs.fix_slug }}" --fix-page "${{ inputs.fix_page }}"
+      - run: modal run engine/scripts/survey_sideways.py --fix-slug "${{ inputs.fix_slug }}" --fix-page "${{ inputs.fix_page }}" ${{ inputs.try_all == 'true' && '--try-all' || '' }}

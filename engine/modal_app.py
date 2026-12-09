@@ -316,7 +316,7 @@ def _read_sideways_into(page: dict, img: Path, weights: Path, model_version: str
 
 
 @app.function(volumes={DATA.as_posix(): volume}, cpu=WORKER_CPU, memory=WORKER_MEMORY_MIB, timeout=900)
-def read_sideways(slug: str, page: int, started_by: str | None = None) -> dict:
+def read_sideways(slug: str, page: int, started_by: str | None = None, dry_run: bool = False) -> dict:
     """Read the sideways writing on a page that was already recognised (and maybe proofread):
     only margin lines are added and the specks they replace removed; every other line stays.
     A page marked "lines found right" loses the mark when lines are added: it needs a look."""
@@ -336,7 +336,8 @@ def read_sideways(slug: str, page: int, started_by: str | None = None) -> dict:
         repeated = drop_repeated_margin_lines(current)
         report = _read_sideways_into(current, img, weights, model_version)
         report["repeated_removed"] = repeated
-        if report.get("added") or repeated:
+        report["dry_run"] = dry_run
+        if not dry_run and (report.get("added") or repeated):
             volume.reload()
             latest = _read_json(path)
             if latest["revision"] != current["revision"]:
