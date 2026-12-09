@@ -1,0 +1,25 @@
+name: fix-mirrored-lines
+
+# One-off repair: read again the lines saved with a right-to-left baseline (read mirrored).
+# Only by hand. Prints only numbers (engine/scripts/fix_mirrored_lines.py).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/fix_mirrored_lines.py
