@@ -1,1 +1,1 @@
---step pick --slug ms-20261207-7b2f --budget 60 --epochs 6 --arms order,pages,lines,random
+--step seg --models blla,genizah

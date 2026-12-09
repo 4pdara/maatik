@@ -33,11 +33,21 @@ DATA, MODELS = Path("/data"), Path("/models")
 SHARED = DATA / "models"
 OUT_ROOT = DATA / "experiments" / "ai-options"
 m = BASE_MODELS[DEFAULT_MODEL]
+GENIZAH = {"repo": "isaacmg/kraken-genizah-segmenter", "revision": "0f58d3f88bd0c5a17a493ebd1dde2ba3712952ae",
+           "filename": "ktivseg_e10.safetensors",
+           "sha256": "c4d29e841c2f1dbf9f712031c6b8cb839d4bfe363fb473e82c0dca4e40546488"}
 image = (
     modal.Image.debian_slim(python_version="3.12")
     .uv_pip_install("torch==2.14.0", "torchvision==0.29.1")
     .uv_pip_install("kraken==7.2", "huggingface_hub==0.36.2")
     .apt_install("libfribidi0")
+    # Step 1 of the research: a line finder trained further on 2,000 Hebrew manuscript pages
+    # (Apache-2.0), pinned by commit and checked by SHA-256.
+    .run_commands(
+        "python -c \"from huggingface_hub import hf_hub_download; "
+        f"hf_hub_download(repo_id='{GENIZAH['repo']}', filename='{GENIZAH['filename']}', "
+        f"revision='{GENIZAH['revision']}', local_dir='/models/genizah-seg')\"",
+        f"echo '{GENIZAH['sha256']}  /models/genizah-seg/{GENIZAH['filename']}' | sha256sum -c -")
     .add_local_python_source("maatik_engine")
 )
 app = modal.App("maatik-ai-options-experiment", image=image)
@@ -211,9 +221,41 @@ def pick(slug: str, budget: int, epochs: int, arms: list[str], seed: int = 1) ->
     return result
 
 
+@app.function(volumes={DATA.as_posix(): volume}, cpu=4.0, memory=8192, timeout=3 * 3600)
+def seg(holdout: list[str], models: list[str]) -> dict:
+    """Step 1: the same test pages and the same scoring (segtrain.measure) as the line-finder
+    training, for Kraken's default line finder, the Hebrew genizah one, and ours if active."""
+    from maatik_engine import segtrain
+
+    t0 = time.monotonic()
+    _, test = segtrain.pages_for_training(DATA / "manuscripts", holdout)
+    paths = {"blla": None, "genizah": Path("/models/genizah-seg") / GENIZAH["filename"]}
+    ours = segtrain.active_model(SHARED)
+    if ours:
+        paths["ours"] = ours
+    out = {"holdout": holdout, "test_pages": len(test), "ours_active": ours.parent.name if ours else None, "models": {}}
+    with tempfile.TemporaryDirectory() as tmp:
+        for name in models:
+            if name not in paths:
+                out["models"][name] = "not available"
+                continue
+            ts = time.monotonic()
+            r = segtrain.measure(DATA / "manuscripts", test, paths[name], Path(tmp) / name, "cpu")
+            r["seconds"] = round(time.monotonic() - ts)
+            out["models"][name] = r
+    secs = time.monotonic() - t0
+    out.update(seconds=round(secs), estimated_usd=usd(secs, 4.0, 8.0, False))
+    run = OUT_ROOT / f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-seg"
+    run.mkdir(parents=True)
+    (run / "result.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    volume.commit()
+    return out
+
+
 @app.local_entrypoint()
 def main(step: str = "inventory", slug: str = "", budget: int = 60, epochs: int = 6,
-         arms: str = "order,pages,lines"):
+         arms: str = "order,pages,lines", holdout: str = "ms-20261130-72fe,ms-20261202-5fbc",
+         models: str = "blla,genizah,ours"):
     t = time.monotonic()
     if step == "inventory":
         r = inventory.remote()
@@ -221,6 +263,8 @@ def main(step: str = "inventory", slug: str = "", budget: int = 60, epochs: int 
         r["estimated_usd"] = usd(secs, 1.0, 2.0, False)
     elif step == "pick":
         r = pick.remote(slug, budget, epochs, [a for a in arms.split(",") if a])
+    elif step == "seg":
+        r = seg.remote([h for h in holdout.split(",") if h], [x for x in models.split(",") if x])
     else:
         raise SystemExit(f"unknown step {step}")
     print("AIOPTIONS " + json.dumps(r, ensure_ascii=False))
