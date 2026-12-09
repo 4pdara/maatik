@@ -1,1 +1,1 @@
---step seg --models blla,genizah
+--step doubtstats
