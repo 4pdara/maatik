@@ -1,0 +1,28 @@
+name: measure-line-finders
+
+# Measure the default line finder and our trained versions on the test pages (numbers only).
+
+on:
+  workflow_dispatch:
+    inputs:
+      versions:
+        default: "blla,v3,v4"
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/measure_line_finders.py --versions "${{ inputs.versions }}"

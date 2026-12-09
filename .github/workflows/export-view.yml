@@ -1,0 +1,37 @@
+name: export-view
+
+# Export manuscripts for a look (the owner's decision, 09.12.2026: the manuscripts are in the
+# public domain). Sheets of all pages and chosen pages in full, as an artifact kept one day.
+
+on:
+  workflow_dispatch:
+    inputs:
+      slugs:
+        description: "manuscript slugs, comma-separated (empty: all)"
+        default: ""
+      pages:
+        description: "pages in full, slug:page comma-separated"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/export_view.py --slugs "${{ inputs.slugs }}" --pages "${{ inputs.pages }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: export
+          path: export
+          retention-days: 1
