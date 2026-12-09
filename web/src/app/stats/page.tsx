@@ -15,7 +15,17 @@ interface UserStats {
   per_day: { day: string; minutes: number; approved: number }[];
 }
 
+interface AssistantUse {
+  month_usd: number; cap_usd: number; days: number;
+  period: { requests: number; usd: number; failed: number; seconds_avg: number | null };
+  by_user: Record<string, { requests: number; usd: number }>;
+  by_manuscript: Record<string, { requests: number; usd: number; name?: string | null }>;
+  months: { month: string; requests: number; usd: number }[];
+  recent: { at: string; slug: string; page: number; by: string | null; usd: number; seconds: number | null; failed: boolean }[];
+}
+
 const PERIODS = [7, 30, 90] as const;
+const usd = (v: number) => `${v.toFixed(2)}$`;
 const hm = (min: number) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")}`;
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jerusalem" }) : "—";
@@ -29,6 +39,12 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
   let error: string | null = null;
   try { data = await engineJson(`/v1/stats?days=${days}`, user.username); } catch (e) { error = (e as Error).message; }
   const rows = data?.users ?? [];
+  // The owner's assistant (Claude): only the owner uses it, so only the owner sees its cost.
+  let ai: AssistantUse | null = null;
+  if (user.role === "admin") {
+    try { ai = await engineJson<AssistantUse>(`/v1/assistant/usage?days=${days}`, user.username); } catch { ai = null; }
+  }
+  const names = new Map(rows.map((r) => [r.user, r.display_name]));
   const max = Math.max(1, ...rows.flatMap((r) => r.per_day.map((d) => d.minutes)));
 
   return (
@@ -117,6 +133,64 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
             </section>
           ))}
         </div>
+        {ai && (
+          <section className="mt-10 grid gap-4 border-t border-line pt-6" aria-labelledby="ai-title">
+            <h2 id="ai-title" className="subtitle m-0">עוזר AI (Claude)</h2>
+            <div className="grid gap-4 md:grid-cols-3">
+              <div className="grid gap-2 border border-line bg-surface p-4">
+                <span className="eyebrow">החודש</span>
+                <span className="num text-[22px]">{usd(ai.month_usd)} <span className="text-[15px] text-muted">מתוך {usd(ai.cap_usd)}</span></span>
+                <span className="block h-1.5 bg-line" aria-hidden="true">
+                  <span className={`block h-full ${ai.month_usd >= ai.cap_usd ? "bg-danger" : "bg-accent"}`} style={{ width: `${Math.min(100, (100 * ai.month_usd) / ai.cap_usd)}%` }} />
+                </span>
+                {ai.month_usd >= ai.cap_usd && <span className="text-[15px] text-danger">הגיע לתקרה: העוזר עוצר עד תחילת החודש הבא.</span>}
+              </div>
+              <div className="grid gap-1 border border-line bg-surface p-4">
+                <span className="eyebrow">ב-{days} הימים האחרונים</span>
+                <span className="num text-[22px]">{ai.period.requests} שאלות</span>
+                <span className="num text-[15px] text-muted">
+                  {usd(ai.period.usd)}{ai.period.requests ? ` · ${((100 * ai.period.usd) / ai.period.requests).toFixed(1)} סנט לשאלה` : ""}
+                  {ai.period.seconds_avg != null ? ` · ${Math.round(ai.period.seconds_avg)} שניות בממוצע` : ""}
+                  {ai.period.failed ? ` · ${ai.period.failed} נכשלו` : ""}
+                </span>
+              </div>
+              <div className="grid gap-1 border border-line bg-surface p-4">
+                <span className="eyebrow">לפי חודש</span>
+                {ai.months.filter((m) => m.requests > 0).length === 0 && <span className="text-[15px] text-muted">עוד לא היה שימוש.</span>}
+                {ai.months.filter((m) => m.requests > 0).map((m) => (
+                  <span key={m.month} className="num text-[15px]">{m.month.split("-").reverse().join("/")} · {m.requests} שאלות · {usd(m.usd)}</span>
+                ))}
+              </div>
+            </div>
+            {ai.period.requests > 0 && (
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid gap-1">
+                  <span className="eyebrow">לפי כתב יד</span>
+                  {Object.entries(ai.by_manuscript).sort((a, b) => b[1].usd - a[1].usd).map(([slug, v]) => (
+                    <span key={slug} className="num text-[15px]"><Link href={`/m/${slug}`}>{v.name || slug}</Link> · {v.requests} שאלות · {usd(v.usd)}</span>
+                  ))}
+                </div>
+                <div className="grid gap-1">
+                  <span className="eyebrow">לפי משתמש</span>
+                  {Object.entries(ai.by_user).map(([u, v]) => (
+                    <span key={u} className="num text-[15px]">{names.get(u) ?? u} · {v.requests} שאלות · {usd(v.usd)}</span>
+                  ))}
+                </div>
+              </div>
+            )}
+            {ai.recent.length > 0 && (
+              <div className="grid gap-1">
+                <span className="eyebrow">השאלות האחרונות</span>
+                {ai.recent.map((r, i) => (
+                  <span key={i} className="num text-[15px]">
+                    {when(r.at)} · <Link href={`/m/${r.slug}/p/${r.page}`}>{ai!.by_manuscript[r.slug]?.name || r.slug}, עמוד {r.page}</Link>
+                    {" · "}{usd(r.usd ?? 0)}{r.failed ? <span className="text-danger"> · נכשלה</span> : null}
+                  </span>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
         <p className="eyebrow mt-8 max-w-[70ch]">
           זמן עבודה נספר בעורך, דקה אחרי דקה, רק כשמקלידים או לוחצים בשתי הדקות האחרונות. "מתוכן תוקנו" הן שורות
           שאושרו עם קריאה שונה מזו של המנוע. "שורות לשעה" מחושב כשיש לפחות רבע שעה של עבודה.

@@ -227,3 +227,44 @@ def ask(question: str, page: dict, image: Path, manuscript: dict | None = None) 
     except ValueError as e:
         raise AssistantError("התשובה של Claude נקטעה. נסה שאלה קצרה יותר.", use) from e
     return clean_reply(reply, len(page.get("lines", []))), use
+
+
+def usage_report(usage: Path, days: int = 30, now: datetime | None = None) -> dict:
+    """The assistant's use for the statistics screen: this month against the cap, the chosen
+    period (requests, cost, errors, by person and by manuscript), each of the last six months,
+    and the latest requests."""
+    from datetime import timedelta
+
+    now = now or datetime.now(timezone.utc)
+    rows = []
+    if usage.exists():
+        for line in usage.read_text(encoding="utf-8").splitlines():
+            try:
+                r = json.loads(line)
+                r["_at"] = datetime.fromisoformat(r["at"])
+            except (ValueError, KeyError, TypeError):
+                continue
+            rows.append(r)
+    since = now - timedelta(days=days)
+    period = [r for r in rows if r["_at"] >= since]
+    by_user: dict[str, dict] = {}
+    by_ms: dict[str, dict] = {}
+    for r in period:
+        for key, table in ((r.get("by") or "?", by_user), (r.get("slug") or "?", by_ms)):
+            t = table.setdefault(key, {"requests": 0, "usd": 0.0})
+            t["requests"] += 1
+            t["usd"] = round(t["usd"] + float(r.get("usd") or 0), 4)
+    months = []
+    y, m = now.year, now.month
+    for _ in range(6):
+        key = f"{y:04d}-{m:02d}"
+        rs = [r for r in rows if str(r.get("at", "")).startswith(key)]
+        months.append({"month": key, "requests": len(rs), "usd": round(sum(float(r.get("usd") or 0) for r in rs), 4)})
+        y, m = (y, m - 1) if m > 1 else (y - 1, 12)
+    recent = [{k: r.get(k) for k in ("at", "slug", "page", "by", "usd", "seconds")} | {"failed": bool(r.get("error"))}
+              for r in sorted(rows, key=lambda r: r["_at"], reverse=True)[:15]]
+    return {"month_usd": month_spent(usage, now), "cap_usd": CAP_USD, "days": days,
+            "period": {"requests": len(period), "usd": round(sum(float(r.get("usd") or 0) for r in period), 4),
+                       "failed": sum(bool(r.get("error")) for r in period),
+                       "seconds_avg": round(sum(float(r.get("seconds") or 0) for r in period) / len(period), 1) if period else None},
+            "by_user": by_user, "by_manuscript": by_ms, "months": months, "recent": recent}

@@ -41,3 +41,17 @@ def test_clean_reply_keeps_known_actions_and_real_lines():
 
 def test_cost():
     assert asst.cost(1_000_000, 100_000) == 6.0
+
+
+def test_usage_report(tmp_path):
+    p = tmp_path / "usage.jsonl"
+    rows = [{"at": "2026-12-08T10:00:00+00:00", "usd": 0.07, "by": "uri", "slug": "a", "page": 1, "seconds": 20},
+            {"at": "2026-12-09T10:00:00+00:00", "usd": 0.05, "by": "uri", "slug": "b", "page": 2, "seconds": 30, "error": "x"},
+            {"at": "2026-10-01T10:00:00+00:00", "usd": 1.0, "by": "uri", "slug": "a", "page": 3}]
+    p.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    r = asst.usage_report(p, 30, datetime(2026, 12, 9, 12, tzinfo=timezone.utc))
+    assert r["month_usd"] == 0.12 and r["period"] == {"requests": 2, "usd": 0.12, "failed": 1, "seconds_avg": 25.0}
+    assert r["by_user"] == {"uri": {"requests": 2, "usd": 0.12}}
+    assert r["months"][0] == {"month": "2026-12", "requests": 2, "usd": 0.12}
+    assert r["months"][2] == {"month": "2026-10", "requests": 1, "usd": 1.0}
+    assert r["recent"][0]["slug"] == "b" and r["recent"][0]["failed"]

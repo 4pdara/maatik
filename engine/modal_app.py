@@ -2330,11 +2330,15 @@ def api():
         return {"job_id": call.object_id}
 
     @web.get("/v1/assistant/usage")
-    def assistant_usage():
+    def assistant_usage(days: int = 30):
+        """The assistant's use: this month against the cap, and the period (statistics screen)."""
         from maatik_engine import assistant as asst
 
         fresh()
-        return {"month_usd": asst.month_spent(ASSISTANT_USAGE), "cap_usd": asst.CAP_USD}
+        rep = asst.usage_report(ASSISTANT_USAGE, max(1, min(days, 366)))
+        for slug, row in rep["by_manuscript"].items():
+            row["name"] = (_read_json(_ms_dir(slug) / "manuscript.json", {}) or {}).get("name") if SLUG_RE.match(slug) else None
+        return rep
 
     @web.get("/v1/jobs/{job_id}")
     def job(job_id: str):
