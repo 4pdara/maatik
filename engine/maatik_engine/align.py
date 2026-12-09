@@ -42,6 +42,7 @@ class LineMatch:
     start_solid: bool     # alignment exact around the line start
     end_solid: bool       # alignment exact around the line end
     confident: bool
+    likely: bool = False  # not sure on its own, but between two lines whose split is sure
 
 
 def _h2r_map(h: str, r: str) -> list[int]:
@@ -115,14 +116,15 @@ def align_lines(engine_lines: list[str], transcription: str, *, max_cer: float =
         confident = bool(chunk) and cer is not None and cer <= max_cer and start_solid and end_solid and close_length
         out.append(LineMatch(i, chunk, round(cer, 4) if cer is not None else None,
                              start_solid, end_solid, confident))
-    if SANDWICH:
-        out = _between_sure_lines(out, lines)
-    return out
+    return _between_sure_lines(out, lines)
 
 
 # A line between two lines whose split is sure gets its text from between them: its own edges
 # are known even where the engine read its start or end badly (a cut or dropping line end).
-SANDWICH = False            # off until measured on the uploaded transcriptions (experiment_sandwich)
+# Measured 09.12.2026 (experiment_sandwich): 688 more lines, 86% of them as approved today
+# (94% for the lines approved now). The owner chose to mark them "likely right" for a quick
+# look and approval together, not to approve them: SANDWICH stays off, and they get likely.
+SANDWICH = False
 SANDWICH_MAX_CER = 0.5      # the engine may have read it badly, but not something else entirely
 SANDWICH_LENGTH = 0.4       # ... and about as long: a missed line in between makes it twice as long
 
@@ -137,5 +139,5 @@ def _between_sure_lines(out: list, lines: list[str]) -> list:
         n = len(lines[i])
         if (start_known and end_known and m.cer <= SANDWICH_MAX_CER and n
                 and abs(len(m.text) - n) <= max(4, SANDWICH_LENGTH * n)):
-            res[i] = replace(m, confident=True)
+            res[i] = replace(m, confident=True) if SANDWICH else replace(m, likely=True)
     return res

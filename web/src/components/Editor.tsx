@@ -342,6 +342,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
 
   /** Choosing lines to approve together: a tick on each line in the list, Shift+click for a run. */
   const [picking, setPicking] = useState(false);
+  const likelyIds = useMemo(() => lines.filter((l) => l.likely && l.status !== "approved" && l.text.trim()).map((l) => l.id), [lines]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const lastPicked = useRef<string | null>(null);
   function togglePick(id: string, range: boolean) {
@@ -1110,6 +1111,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 { label: pendingDoubt > 0 ? `למילה המסופקת הבאה (${pendingDoubt} שורות)` : "למילה המסופקת הבאה", icon: <SkipBack {...ICON} />, onClick: nextDoubt, disabled: pendingDoubt === 0, hint: "Alt+3" },
                 { label: `אשר את כל העמוד (${pending.length} שורות)`, icon: <CheckCheck {...ICON} />, onClick: () => setConfirmPage(true), disabled: pending.length === 0 },
                 { label: "בחר שורות ואשר אותן יחד", icon: <ListChecks {...ICON} />, onClick: () => { setPicking(true); setPicked(new Set()); }, disabled: pending.length === 0 },
+                ...(likelyIds.length ? [{ label: `בחר את השורות ש"כנראה נכונות" (${likelyIds.length})`, icon: <ListChecks {...ICON} />,
+                  onClick: () => { setPicking(true); setPicked(new Set(likelyIds)); }, hint: "שורות מהתעתוק שנמצאות בין שתי שורות ודאיות" }] : []),
                 "sep",
                 { label: "סדר את השורות", icon: <ListOrdered {...ICON} />, onClick: () => startOrder(null), hint: "לוחצים על השורות לפי סדר הקריאה הנכון" },
                 ...(twoColumns || gutter !== null ? [{ label: "סדר לפי הטורים: ימין ואחריו שמאל", icon: <ListOrdered {...ICON} />, onClick: orderByColumns }] : []),
@@ -1142,6 +1145,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 <span className="font-medium">נבחרו <span className="num">{picked.size}</span> שורות</span>
                 <span className="eyebrow">לחיצה מסמנת שורה. Shift ולחיצה מסמנים את כל השורות שביניהן.</span>
                 <span className="flex-1" />
+                {likelyIds.length > 0 && <button className="btn" onClick={() => setPicked(new Set(likelyIds))}>בחר את "כנראה נכון" · <span className="num">{likelyIds.length}</span></button>}
                 <button className="btn" onClick={() => setPicked(new Set(lines.filter((l) => l.status !== "approved" && l.text.trim()).map((l) => l.id)))}>בחר את כל הממתינות</button>
                 <button className="btn btn-primary" onClick={approvePicked} disabled={picked.size === 0}><CheckCheck {...ICON} /> אשר <span className="num">{picked.size}</span> שורות</button>
                 <button className="btn" onClick={stopPicking}>ביטול</button>
@@ -1259,6 +1263,7 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef, 
                 <span className="num text-end text-[15px] text-muted">{i + 1}</span>
                 <span className="font-text text-[19px] leading-[33px] [overflow-wrap:anywhere]">
                   {l.region !== "main" && <span className="chip me-2 align-middle">{REGION_LABEL[l.region]}</span>}
+                  {l.likely && l.status !== "approved" && <span className="chip me-2 align-middle" title="מהתעתוק, בין שתי שורות ודאיות: כנראה נכון. מומלץ להעיף מבט ולאשר.">כנראה נכון</span>}
                   <MarkedText line={l} />
                   {showModel && <ModelReading line={l} compact />}
                 </span>

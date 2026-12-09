@@ -25,6 +25,9 @@ export interface Line {
   model_version: string | null;
   /** Lines this one was merged from or split off (set by the editor, kept by the engine). */
   derived_from?: string[];
+  /** From the transcription, not sure on its own but between two lines whose split is sure:
+   *  "likely right", for a quick look and approval together. */
+  likely?: boolean;
 }
 
 export interface Page {

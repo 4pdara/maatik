@@ -22,7 +22,7 @@ export interface ImportReport {
     page_numbers?: number; numbering?: number; marks_removed?: number; skipped?: number[];
   };
   pages: PageRep[];
-  totals: { lines: number; approved: number; suggested: number; unmatched: number; heading: number; folio: number; catchword: number };
+  totals: { lines: number; approved: number; suggested: number; likely?: number; unmatched: number; heading: number; folio: number; catchword: number };
   pages_written: number; pages_protected: number[];
   /** The pages in the order their text comes in the transcription; reordered: not by page number. */
   page_order?: number[]; reordered?: boolean; pages_not_found?: number[];
@@ -177,7 +177,7 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
               <section className="grid gap-2 border-y border-line py-4">
                 <h3 className="subtitle m-0">{rep.dry_run ? "תצוגה מקדימה: עדיין לא נשמר דבר" : "נשמר"}</h3>
                 <p className="num m-0">
-                  {t.approved} שורות {rep.dry_run ? "יאושרו" : "אושרו"} · {t.suggested} עם הצעה לבדיקה · {t.unmatched} בלי טקסט מהתעתוק
+                  {t.approved} שורות {rep.dry_run ? "יאושרו" : "אושרו"} · {t.suggested} עם הצעה לבדיקה{t.likely ? ` (מהן ${t.likely} "כנראה נכון": אפשר לבחור את כולן ולאשר יחד)` : ""} · {t.unmatched} בלי טקסט מהתעתוק
                   {" "}· מתוך {t.lines} שורות ב-{rep.pages.length} עמודים
                 </p>
                 <p className="num eyebrow m-0">

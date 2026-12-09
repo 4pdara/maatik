@@ -465,7 +465,7 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
         lines = sorted(page["lines"], key=lambda l: l["order"])
         kinds = furniture_kinds(lines) if can_write else {}
         info = {"page": n, "written": False, "protected": not can_write, "lines": len(lines),
-                "approved": 0, "suggested": 0, "unmatched": 0,
+                "approved": 0, "suggested": 0, "likely": 0, "unmatched": 0,
                 "heading": 0, "folio": 0, "catchword": 0, "outside": 0}
         for l in lines:
             if can_write and l["status"] != "approved" and l["region"] == "main" and l["id"] in kinds:
@@ -522,12 +522,17 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
             per_page[n]["unmatched"] += 1
             continue
         l["text"] = m.text
+        l.pop("likely", None)
         if m.confident:
             l["status"] = "approved"
             per_page[n]["approved"] += 1
         else:
             l["status"] = "pending"
             per_page[n]["suggested"] += 1
+            if m.likely:
+                # Between two lines whose split is sure: "likely right", for a look and approval.
+                l["likely"] = True
+                per_page[n]["likely"] += 1
 
     # What the engine read on its own, against the approved transcription: the "before" number.
     alone = {n: [] for n, _ in pages}
@@ -552,7 +557,7 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
                           "unused_tail_chars": len(leftover), "unused_tail_start": leftover[:120], **cleaning},
         "pages": [per_page[n] for n, _ in pages],
         "totals": {k: sum(p[k] for p in per_page.values())
-                   for k in ("lines", "approved", "suggested", "unmatched", "heading", "folio", "catchword")},
+                   for k in ("lines", "approved", "suggested", "likely", "unmatched", "heading", "folio", "catchword")},
         "page_order": in_text, "reordered": in_text != [n for n, _ in pages], "span": span,
         "pages_not_found": [w["page"] for w in where if w["placed"] == "number" and not w.get("absent")],
         "pages_absent": sorted(absent | {w["page"] for w in where if w.get("absent")
@@ -598,7 +603,7 @@ def realign_page(pages: list[tuple[int, dict]], text: str, target: int,
     edge_lines = [x for k, x in enumerate(inside) if k in edge]
     inside = [x for k, x in enumerate(inside) if k not in edge]
     matches = align_lines([anchor(n, l) for n, l in inside], main) if inside else []
-    info = {"page": target, "lines": 0, "approved": 0, "suggested": 0, "unmatched": 0, "changed": 0, "outside": 0}
+    info = {"page": target, "lines": 0, "approved": 0, "suggested": 0, "likely": 0, "unmatched": 0, "changed": 0, "outside": 0}
     matches = _local_fix(matches, [normalize(anchor(n, l)) for n, l in inside], main)
     matches = [_trimmed(m, normalize(anchor(n, l))) for (n, l), m in zip(inside, matches)]
     for (n, l), m in zip(inside, matches):
@@ -646,7 +651,7 @@ def _local_fix(matches: list, seens: list[str], main: str) -> list:
         a = main.rfind(" ", 0, a) + 1
         end = main.find(" ", b)
         b = len(main) if end < 0 else end
-        out.append(replace(m, text=main[a:b].strip(), confident=False))
+        out.append(replace(m, text=main[a:b].strip(), confident=False, likely=False))
     return out
 
 
@@ -667,7 +672,7 @@ def _trimmed(m, seen: str):
     a = m.text.rfind(" ", 0, a) + 1
     end = m.text.find(" ", b)
     b = len(m.text) if end < 0 else end
-    return replace(m, text=m.text[a:b].strip(), confident=False)
+    return replace(m, text=m.text[a:b].strip(), confident=False, likely=False)
 
 
 def _assign(l: dict, m, info: dict) -> None:
@@ -680,10 +685,15 @@ def _assign(l: dict, m, info: dict) -> None:
         info["unmatched"] += 1
         if l["source"] == "engine" and l.get("engine_text"):
             l["text"], l["status"] = l["engine_text"], "pending"
+        l.pop("likely", None)
     else:
         l["text"] = m.text
         l["status"] = "approved" if m.confident else "pending"
         info["approved" if m.confident else "suggested"] += 1
+        l.pop("likely", None)
+        if not m.confident and m.likely:
+            l["likely"] = True
+            info["likely"] = info.get("likely", 0) + 1
     info["changed"] += (l["text"], l["status"]) != before
 
 
@@ -706,7 +716,7 @@ def apply_page(page: dict, text: str) -> dict:
     first, last, _ = text_span([l.get("engine_text") or l["text"] for l in lines], main)
     inside = lines[first:last + 1]
     matches = align_lines([l.get("engine_text") or l["text"] for l in inside], main)
-    info = {"page": None, "lines": 0, "approved": 0, "suggested": 0, "unmatched": 0, "changed": 0,
+    info = {"page": None, "lines": 0, "approved": 0, "suggested": 0, "likely": 0, "unmatched": 0, "changed": 0,
             "outside": len(lines) - len(inside)}
     used_until = 0
     for l, m in zip(inside, matches):

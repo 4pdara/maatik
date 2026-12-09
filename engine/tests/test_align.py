@@ -62,3 +62,13 @@ def test_line_between_sure_lines_is_approved_when_the_rule_is_on():
         align.SANDWICH = old
     assert off[0].confident and off[2].confident and not off[1].confident
     assert on[1].confident and on[1].text == truth[1]
+
+
+def test_line_between_sure_lines_is_marked_likely_when_the_rule_is_off():
+    from maatik_engine import align
+
+    truth = ["שלום עליכם ברוכים הבאים", "כאן השורה האמצעית שנקראה גרוע מאוד", "וזו השורה האחרונה בדף הזה"]
+    engine = [truth[0], "קאן הסורה האמצאית סנקראה גרוא", truth[2]]
+    m = align.align_lines(engine, " ".join(truth))
+    assert not m[1].confident and m[1].likely and m[1].text == truth[1]
+    assert not m[0].likely and m[0].confident
