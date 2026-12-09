@@ -274,14 +274,17 @@ function wideSpaces(l: Line): number[] {
 }
 
 /** Two columns on part of a page only (a poem beside its commentary at the top, full lines
- *  below: Birdugo p. 26, 09.12.2026): on at least one row the engine found the two columns as
- *  separate lines, and on three rows or more in all a line ends and the next begins, or a line
- *  has a wide space, at the same x. That x, or null. */
-export function partialGap(lines: Line[], pageWidth: number): number | null {
+ *  below: Birdugo p. 26, 09.12.2026). Evidence at one x: rows where the engine found the two
+ *  columns as separate lines (one at least), and lines with a space there much wider than their
+ *  other spaces. Real columns make a block of rows one under the other; a window in the writing
+ *  or a wide space in one line makes rows here and there (Ibn Danan p. 12, rows 4 and 14). So
+ *  only a block counts: three rows or more, none more than two and a half lines from the next.
+ *  The x of the gap and the rows of the block (y from-to), or null. */
+export function partialGap(lines: Line[], pageWidth: number): { x: number; y0: number; y1: number } | null {
   const body = lines.filter((l) => l.region === "main" && l.baseline.length);
   const box = new Map(body.map((l) => [l.id, lineBox(l)]));
   const baseY = (l: Line) => l.baseline.reduce((s, p) => s + p[1], 0) / l.baseline.length;
-  const pairs: number[] = [];
+  const pairs: { x: number; y: number }[] = [];
   for (let i = 0; i < body.length; i++) {
     for (let j = i + 1; j < body.length; j++) {
       let A = box.get(body[i].id)!, B = box.get(body[j].id)!;
@@ -290,28 +293,78 @@ export function partialGap(lines: Line[], pageWidth: number): number | null {
       if (Math.abs(baseY(a) - baseY(b)) >= 0.45 * Math.min(A.h, B.h)) continue;
       const gap = A.x - (B.x + B.w);
       if (gap < -0.05 * Math.min(A.w, B.w) || gap > 0.15 * pageWidth) continue;
-      pairs.push((A.x + B.x + B.w) / 2);
+      pairs.push({ x: (A.x + B.x + B.w) / 2, y: (baseY(a) + baseY(b)) / 2 });
     }
   }
   if (!pairs.length) return null;
-  const spaces = body.flatMap((l) => wideSpaces(l));
-  let best: number[] = [];
+  const ys = body.map(baseY).sort((p, q) => p - q);
+  const steps = ys.slice(1).map((y, i) => y - ys[i]).filter((d) => d > 10).sort((p, q) => p - q);
+  const spacing = steps.length ? steps[Math.floor(steps.length / 2)] : 60;
+  const all = [...pairs, ...body.flatMap((l) => wideSpaces(l).map((x) => ({ x, y: baseY(l) })))];
+  let best: { x: number; y: number }[] = [];
   for (const m of pairs) {
-    const near = [...pairs, ...spaces].filter((n) => Math.abs(n - m) < 0.03 * pageWidth);
-    if (near.length > best.length) best = near;
+    const near = all.filter((n) => Math.abs(n.x - m.x) < 0.03 * pageWidth).sort((p, q) => p.y - q.y);
+    // The block of rows one under the other that holds this pair.
+    let block: { x: number; y: number }[] = [];
+    let cur: { x: number; y: number }[] = [];
+    for (const n of near) {
+      if (cur.length && n.y - cur[cur.length - 1].y > 2.5 * spacing) cur = [];
+      cur.push(n);
+      if (cur.includes(m)) block = cur;
+    }
+    const rows = new Set(block.map((n) => Math.round(n.y / (0.5 * spacing)))).size;
+    if (rows >= 3 && block.length > best.length) best = block;
   }
-  if (best.length < 3) return null;
-  best.sort((a, b) => a - b);
-  return Math.round(best[Math.floor(best.length / 2)]);
+  if (!best.length) return null;
+  const xs = best.map((n) => n.x).sort((p, q) => p - q);
+  return { x: Math.round(xs[Math.floor(xs.length / 2)]), y0: best[0].y - spacing, y1: best[best.length - 1].y + spacing };
+}
+
+/** Of `ids` (lines across the gap at X), those whose rows nearby show the gap too: within
+ *  three lines above or below, two rows or more where the engine found the columns apart or a
+ *  line has a wide space at the same x. A real gap between columns runs down the page; a
+ *  window or a wide space in one line of a page of one column does not (09.12.2026: five lines
+ *  on pages of one column, Dsali 4, Toledano 1, Ibn Danan 5, Chiki 2, were taken as across). */
+export function backedAcross(lines: Line[], X: number, ids: string[]): string[] {
+  const body = lines.filter((l) => l.region === "main" && l.baseline.length);
+  if (!ids.length || !body.length) return [];
+  const box = new Map(body.map((l) => [l.id, lineBox(l)]));
+  const baseY = (l: Line) => l.baseline.reduce((s, p) => s + p[1], 0) / l.baseline.length;
+  const lo = Math.min(...body.map((l) => box.get(l.id)!.x)), hi = Math.max(...body.map((l) => box.get(l.id)!.x + box.get(l.id)!.w));
+  const near = 0.03 * Math.max(hi - lo, 1);
+  const ys = body.map(baseY).sort((p, q) => p - q);
+  const steps = ys.slice(1).map((y, i) => y - ys[i]).filter((d) => d > 10).sort((p, q) => p - q);
+  const spacing = steps.length ? steps[Math.floor(steps.length / 2)] : 60;
+  // Rows that show the gap at X.
+  const rows: { y: number; id: string }[] = [];
+  for (const l of body) {
+    const b = box.get(l.id)!;
+    if (wideSpaces(l).some((x) => Math.abs(x - X) < near)) rows.push({ y: baseY(l), id: l.id });
+    // A line of the right column that starts at the gap, or of the left column that ends there.
+    else if ((Math.abs(b.x - X) < 3 * near && b.x >= X - near) || (Math.abs(b.x + b.w - X) < 3 * near && b.x + b.w <= X + near)) rows.push({ y: baseY(l), id: l.id });
+  }
+  return ids.filter((id) => {
+    const l = body.find((x) => x.id === id);
+    if (!l) return false;
+    const y = baseY(l);
+    const others = new Set(rows.filter((r) => r.id !== id && Math.abs(r.y - y) <= 3 * spacing).map((r) => Math.round(r.y / (0.5 * spacing))));
+    return others.size >= 2;
+  });
 }
 
 /** The gap between the columns of each page of the scan that has two columns, with that
- *  page's lines. Empty when no page of the scan has two columns. */
-export function columnGaps(lines: Line[], pageWidth: number): { x: number; lines: Line[] }[] {
-  const out: { x: number; lines: Line[] }[] = [];
+ *  page's lines and the lines that run across it. Where the columns cover part of the page
+ *  only, only the lines in that part count. Empty when no page of the scan has two columns. */
+export function columnGaps(lines: Line[], pageWidth: number): { x: number; lines: Line[]; across: string[] }[] {
+  const out: { x: number; lines: Line[]; across: string[] }[] = [];
+  const baseY = (l: Line) => l.baseline.reduce((s, p) => s + p[1], 0) / l.baseline.length;
   for (const half of pagesOfScan(lines)) {
-    const x = columnGap(half, pageWidth) ?? partialGap(half, pageWidth);
-    if (x !== null) out.push({ x, lines: half });
+    const x = columnGap(half, pageWidth);
+    if (x !== null) { out.push({ x, lines: half, across: backedAcross(half, x, acrossColumns(half, x)) }); continue; }
+    const part = partialGap(half, pageWidth);
+    if (!part) continue;
+    const band = half.filter((l) => l.baseline.length && baseY(l) >= part.y0 && baseY(l) <= part.y1);
+    out.push({ x: part.x, lines: half, across: backedAcross(half, part.x, acrossGutter(band, part.x)) });
   }
   return out;
 }

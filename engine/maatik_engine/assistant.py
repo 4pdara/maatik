@@ -88,7 +88,7 @@ def _xs(l: dict) -> tuple[int, int, int]:
 def page_context(page: dict, manuscript: dict | None = None) -> str:
     """The page as text for the assistant: checks first, then every line."""
     from . import placement
-    from .columns import across, gutter, partial_gap
+    from .columns import across, backed_across, gutter, partial_gap
     from .layout import fold, pages_of_scan
 
     lines = sorted(page.get("lines", []), key=lambda l: l["order"])
@@ -113,7 +113,7 @@ def page_context(page: dict, manuscript: dict | None = None) -> str:
         if g is None:
             out.append(f"Columns on the {name}: one column (or none found).")
         else:
-            ac = [num[i] for i in across(half, g)]
+            ac = [num[i] for i in backed_across(half, g, across(half, g))]
             out.append(f"Columns on the {name}: two, gap at x={int(g)}"
                        + (f"; lines across the gap (two columns read as one line): {ac}" if ac else "; no line runs across it") + ".")
     if page.get("layout_checked"):

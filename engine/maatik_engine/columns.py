@@ -105,9 +105,11 @@ def _wide_spaces(l: dict) -> list[float]:
 
 
 def partial_gap(lines: list[dict], page_width: int) -> float | None:
-    """Two columns on part of a page only (Birdugo p. 26): on at least one row the engine found
-    the columns as separate lines, and on three rows or more a line ends and the next begins, or
-    a line has a wide space, at the same x. Same rule as geometry.ts partialGap."""
+    """Two columns on part of a page only (Birdugo p. 26): rows where the engine found the
+    columns apart (one at least) and lines with a wide space at the same x, in a block of three
+    rows or more one under the other (none more than two and a half lines from the next): a
+    window or a wide space in one line makes rows here and there. Same rule as geometry.ts
+    partialGap."""
     body = _body(lines)
     box = {l["id"]: _box(l) for l in body}
     pairs = []
@@ -122,19 +124,30 @@ def partial_gap(lines: list[dict], page_width: int) -> float | None:
             gap = A[0] - (B[0] + B[2])
             if gap < -0.05 * min(A[2], B[2]) or gap > 0.15 * page_width:
                 continue
-            pairs.append((A[0] + B[0] + B[2]) / 2)
+            pairs.append(((A[0] + B[0] + B[2]) / 2, (_base_y(a) + _base_y(b)) / 2))
     if not pairs:
         return None
-    spaces = [x for l in body for x in _wide_spaces(l)]
-    best: list[float] = []
+    ys = sorted(_base_y(l) for l in body)
+    steps = sorted(d for d in (q - p for p, q in zip(ys, ys[1:])) if d > 10)
+    spacing = steps[len(steps) // 2] if steps else 60
+    allp = pairs + [(x, _base_y(l)) for l in body for x in _wide_spaces(l)]
+    best: list = []
     for m in pairs:
-        near = [n for n in pairs + spaces if abs(n - m) < 0.03 * page_width]
-        if len(near) > len(best):
-            best = near
-    if len(best) < 3:
+        near = sorted((n for n in allp if abs(n[0] - m[0]) < 0.03 * page_width), key=lambda n: n[1])
+        block, cur = [], []
+        for n in near:
+            if cur and n[1] - cur[-1][1] > 2.5 * spacing:
+                cur = []
+            cur.append(n)
+            if m in cur:
+                block = list(cur)
+        rows = len({round(n[1] / (0.5 * spacing)) for n in block})
+        if rows >= 3 and len(block) > len(best):
+            best = block
+    if not best:
         return None
-    best.sort()
-    return best[len(best) // 2]
+    xs = sorted(n[0] for n in best)
+    return xs[len(xs) // 2]
 
 
 def across(lines: list[dict], X: float) -> list[str]:
@@ -166,6 +179,38 @@ def across(lines: list[dict], X: float) -> list[str]:
     # Two columns with a few rows read as one: the lines across are the exception. When most
     # lines run across, the page is one column after all.
     return out if len(out) <= 0.4 * len(body) else []
+
+
+def backed_across(lines: list[dict], X: float, ids: list[str]) -> list[str]:
+    """Of `ids`, the lines whose rows nearby show the gap too: within three lines, two rows or
+    more with a wide space at X, a right-column line starting there or a left-column line ending
+    there. A window or a wide space in one line of a one-column page has no such rows (09.12.2026:
+    five such lines on Dsali 4, Toledano 1, Ibn Danan 5, Chiki 2). Same as geometry.ts backedAcross."""
+    body = _body(lines)
+    if not ids or not body:
+        return []
+    box = {l["id"]: _box(l) for l in body}
+    lo = min(b[0] for b in box.values())
+    hi = max(b[0] + b[2] for b in box.values())
+    near = 0.03 * max(hi - lo, 1)
+    ys = sorted(_base_y(l) for l in body)
+    steps = sorted(d for d in (b - a for a, b in zip(ys, ys[1:])) if d > 10)
+    spacing = steps[len(steps) // 2] if steps else 60
+    rows = []
+    for l in body:
+        x, _, w, _ = box[l["id"]]
+        if (any(abs(g - X) < near for g in _wide_spaces(l))
+                or (abs(x - X) < 3 * near and x >= X - near) or (abs(x + w - X) < 3 * near and x + w <= X + near)):
+            rows.append((_base_y(l), l["id"]))
+    by_id = {l["id"]: l for l in body}
+    out = []
+    for i in ids:
+        if i not in by_id:
+            continue
+        y = _base_y(by_id[i])
+        if len({round(ry / (0.5 * spacing)) for ry, rid in rows if rid != i and abs(ry - y) <= 3 * spacing}) >= 2:
+            out.append(i)
+    return out
 
 
 def _clip(poly, X, keep_right):
