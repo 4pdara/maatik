@@ -257,7 +257,14 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
     }
     _start_run(slug, record)
     try:
-        summary = recognize_page(img, pages / alto_name, weights, threads=int(WORKER_CPU), device="cpu")
+        from maatik_engine import segtrain
+
+        # Our own line finder when one is active (trained from the pages marked "lines found
+        # right" and better than Kraken's default on the pages set aside), else Kraken's default.
+        seg_model = segtrain.active_model(SHARED)
+        summary = recognize_page(img, pages / alto_name, weights, threads=int(WORKER_CPU), device="cpu",
+                                 seg_model=seg_model)
+        record["line_finder"] = seg_model.parent.name if seg_model else "kraken:blla"
         page_json = pages / f"{page:04d}.json"
         if model == "active" or not page_json.exists():
             current = _read_json(page_json)
@@ -623,6 +630,37 @@ def train_shared_model(layer: str, holdout: list[str], epochs: int = 6, started_
                                MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"], f"base:{DEFAULT_MODEL}",
                                epochs=epochs, threads=int(GPU_TRAIN_CPU) - 2, workers=2, device=GPU_DEVICE,
                                started_by=started_by)
+        record.update(status="ok", metrics=metrics)
+    except Exception as e:  # noqa: BLE001
+        record.update(status="failed", error=str(e)[:2000])
+        raise
+    finally:
+        seconds = round(time.monotonic() - t0, 2)
+        record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds, GPU_TRAIN_CPU, GPU_TRAIN_MEMORY_MIB, GPU_TYPE))
+        _log_run("", record, path=runs)
+        volume.commit()
+    return record
+
+
+@app.function(image=gpu_train_image, volumes={DATA.as_posix(): volume}, gpu=GPU_TYPE, cpu=GPU_TRAIN_CPU,
+              memory=GPU_TRAIN_MEMORY_MIB, timeout=2 * 3600)
+def train_line_finder(holdout: list[str], epochs: int = 50, started_by: str | None = None) -> dict:
+    """A new version of our own line finder, from the pages marked "lines found right" of the
+    manuscripts that may teach shared models. Measured line by line against the line finder in
+    use, on the test pages and the manuscripts set aside; in use only if it finds more lines
+    right (maatik_engine/segtrain.py)."""
+    from maatik_engine import segtrain
+
+    t0 = time.monotonic()
+    volume.reload()
+    runs = SHARED / "runs.jsonl"
+    record = {"kind": "train-line-finder", "holdout": holdout, "epochs": epochs, "started_by": started_by,
+              "started_at": datetime.now(timezone.utc).isoformat(),
+              "worker": {"cpu": GPU_TRAIN_CPU, "memory_mib": GPU_TRAIN_MEMORY_MIB, "gpu": GPU_TYPE}}
+    _start_run("", record, path=runs)
+    try:
+        metrics = segtrain.train(DATA / "manuscripts", SHARED, holdout, epochs=epochs, device=GPU_DEVICE,
+                                 threads=int(GPU_TRAIN_CPU) - 1, workers=2, started_by=started_by)
         record.update(status="ok", metrics=metrics)
     except Exception as e:  # noqa: BLE001
         record.update(status="failed", error=str(e)[:2000])

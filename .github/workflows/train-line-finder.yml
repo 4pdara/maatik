@@ -1,0 +1,31 @@
+name: train-line-finder
+
+# Trains a version of our own line finder on the deployed engine (engine/scripts/train_line_finder.py).
+# Only by hand: it spends Modal credit. Prints only numbers.
+
+on:
+  workflow_dispatch:
+    inputs:
+      holdout:
+        description: "manuscripts set aside for measurement (comma-separated slugs)"
+        required: true
+      epochs:
+        default: "50"
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: python engine/scripts/train_line_finder.py "${{ inputs.holdout }}" "${{ inputs.epochs }}"
