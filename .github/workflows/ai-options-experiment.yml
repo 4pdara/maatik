@@ -1,0 +1,36 @@
+name: ai-options-experiment
+
+# Experiments from docs/research/ai-options.md (experiments/ai_options/app.py), approved by the
+# owner on 09.12.2026. A temporary Modal app: the deployed engine is not touched, and no
+# manuscript, page or model is changed. Prints numbers and slugs only (the log is public).
+# Runs on a push to the research branch only; the step to run is in experiments/ai_options/run.txt.
+
+on:
+  push:
+    branches:
+      - claude/ai-options-research
+    paths:
+      - "experiments/ai_options/run.txt"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-options-experiment
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run experiments/ai_options/app.py $(cat experiments/ai_options/run.txt)

@@ -1,0 +1,216 @@
+"""Experiments from docs/research/ai-options.md. A temporary Modal app (`modal run`): the deployed
+engine is not touched, no manuscript, page or model file is written, nothing is promoted. All
+output goes to /data/experiments/ai-options/<run>/ and to the log, which is public, so only
+numbers and slugs are printed, never text from the manuscripts.
+
+Steps (--step):
+- inventory: per manuscript, how many approved lines it has on training and test pages, its
+  permission, and whether the general model learned from it. CPU, read-only.
+- pick: step 2 of the research ("which pages to proofread first"). Same budget of approved lines,
+  chosen three ways, each fine-tuned from the active general model with the same settings and
+  measured on the manuscript's own test pages:
+    order    the first training pages in page order (what the proofreader does today);
+    pages    the training pages the general model is least sure of (mean word confidence);
+    lines    the lines the general model is least sure of, from any training page.
+  The selection uses only the model's own confidence, never the approved text.
+"""
+
+import json
+import random
+import statistics
+import subprocess
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+from pathlib import Path
+
+import modal
+
+from maatik_engine import BASE_MODELS, DEFAULT_MODEL
+
+DATA, MODELS = Path("/data"), Path("/models")
+SHARED = DATA / "models"
+OUT_ROOT = DATA / "experiments" / "ai-options"
+m = BASE_MODELS[DEFAULT_MODEL]
+image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .uv_pip_install("torch==2.14.0", "torchvision==0.29.1")
+    .uv_pip_install("kraken==7.2", "huggingface_hub==0.36.2")
+    .apt_install("libfribidi0")
+    .add_local_python_source("maatik_engine")
+)
+app = modal.App("maatik-ai-options-experiment", image=image)
+volume = modal.Volume.from_name("maatik-data")
+
+USD = {"cpu_core_sec": 0.0000131, "mem_gib_sec": 0.00000222, "T4_sec": 0.000150}  # modal.com/pricing, 09.12.2026
+
+
+def usd(seconds: float, cpu: float, mem_gib: float, gpu: bool) -> float:
+    return round(seconds * (cpu * USD["cpu_core_sec"] + mem_gib * USD["mem_gib_sec"] + (USD["T4_sec"] if gpu else 0)), 4)
+
+
+def _json(p: Path, default=None):
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else default
+
+
+@app.function(volumes={DATA.as_posix(): volume}, cpu=1.0, memory=2048, timeout=900)
+def inventory() -> dict:
+    from maatik_engine import pagejson as pj
+    from maatik_engine import shared
+
+    reg = shared.registry(SHARED)
+    gen = reg.get("general", {}).get("active")
+    gm = _json(SHARED / "general" / gen / "metrics.json", {}) if gen else {}
+    learned = set(gm.get("train_manuscripts") or [])
+    rows = []
+    for d in sorted((DATA / "manuscripts").iterdir()):
+        man = _json(d / "manuscript.json")
+        if not man:
+            continue
+        split = man.get("split") or {}
+        test = set(split.get("test") or [])
+        tr = te = trp = 0
+        for f in sorted((d / "pages").glob("[0-9][0-9][0-9][0-9].json")):
+            page = _json(f) or {}
+            n = len(pj.approved_lines(page)) if page.get("lines") else 0
+            if int(f.stem) in test:
+                te += n
+            else:
+                tr += n
+                trp += n > 0
+        rows.append({"slug": d.name, "permission": man.get("training_permission"), "script": man.get("script_type"),
+                     "in_general": d.name in learned, "own_model": man.get("active_model"),
+                     "train_lines": tr, "train_pages_with_lines": trp, "test_pages": sorted(test), "test_lines": te})
+    return {"general_active": gen, "general_holdout": gm.get("holdout"), "manuscripts": rows}
+
+
+def _line_confidence(model: Path, alto: Path, work: Path, threads: int) -> dict[str, float]:
+    """Mean word confidence per line id, as the model reads the line inside its own outline."""
+    out = work / alto.name
+    work.mkdir(parents=True, exist_ok=True)
+    cmd = ["kraken", "-r", "-d", "cpu", "--threads", str(threads), "-f", "alto", "-a",
+           "-i", str(alto), str(out), "ocr", "-m", str(model), "--base-dir", "R"]
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode != 0:
+        raise RuntimeError(f"kraken failed: {p.stderr[-800:]}")
+    res = {}
+    for el in ET.parse(out).getroot().iter():
+        if el.tag.endswith("TextLine"):
+            wc = [float(s.get("WC")) for s in el.iter() if s.tag.endswith("String") and s.get("WC")]
+            res[el.get("ID")] = statistics.mean(wc) if wc else 0.0
+    return res
+
+
+@app.function(volumes={DATA.as_posix(): volume}, gpu="T4", cpu=4.0, memory=8192, timeout=3 * 3600)
+def pick(slug: str, budget: int, epochs: int, arms: list[str], seed: int = 1) -> dict:
+    from maatik_engine import pagejson as pj
+    from maatik_engine import shared
+    from maatik_engine.calibrate import _write_alto as _wa, evaluate
+
+    def _write_alto(page, img, dest):
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        return _wa(page, img, dest)
+    from maatik_engine.train import best_weights, finetune
+
+    t0 = time.monotonic()
+    run = OUT_ROOT / f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-pick-{slug}"
+    run.mkdir(parents=True)
+    ms = DATA / "manuscripts" / slug
+    man = _json(ms / "manuscript.json", {})
+    test = set((man.get("split") or {}).get("test") or [])
+    if not test:
+        raise ValueError("no stored split; this experiment never creates one")
+    w = shared.active_weights(SHARED, "general")
+    if not w:
+        raise ValueError("no active general model")
+    start, start_label = w
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        pages = {}
+        for f in sorted((ms / "pages").glob("[0-9][0-9][0-9][0-9].json")):
+            tp = pj.training_page(_json(f))
+            if tp["lines"]:
+                pages[int(f.stem)] = tp
+        test_files = [_write_alto(pages[n], ms / "pages" / pages[n]["image"]["file"], tmp / "test" / f"{n:04d}.xml")
+                      for n in sorted(pages) if n in test]
+        pool = [n for n in sorted(pages) if n not in test]
+        # One fixed validation page for every arm (picks the best epoch), never selectable: the
+        # training page in the middle of the pool.
+        val_page = pool[len(pool) // 2]
+        pool.remove(val_page)
+        val_files = [_write_alto(pages[val_page], ms / "pages" / pages[val_page]["image"]["file"], tmp / "val" / f"{val_page:04d}.xml")]
+
+        # The general model's confidence for every pool line (label-free).
+        conf = {}
+        for n in pool:
+            a = _write_alto(pages[n], ms / "pages" / pages[n]["image"]["file"], tmp / "pool" / f"{n:04d}.xml")
+            for lid, c in _line_confidence(start, a, tmp / "pool-read", 4).items():
+                conf[(n, lid)] = c
+        all_lines = [(n, l["id"]) for n in pool for l in pages[n]["lines"]]
+        page_conf = {n: statistics.mean(conf.get((n, l["id"]), 0.0) for l in pages[n]["lines"]) for n in pool}
+
+        def fill(order_pages):
+            chosen = []
+            for n in order_pages:
+                for l in pages[n]["lines"]:
+                    if len(chosen) < budget:
+                        chosen.append((n, l["id"]))
+            return chosen
+
+        choice = {
+            "order": fill(pool),
+            "pages": fill(sorted(pool, key=lambda n: page_conf[n])),
+            "lines": sorted(all_lines, key=lambda k: conf.get(k, 0.0))[:budget],
+            "random": random.Random(seed).sample(all_lines, min(budget, len(all_lines))),
+        }
+        before = evaluate(start, test_files, tmp / "eval-before", 4)
+        result = {"slug": slug, "start": start_label, "budget": budget, "epochs": epochs,
+                  "pool_pages": len(pool), "pool_lines": len(all_lines), "validation_page": val_page,
+                  "test_pages": sorted(test), "test_lines": sum(len(pages[n]["lines"]) for n in pages if n in test),
+                  "before": before, "arms": {}}
+        for arm in arms:
+            ta = time.monotonic()
+            chosen = choice[arm]
+            keep: dict[int, set] = {}
+            for n, lid in chosen:
+                keep.setdefault(n, set()).add(lid)
+            files = []
+            for n, ids in sorted(keep.items()):
+                p = dict(pages[n], lines=[l for l in pages[n]["lines"] if l["id"] in ids])
+                files.append(_write_alto(p, ms / "pages" / p["image"]["file"], tmp / arm / f"{n:04d}.xml"))
+            out = run / arm
+            tr = finetune(start, files, out, fmt="alto", eval_files=val_files, epochs=epochs,
+                          lrate=0.0001, threads=2, workers=2, device="cuda:0")
+            bw = best_weights(out)
+            after = evaluate(bw, test_files, tmp / f"eval-{arm}", 4) if bw else None
+            result["arms"][arm] = {
+                "lines": len(chosen), "pages": len(keep),
+                "mean_conf_chosen": round(statistics.mean(conf.get(k, 0.0) for k in chosen), 4) if chosen else None,
+                "after": after, "seconds": round(time.monotonic() - ta),
+                "epochs_done": tr.get("epochs_done") if isinstance(tr, dict) else None,
+            }
+            for f in out.glob("checkpoint_*.ckpt"):
+                f.unlink()
+            volume.commit()
+    secs = time.monotonic() - t0
+    result.update(seconds=round(secs), estimated_usd=usd(secs, 4.0, 8.0, True))
+    (run / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    volume.commit()
+    return result
+
+
+@app.local_entrypoint()
+def main(step: str = "inventory", slug: str = "", budget: int = 60, epochs: int = 6,
+         arms: str = "order,pages,lines"):
+    t = time.monotonic()
+    if step == "inventory":
+        r = inventory.remote()
+        secs = time.monotonic() - t
+        r["estimated_usd"] = usd(secs, 1.0, 2.0, False)
+    elif step == "pick":
+        r = pick.remote(slug, budget, epochs, [a for a in arms.split(",") if a])
+    else:
+        raise SystemExit(f"unknown step {step}")
+    print("AIOPTIONS " + json.dumps(r, ensure_ascii=False))
