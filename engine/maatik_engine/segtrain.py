@@ -141,6 +141,39 @@ def line_scores(true_lines: list[dict], found: list[dict]) -> dict:
     return out
 
 
+def merge_kinds(true_lines: list[dict], found: list[dict]) -> dict:
+    """What the merged lines are: for each pair of fixed lines that one found line covers,
+    "same_row" (side by side: two columns, or a line cut by a window and found whole) or
+    "stacked" (one above the other), and of the stacked, "with_short" when one of the two is
+    under 40% of the other's length (a word or two between the lines, an addition)."""
+    T = [l for l in true_lines if len(l.get("baseline") or []) >= 2]
+    P = [l["baseline"] for l in found if len(l.get("baseline") or []) >= 2]
+    hs = sorted(max(p[1] for p in l["boundary"]) - min(p[1] for p in l["boundary"])
+                for l in T if len(l.get("boundary") or []) >= 3)
+    th = hs[len(hs) // 2] if hs else 60
+    tol = 0.45 * th
+    tlen = [max(_span(l["baseline"])[1] - _span(l["baseline"])[0], 1.0) for l in T]
+    ov = [[_overlap(l["baseline"], p, tol) for p in P] for l in T]
+    ymean = [sum(p[1] for p in l["baseline"]) / len(l["baseline"]) for l in T]
+    out = {"same_row": 0, "stacked": 0, "with_short": 0}
+    seen = set()
+    for j in range(len(P)):
+        covered = [i for i in range(len(T)) if ov[i][j] >= 0.3 * tlen[i]]
+        for a in range(len(covered)):
+            for b in range(a + 1, len(covered)):
+                i, k = covered[a], covered[b]
+                if (i, k) in seen:
+                    continue
+                seen.add((i, k))
+                if abs(ymean[i] - ymean[k]) < 0.5 * th:
+                    out["same_row"] += 1
+                else:
+                    out["stacked"] += 1
+                    if min(tlen[i], tlen[k]) < 0.4 * max(tlen[i], tlen[k]):
+                        out["with_short"] += 1
+    return out
+
+
 def add_scores(rows: list[dict]) -> dict:
     keys = ("lines", "right", "cut", "merged", "split", "missing", "found", "extra")
     tot = {k: sum(r[k] for r in rows) for k in keys}
