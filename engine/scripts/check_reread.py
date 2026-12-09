@@ -83,6 +83,11 @@ def check(days: int = 5) -> dict:
                     oy = [p[1] for p in line["boundary"]]
                     row["outline_above_base"] = round(sum(by) / len(by) - min(oy))
                     row["outline_below_base"] = round(max(oy) - sum(by) / len(by))
+                bl = line.get("baseline") or []
+                if len(bl) >= 2:
+                    row["base_rtl"] = bl[0][0] > bl[-1][0]
+                    row["base_points"] = len(bl)
+                row["outline_points"] = len(line.get("boundary") or [])
                 text, eng = line.get("text") or "", line.get("engine_text") or ""
                 row.update(status_line=line.get("status"), text_chars=len(text.replace(" ", "")),
                            engine_chars=len(eng.replace(" ", "")), text_is_engine=text == eng,
@@ -90,6 +95,22 @@ def check(days: int = 5) -> dict:
             else:
                 row["line_now"] = "gone"
             out["rereads"].append(row)
+    # Baseline direction of every line, by where it came from (the engine, or a person's edit).
+    dirs = {}
+    for d in sorted((DATA / "manuscripts").iterdir()):
+        for p in sorted((d / "pages").glob("*.json")) if (d / "pages").is_dir() else []:
+            try:
+                page = json.loads(p.read_text(encoding="utf-8"))
+            except ValueError:
+                continue
+            for l in page.get("lines", []) if isinstance(page, dict) else []:
+                bl = l.get("baseline") or [] if isinstance(l, dict) else []
+                if len(bl) < 2:
+                    continue
+                kind = "manual" if l.get("source") == "manual" else ("derived" if l.get("derived_from") else "engine")
+                k = f"{kind}:{'rtl' if bl[0][0] > bl[-1][0] else 'ltr'}"
+                dirs[k] = dirs.get(k, 0) + 1
+    out["baseline_directions"] = dirs
     secs = time.time() - t0
     usd = round(secs * (CPU * USD_PER_CORE_SEC + MEMORY_MIB / 1024 * USD_PER_GIB_SEC), 6)
     runs = DATA / "checks" / "runs.jsonl"
