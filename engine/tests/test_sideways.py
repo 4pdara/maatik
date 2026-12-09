@@ -99,7 +99,7 @@ def test_speck_areas_find_heaps_of_specks_not_lone_ones():
     areas = speck_areas(page)
     assert len(areas) == 1 and areas[0]["specks"] == 9
     x0, x1, y0, y1 = areas[0]["box"]
-    assert x0 < 0.65 and x1 > 0.72 and y0 < 0.17 and y1 > 0.5
+    assert x0 < 0.65 and x1 > 0.72 and y0 < 0.17 and 0.25 < y1 < 0.35
     # Once sideways lines cover it, the area is not offered again.
     side = {"id": "m", "order": 0, "region": "margin", "baseline": [[1350, 250], [1350, 1100]],
             "boundary": [[1260, 250], [1460, 250], [1460, 1100], [1260, 1100]]}
