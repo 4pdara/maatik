@@ -84,3 +84,24 @@ def test_repeated_margin_lines_are_dropped():
     page["lines"][2]["order"] = 2
     assert drop_repeated_margin_lines(page) == 1
     assert [l["id"] for l in page["lines"]] == ["a", "c"]
+
+
+def test_speck_areas_find_heaps_of_specks_not_lone_ones():
+    from maatik_engine.sideways import speck_areas
+
+    def speck(i, x, y):
+        return {"id": f"s{i}", "order": 0, "region": "decoration", "source": "engine", "baseline": [[x, y], [x + 20, y]],
+                "boundary": [[x, y - 30], [x + 20, y - 30], [x + 20, y + 5], [x, y + 5]]}
+    text = [_line(f"l{i}", 100, 1000, 150 + 80 * i) for i in range(8)]
+    heap = [speck(k, 1300 + (k % 3) * 60, 300 + (k // 3) * 90) for k in range(9)]
+    lone = [speck(20, 500, 1500), speck(21, 900, 1550)]
+    page = {"image": {"width": 2000, "height": 1800}, "lines": text + heap + lone}
+    areas = speck_areas(page)
+    assert len(areas) == 1 and areas[0]["specks"] == 9
+    x0, x1, y0, y1 = areas[0]["box"]
+    assert x0 < 0.65 and x1 > 0.72 and y0 < 0.17 and y1 > 0.5
+    # Once sideways lines cover it, the area is not offered again.
+    side = {"id": "m", "order": 0, "region": "margin", "baseline": [[1350, 250], [1350, 1100]],
+            "boundary": [[1260, 250], [1460, 250], [1460, 1100], [1260, 1100]]}
+    page["lines"].append(side)
+    assert speck_areas(page) == []

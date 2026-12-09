@@ -2,8 +2,10 @@
 does not find: it looks for lines across the page, so a block of sideways writing comes out
 as a heap of specks ("decoration") and nothing is read.
 
-- uncovered(): the ink on a page that no line covers, as a share of all the ink, and the
-  areas where it gathers (each a box, as shares of the page).
+- speck_areas(): where the line finder left a heap of specks (lines it found but marked as
+  not writing): the areas worth reading turned. (uncovered(), the ink no line covers, is kept
+  for reports only: on these leaves show-through from the back and stains count as ink, a
+  median of 36% "outside the lines" on fully proofread pages, 09.12.2026.)
 - read_area(): one such area cut out, turned a quarter both ways, lines found and read in
   each turn; the turn that reads best is kept when it finds real lines. The lines come back
   in the page's own coordinates (baseline along the writing, so it runs up or down the page),
@@ -24,7 +26,11 @@ from pathlib import Path
 MIN_AREA_INK_LINES = 3.0     # an area is worth reading with at least this many lines' worth of ink
 LONG_LINE = 0.4              # a found line this long (share of the area's width) is a real line
 MIN_LONG_LINES = 2
-MIN_CONFIDENCE = 0.5         # mean confidence of the words read in the turn that is kept
+MIN_CONFIDENCE = 0.75        # mean confidence of the words read in the turn that is kept
+MIN_TURN_GAP = 0.15          # ... and how much better it reads than the other turn: writing
+                             # read upright beats upside down; show-through from the back of the
+                             # leaf or a stain reads badly both ways (page 13: 0.908 against 0.495)
+MIN_SPECKS = 6               # specks found close together that make an area worth reading
 
 
 def ink_mask(gray, window: int | None = None):
@@ -71,6 +77,55 @@ def typical_height(lines: list[dict]) -> int:
     hs = sorted(max(p[1] for p in l["boundary"]) - min(p[1] for p in l["boundary"])
                 for l in lines if len(l.get("boundary") or []) >= 3 and l.get("region") != "decoration")
     return hs[len(hs) // 2] if hs else 60
+
+
+def speck_areas(page: dict) -> list[dict]:
+    """Where the line finder left a heap of specks: lines it found but marked as not writing
+    ("decoration", read as nothing). Sideways writing comes out that way (Iggerot 2 page 13:
+    34 specks). Specks within three line heights of each other form an area; an area of at
+    least MIN_SPECKS, not already covered by sideways lines, is returned as a box (shares of the
+    page, with a margin of one line height)."""
+    from .layout import is_sideways
+
+    W, H = page["image"]["width"], page["image"]["height"]
+    lines = page.get("lines", [])
+    th = typical_height(lines)
+    specks = [l for l in lines if l.get("region") == "decoration" and l.get("source") == "engine"
+              and len(l.get("boundary") or []) >= 3]
+    side = [l for l in lines if l.get("region") != "decoration" and is_sideways(l)]
+    boxes = [_bbox(l) for l in specks]
+    near = 3 * th
+    groups, seen = [], set()
+    for i in range(len(boxes)):
+        if i in seen:
+            continue
+        stack, members = [i], []
+        seen.add(i)
+        while stack:
+            k = stack.pop()
+            members.append(k)
+            ax0, ay0, ax1, ay1 = boxes[k]
+            for j in range(len(boxes)):
+                if j in seen:
+                    continue
+                bx0, by0, bx1, by1 = boxes[j]
+                if bx0 - ax1 < near and ax0 - bx1 < near and by0 - ay1 < near and ay0 - by1 < near:
+                    seen.add(j)
+                    stack.append(j)
+        if len(members) >= MIN_SPECKS:
+            groups.append(members)
+    out = []
+    for g in groups:
+        x0 = max(0, min(boxes[k][0] for k in g) - th)
+        y0 = max(0, min(boxes[k][1] for k in g) - th)
+        x1 = min(W, max(boxes[k][2] for k in g) + th)
+        y1 = min(H, max(boxes[k][3] for k in g) + th)
+        # Already read: sideways lines over most of it.
+        if any(_same_place({"boundary": [[x0, y0], [x1, y1]]}, s_, 0.3) or
+               _same_place(s_, {"boundary": [[x0, y0], [x1, y1]]}, 0.8) for s_ in side):
+            continue
+        out.append({"box": [round(x0 / W, 4), round(x1 / W, 4), round(y0 / H, 4), round(y1 / H, 4)], "specks": len(g)})
+    return sorted(out, key=lambda a: -a["specks"])
 
 
 def uncovered(page: dict, image: Path) -> dict:
@@ -185,7 +240,9 @@ def read_area(image: Path, box: list[float], model: Path, work: Path, *, model_v
         scores[turn] = {"lines": len(lines), "long": len(long_), "confidence": round(conf, 3)}
         found[turn] = long_
     best = max(scores, key=lambda t: (scores[t]["long"] >= MIN_LONG_LINES, scores[t]["confidence"], scores[t]["long"]))
-    if scores[best]["long"] < MIN_LONG_LINES or scores[best]["confidence"] < MIN_CONFIDENCE:
+    other = 270 if best == 90 else 90
+    if (scores[best]["long"] < MIN_LONG_LINES or scores[best]["confidence"] < MIN_CONFIDENCE
+            or scores[best]["confidence"] - scores[other]["confidence"] < MIN_TURN_GAP):
         return {"turn": None, "scores": scores, "lines": []}
     out = []
     for l in found[best]:
@@ -219,7 +276,7 @@ def drop_repeated_margin_lines(page: dict) -> int:
     for l in lines:
         if (l.get("region") == "margin" and l.get("source") == "engine" and l.get("status") == "pending"
                 and (l.get("text") or "") == (l.get("engine_text") or "")
-                and any(o.get("region") == "margin" and _same_place(l, o, 0.9) for o in keep)):
+                and any(o.get("region") == "margin" and _same_place(l, o, 0.75) for o in keep)):
             gone += 1
             continue
         keep.append(l)
@@ -246,13 +303,13 @@ def add_sideways(page: dict, image: Path, model: Path, work: Path, *, model_vers
     from . import pagejson as pj
 
     W, H = page["image"]["width"], page["image"]["height"]
-    unc = uncovered(page, image)
-    report = {"uncovered_share": unc["share"], "areas": [], "added": 0, "specks_removed": 0}
+    areas = speck_areas(page)
+    report = {"areas": [], "added": 0, "specks_removed": 0}
     new_lines, drop = [], set()
-    for k, a in enumerate(unc["areas"][:max_areas]):
+    for k, a in enumerate(areas[:max_areas]):
         r = read_area(image, a["box"], model, work / f"area{k}", model_version=model_version,
                       threads=threads, device=device)
-        report["areas"].append({"box": a["box"], "ink_lines": a["ink_lines"], "turn": r["turn"], "scores": r["scores"],
+        report["areas"].append({"box": a["box"], "specks": a["specks"], "turn": r["turn"], "scores": r["scores"],
                                 "lines": len(r["lines"])})
         if not r["lines"]:
             continue

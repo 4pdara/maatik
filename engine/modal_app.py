@@ -296,9 +296,8 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
     return record
 
 
-SIDEWAYS_FROM_SHARE = 0.08  # read sideways writing only when this share of the ink is in no line
-# Off until the ink measure is checked on every page (09.12.2026: dark scan edges counted as
-# ink gave 80-98% "outside the lines" on most pages).
+# Off until the survey of every page (survey_sideways) shows the speck areas pick out sideways
+# writing and nothing else.
 SIDEWAYS_ON_RECOGNIZE = False
 
 
@@ -309,9 +308,8 @@ def _read_sideways_into(page: dict, img: Path, weights: Path, model_version: str
 
     from maatik_engine import sideways
 
-    unc = sideways.uncovered(page, img)
-    if unc["share"] < SIDEWAYS_FROM_SHARE or not unc["areas"]:
-        return {"uncovered_share": unc["share"], "added": 0}
+    if not sideways.speck_areas(page):
+        return {"areas": [], "added": 0}
     with tempfile.TemporaryDirectory() as tmp:
         return sideways.add_sideways(page, img, weights, Path(tmp), model_version=model_version,
                                      threads=int(WORKER_CPU))

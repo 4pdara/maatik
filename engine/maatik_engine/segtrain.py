@@ -153,7 +153,6 @@ def add_scores(rows: list[dict]) -> dict:
 
 # --- which pages ---------------------------------------------------------------------------
 
-UNCOVERED_MAX = 0.10  # a marked page with more of its ink in no line is not right after all
 
 
 def pages_for_training(ms_root: Path, holdout: list[str]) -> tuple[list[tuple], list[tuple]]:
@@ -173,11 +172,11 @@ def pages_for_training(ms_root: Path, holdout: list[str]) -> tuple[list[tuple], 
             if not isinstance(page, dict) or not page.get("layout_checked") or not training_lines(page):
                 continue
             n = int(p.stem)
-            # A page marked right whose lines leave much ink out (e.g. sideways writing in the
-            # margin, Iggerot 2 page 13: 26.7%) would teach the line finder to skip writing.
-            from .sideways import uncovered
+            # A page marked right with a heap of specks no line reads (e.g. sideways writing in
+            # the margin, Iggerot 2 page 13) would teach the line finder to skip writing.
+            from .sideways import speck_areas
 
-            if uncovered(page, d / "pages" / page["image"]["file"])["share"] > UNCOVERED_MAX:
+            if speck_areas(page):
                 skipped.append((d.name, n))
                 continue
             (test if d.name in holdout or n in tests else train).append((d.name, n))
