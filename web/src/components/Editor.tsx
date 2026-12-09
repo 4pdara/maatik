@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ScanLine, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
+import { ListChecks, ScanLine, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
 import { acrossColumns, isTwoColumns, addArea, clampPoint, columnGap, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
@@ -338,6 +338,36 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     change(ok);
     const empty = lines.filter((l) => l.status !== "approved" && !l.text.trim() && !OUTSIDE_TEXT.includes(l.region)).length;
     toast.show(`אושרו ${n} שורות.${empty ? ` ${empty} שורות ריקות לא אושרו.` : ""} Ctrl+Z מבטל.`, 6000);
+  }
+
+  /** Choosing lines to approve together: a tick on each line in the list, Shift+click for a run. */
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const lastPicked = useRef<string | null>(null);
+  function togglePick(id: string, range: boolean) {
+    const anchor = lastPicked.current;  // read now: the update below runs later
+    setPicked((cur) => {
+      const next = new Set(cur);
+      if (range && anchor) {
+        const a = lines.findIndex((l) => l.id === anchor), b = lines.findIndex((l) => l.id === id);
+        const [lo, hi] = a < b ? [a, b] : [b, a];
+        lines.slice(lo, hi + 1).forEach((l) => next.add(l.id));
+      } else if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    lastPicked.current = id;
+  }
+  function stopPicking() { setPicking(false); setPicked(new Set()); lastPicked.current = null; }
+  function approvePicked() {
+    const ok = lines.map((l) => (picked.has(l.id) && l.status !== "approved" && l.text.trim()
+      ? { ...l, text: l.text.replace(/\s+/g, " ").trim(), status: "approved" as const } : l));
+    const n = ok.filter((l, i) => l.status !== lines[i].status).length;
+    const empty = lines.filter((l) => picked.has(l.id) && l.status !== "approved" && !l.text.trim()).length;
+    if (n) change(ok);
+    stopPicking();
+    toast.show(n ? `${n === 1 ? "אושרה שורה אחת" : `אושרו ${n} שורות`}.${empty ? ` ${empty} שורות ריקות לא אושרו.` : ""} Ctrl+Z מבטל.`
+      : "אין בין השורות שנבחרו שורות לאשר.", 6000);
   }
 
   function leaveUnsure() {
@@ -1079,6 +1109,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
               <MoreMenu title="כלי העמוד" items={[
                 { label: pendingDoubt > 0 ? `למילה המסופקת הבאה (${pendingDoubt} שורות)` : "למילה המסופקת הבאה", icon: <SkipBack {...ICON} />, onClick: nextDoubt, disabled: pendingDoubt === 0, hint: "Alt+3" },
                 { label: `אשר את כל העמוד (${pending.length} שורות)`, icon: <CheckCheck {...ICON} />, onClick: () => setConfirmPage(true), disabled: pending.length === 0 },
+                { label: "בחר שורות ואשר אותן יחד", icon: <ListChecks {...ICON} />, onClick: () => { setPicking(true); setPicked(new Set()); }, disabled: pending.length === 0 },
                 "sep",
                 { label: "סדר את השורות", icon: <ListOrdered {...ICON} />, onClick: () => startOrder(null), hint: "לוחצים על השורות לפי סדר הקריאה הנכון" },
                 ...(twoColumns || gutter !== null ? [{ label: "סדר לפי הטורים: ימין ואחריו שמאל", icon: <ListOrdered {...ICON} />, onClick: orderByColumns }] : []),
@@ -1106,7 +1137,18 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
               </p>
             )}
             {confirmPage && pageTools}
-            <LineList lines={lines} kinds={kinds} activeId={activeId} showModel={showModel} listRef={listBox}
+            {picking && (
+              <div className="sticky top-0 z-[2] flex flex-wrap items-center gap-2 border border-accent bg-accent-tint px-3 py-2" role="region" aria-label="בחירת שורות לאישור">
+                <span className="font-medium">נבחרו <span className="num">{picked.size}</span> שורות</span>
+                <span className="eyebrow">לחיצה מסמנת שורה. Shift ולחיצה מסמנים את כל השורות שביניהן.</span>
+                <span className="flex-1" />
+                <button className="btn" onClick={() => setPicked(new Set(lines.filter((l) => l.status !== "approved" && l.text.trim()).map((l) => l.id)))}>בחר את כל הממתינות</button>
+                <button className="btn btn-primary" onClick={approvePicked} disabled={picked.size === 0}><CheckCheck {...ICON} /> אשר <span className="num">{picked.size}</span> שורות</button>
+                <button className="btn" onClick={stopPicking}>ביטול</button>
+              </div>
+            )}
+            <LineList lines={lines} kinds={kinds} activeId={picking ? null : activeId} showModel={showModel} listRef={listBox}
+                      picked={picking ? picked : null} onTogglePick={togglePick}
                       onPick={pickLine}
                       editor={active && (
                         <>
@@ -1174,10 +1216,12 @@ function SaveBadge({ state, onRetry }: { state: SaveState; onRetry: () => void }
   return <span aria-live="polite" className="text-muted">{text}</span>;
 }
 
-function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef }: {
+function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef, picked = null, onTogglePick }: {
   lines: Line[]; kinds: Map<string, "full" | "R" | "L">; activeId: string | null; showModel: boolean;
   listRef: React.MutableRefObject<HTMLDivElement | null>;
   onPick: (id: string) => void; editor: React.ReactNode;
+  /** While choosing lines to approve together: the chosen ones (a tick on each row). */
+  picked?: Set<string> | null; onTogglePick?: (id: string, range: boolean) => void;
 }) {
   const list = listRef;
   useEffect(() => {
@@ -1209,7 +1253,8 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef }
                 <div className="grid gap-3 pb-2">{editor}</div>
               </div>
             ) : (
-              <button onClick={() => onPick(l.id)}
+              <button onClick={(e) => (picked ? onTogglePick?.(l.id, e.shiftKey) : onPick(l.id))}
+                      aria-pressed={picked ? picked.has(l.id) : undefined}
                       className={`grid w-full cursor-pointer grid-cols-[36px_minmax(0,1fr)_28px] items-baseline gap-3 border-b border-line px-2 py-1.5 text-start hover:bg-surface phone:grid-cols-[24px_minmax(0,1fr)_24px] phone:gap-2 ${l.status === "approved" ? "bg-[var(--approved-bg)] text-ink" : "text-muted"}`}>
                 <span className="num text-end text-[15px] text-muted">{i + 1}</span>
                 <span className="font-text text-[19px] leading-[33px] [overflow-wrap:anywhere]">
@@ -1218,7 +1263,12 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef }
                   {showModel && <ModelReading line={l} compact />}
                 </span>
                 <span className="self-center">
-                  {l.status === "approved"
+                  {picked ? (
+                    <span className={`grid h-6 w-6 place-items-center rounded-[4px] border-[1.5px] ${picked.has(l.id) ? "border-accent bg-accent text-accent-ink" : "border-line-strong bg-white"}`}
+                          aria-label={picked.has(l.id) ? "נבחרה" : "לא נבחרה"}>
+                      {picked.has(l.id) && <Check size={15} strokeWidth={2.5} aria-hidden="true" />}
+                    </span>
+                  ) : l.status === "approved"
                     ? <span className="grid h-6 w-6 place-items-center rounded-full bg-accent text-accent-ink" title="מאושרת"><Check size={15} strokeWidth={2.5} aria-label="מאושרת" /></span>
                     : <span className="block h-6 w-6 rounded-full border-[1.5px] border-line-strong" title="עוד לא אושרה" aria-label="עוד לא אושרה" />}
                 </span>
