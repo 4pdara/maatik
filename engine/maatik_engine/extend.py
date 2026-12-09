@@ -1,0 +1,121 @@
+"""Line ends the line finder left out: writing that runs on past where the found line stops
+(in Moroccan hands the end of a line is often squeezed into the margin or drops down). The
+proofreader stretched such lines by hand (182 lines in five days, 09.12.2026).
+
+extend_baselines(): for each line, walk on from each end of its baseline, following its slope
+and the ink, in small steps. A step counts as writing when it holds enough dark ink, as dark as
+the ink inside the line itself (show-through from the back of the leaf is paler and does not
+count). The walk stops at a gap wider than about one line height, at another line, or at the
+edge of the page; the baseline is then stretched to the last writing found. Only the baseline
+changes here: the outline is cut again around it by Kraken's polygonizer
+(recognize.outline_from_baseline), as when a person drags the end of a baseline.
+"""
+
+from __future__ import annotations
+
+MAX_GAP = 1.1        # a gap wider than this many line heights ends the walk
+MIN_GAIN = 0.35      # stretch only when the writing found reaches this many line heights on
+STEP = 0.25          # step length, in line heights
+INK_SHARE = 0.012    # share of a step's area that must be dark ink
+
+
+def _y_at(pts, x):
+    pts = sorted(pts, key=lambda p: p[0])
+    if x <= pts[0][0]:
+        return pts[0][1]
+    if x >= pts[-1][0]:
+        return pts[-1][1]
+    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+        if ax <= x <= bx:
+            return ay + (x - ax) / max(bx - ax, 1) * (by - ay)
+    return pts[-1][1]
+
+
+def _others_mask(lines, skip_id, W, H):
+    import numpy as np
+    from PIL import Image, ImageDraw
+
+    mk = Image.new("L", (W, H), 0)
+    d = ImageDraw.Draw(mk)
+    for l in lines:
+        if l["id"] != skip_id and len(l.get("boundary") or []) >= 3 and l.get("region") != "decoration":
+            d.polygon([tuple(p) for p in l["boundary"]], fill=255)
+    return np.asarray(mk) > 0
+
+
+def extend_baselines(page: dict, gray, lines_mask_fn=None) -> dict:
+    """Stretch baselines, in place, to writing that runs on past their ends. `gray` is the page
+    as a 2-D uint8 numpy array. Returns {"extended": n, "gains": [line heights gained, ...],
+    "ids": [...]}."""
+    import numpy as np
+
+    from .sideways import ink_mask
+
+    H, W = gray.shape
+    ink = ink_mask(gray)
+    lines = page.get("lines", [])
+    report = {"extended": 0, "gains": [], "ids": []}
+    for l in lines:
+        if l.get("region") not in ("main", "margin") or len(l.get("baseline") or []) < 2 or len(l.get("boundary") or []) < 3:
+            continue
+        bys = [p[1] for p in l["boundary"]]
+        lh = max(bys) - min(bys)
+        if lh < 8:
+            continue
+        pts = sorted(([float(x), float(y)] for x, y in l["baseline"]), key=lambda p: p[0])
+        if abs(pts[-1][1] - pts[0][1]) > abs(pts[-1][0] - pts[0][0]):
+            continue  # written up or down the page
+        # How dark this line's own ink is: writing beyond its end must be about as dark.
+        x0, x1 = int(pts[0][0]), int(pts[-1][0])
+        y0, y1 = max(0, int(min(bys))), min(H, int(max(bys)))
+        own = gray[y0:y1, max(0, x0):min(W, x1)][ink[y0:y1, max(0, x0):min(W, x1)]]
+        if own.size < 50:
+            continue
+        dark = float(np.percentile(own, 70))
+        others = _others_mask(lines, l["id"], W, H)
+        up, down = 0.75 * lh, 0.3 * lh
+        step = max(4, int(STEP * lh))
+        new_ends = {}
+        for side in (-1, 1):  # -1: the left end (the end of a Hebrew line), 1: the right end
+            end = pts[0] if side < 0 else pts[-1]
+            near = pts[1] if side < 0 else pts[-2]
+            slope = (end[1] - near[1]) / (end[0] - near[0]) if end[0] != near[0] else 0.0
+            slope = max(-0.35, min(0.35, slope))
+            x, y = end[0], end[1]
+            last_x, last_y, gap = None, None, 0.0
+            while gap <= MAX_GAP * lh:
+                nx = x + side * step
+                if nx < 0 or nx >= W:
+                    break
+                ny = y + side * step * slope
+                a, b = (int(nx), int(x)) if side < 0 else (int(x), int(nx))
+                ya, yb = max(0, int(ny - up)), min(H, int(ny + down))
+                if yb <= ya or b <= a:
+                    break
+                win_ink = ink[ya:yb, a:b] & (gray[ya:yb, a:b] <= dark)
+                if others[ya:yb, a:b].mean() > 0.3:
+                    break
+                if win_ink.mean() >= INK_SHARE:
+                    rows = np.nonzero(win_ink.any(axis=1))[0]
+                    # follow the writing down or up a little (line ends drop in these hands)
+                    centre = ya + float(np.median(rows)) if rows.size else ny
+                    ny = 0.7 * ny + 0.3 * (centre + 0.35 * lh)
+                    last_x, last_y, gap = nx, ny, 0.0
+                else:
+                    gap += step
+                x, y = nx, ny
+            if last_x is not None and abs(last_x - end[0]) >= MIN_GAIN * lh:
+                new_ends[side] = [int(round(last_x)), int(round(last_y))]
+        if new_ends:
+            gained = 0.0
+            if -1 in new_ends:
+                gained += (pts[0][0] - new_ends[-1][0]) / lh
+                pts.insert(0, new_ends[-1])
+            if 1 in new_ends:
+                gained += (new_ends[1][0] - pts[-1][0]) / lh
+                pts.append(new_ends[1])
+            l["baseline"] = [[int(round(px)), int(round(py))] for px, py in pts]
+            report["extended"] += 1
+            report["gains"].append(round(gained, 2))
+            report["ids"].append(l["id"])
+    return report
