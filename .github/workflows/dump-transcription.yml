@@ -1,0 +1,28 @@
+name: dump-transcription
+
+# Prints one manuscript's uploaded transcription (public-domain manuscripts only).
+
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/dump_transcription.py --slug "${{ inputs.slug }}"
