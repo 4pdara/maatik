@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
-import { EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
+import { ScanLine, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
+import { EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
 import { acrossGutter, addArea, clampPoint, columnGap, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { alignScanToRow, useScrollSync } from "@/lib/scroll-sync";
@@ -443,6 +443,32 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     toast.show(moved ? "השורה פוצלה לשתיים, והחלק השמאלי עבר לטור השמאלי. בדוק את הטקסט של כל חלק. Ctrl+Z מבטל."
       : "השורה פוצלה לשתיים. בדוק את הטקסט של כל חלק. Ctrl+Z מבטל.", 7000);
     if (moved && manuscript.has_transcription) setRealignAsk(true);
+  }
+  /** Writing that runs sideways along a margin, which the line finder leaves as specks: the
+   *  engine reads the area turned and adds margin lines (nothing else on the page changes). */
+  const [sidewaysBusy, setSidewaysBusy] = useState(false);
+  async function readSidewaysNow() {
+    if (sidewaysBusy) return;
+    setSidewaysBusy(true);
+    try {
+      if (!(await flush())) { toast.show("לא הצלחתי לשמור קודם את השינויים בעמוד. נסה שוב."); return; }
+      toast.show("קורא כתב שכתוב לרוחב… זה לוקח כחצי דקה.", 30000);
+      const { job_id } = await readSideways(slug, pageNo);
+      const r = await waitForJob<{ status: string; report?: { added?: number; specks_removed?: number; areas?: unknown[] } }>(job_id);
+      if (r.status === "conflict") { toast.show("העמוד השתנה בינתיים. טוען אותו מחדש; נסה שוב.", 6000); await reload(); return; }
+      const added = r.report?.added ?? 0;
+      if (added > 0) {
+        await reload();
+        toast.show(`נוספו ${added} שורות של כתב לרוחב (שוליים). בדוק אותן. הסימון "השורות בעמוד מזוהות נכון" הוסר עד שתבדוק.`, 9000);
+      } else {
+        toast.show((r.report?.areas?.length ?? 0) === 0 ? "לא נמצא בעמוד אזור של כתמים שיכול להיות כתב לרוחב."
+          : "נבדק האזור שנראה כמו כתב לרוחב, אבל לא נמצאו בו שורות ברורות. לא השתנה כלום.", 7000);
+      }
+    } catch (e) {
+      toast.show(`הקריאה נכשלה: ${(e as Error).message}`, 7000);
+    } finally {
+      setSidewaysBusy(false);
+    }
   }
   /** Every line that runs across the gap between the two columns, cut at the gap, and the page
    *  in column order (right column, then left). One Ctrl+Z brings it all back. */
@@ -1058,6 +1084,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 ...(across.length ? [{ label: `פצל את השורות שחוצות את הטורים (${across.length})`, icon: <Scissors {...ICON} />, onClick: splitAcrossGutter }] : []),
                 ...(manuscript.has_transcription ? [{ label: "שבץ מחדש את התעתוק", icon: <ListOrdered {...ICON} />, onClick: () => setRealignAsk(true) }] : []),
                 { label: "הדבק תעתוק לעמוד", icon: <ClipboardPaste {...ICON} />, onClick: () => setPasteOpen(true) },
+                { label: sidewaysBusy ? "קורא כתב לרוחב…" : "קרא כתב שכתוב לרוחב (בשוליים)", icon: <ScanLine {...ICON} />, onClick: readSidewaysNow, disabled: sidewaysBusy,
+                  hint: "כשהכתב בשוליים נכתב לאורך העמוד ונשאר ככתמים" },
                 "sep",
                 { label: page.layout_checked ? "✓ השורות בעמוד מזוהות נכון" : "סמן: השורות בעמוד מזוהות נכון", icon: <Check {...ICON} />,
                   onClick: () => setLayoutChecked(!page.layout_checked), hint: "עמודים כאלה ילמדו את מודל זיהוי השורות" },

@@ -26,7 +26,7 @@ const ALLOWED: Record<string, RegExp[]> = {
     /^v1\/(users|activity|manuscripts|lexicon|invites)$/,
     /^v1\/shared-models\/(general|script-[a-z_]+)\/train$/,
     new RegExp(`^v1/manuscripts/${SLUG}/(calibrate|recognize-all|replace|error-report|transcription|transcription-marks|doubt)$`),
-    new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/(recognize|reading-order|restore|realign|transcription)$`),
+    new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/(recognize|reading-order|restore|realign|transcription|sideways)$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/lines/l_[0-9a-f]{12}/box$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/(delete|order-from-transcription)$`),
     new RegExp(`^v1/manuscripts/${SLUG}/delete$`),

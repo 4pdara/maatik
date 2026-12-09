@@ -58,6 +58,10 @@ export const rereadLineBox = (slug: string, page: number, lineId: string, revisi
       : typeof shape[0] === "number" ? { revision, box: shape } : { revision, quad: shape }),
   });
 
+/** Read the writing that runs sideways on a page (along a margin): a job. */
+export const readSideways = (slug: string, page: number) =>
+  call<{ job_id: string }>(`v1/manuscripts/${slug}/pages/${page}/sideways`, { method: "POST" });
+
 /** Split the uploaded transcription over the page's lines again, in their current order. */
 export const realignPage = (slug: string, page: number, revision: number) =>
   call<{ changed: number; approved: number; suggested: number; unmatched: number; lines: number; page_json: Page }>(
