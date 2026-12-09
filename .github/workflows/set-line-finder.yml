@@ -1,0 +1,30 @@
+name: set-line-finder
+
+# Choose the line finder recognition uses (engine/scripts/set_line_finder.py). Only by hand.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "v4, ... or blla for Kraken's default"
+        required: true
+      reason:
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/set_line_finder.py --version "${{ inputs.version }}" --reason "${{ inputs.reason }}"
