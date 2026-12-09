@@ -192,6 +192,29 @@ export function gutterX(lines: Line[], pageWidth: number): number | null {
   return Math.round(best[Math.floor(best.length / 2)]);
 }
 
+/** Whether the page has two columns: at least three lines in each column, and the narrow
+ *  column lines are at least a quarter of the lines. */
+export function isTwoColumns(lines: Line[]): boolean {
+  const kinds = [...columnKinds(lines.filter((l) => l.region === "main")).values()];
+  const r = kinds.filter((k) => k === "R").length, l = kinds.filter((k) => k === "L").length;
+  return r >= 3 && l >= 3 && r + l >= 0.25 * kinds.length;
+}
+
+/** The gap between the columns on a two-column page, even when the columns are ragged (their
+ *  edges do not line up row by row): between where most right-column lines start and where
+ *  most left-column lines end. null on a page with one column. */
+export function columnGap(lines: Line[], pageWidth: number): number | null {
+  const exact = gutterX(lines, pageWidth);
+  if (exact !== null) return exact;
+  if (!isTwoColumns(lines)) return null;
+  const body = lines.filter((l) => l.region === "main" && l.baseline.length);
+  const kinds = columnKinds(body);
+  const rStarts = body.filter((l) => kinds.get(l.id) === "R").map((l) => lineBox(l).x).sort((a, b) => a - b);
+  const lEnds = body.filter((l) => kinds.get(l.id) === "L").map((l) => lineBox(l).x + lineBox(l).w).sort((a, b) => a - b);
+  const r = rStarts[Math.floor(rStarts.length * 0.2)], l = lEnds[Math.floor((lEnds.length - 1) * 0.8)];
+  return Math.round((r + l) / 2);
+}
+
 /** Lines that run across the gap between the columns (the engine took a line of each column
  *  as one): they reach well into both columns, and no word the engine read sits on the gap. */
 export function acrossGutter(lines: Line[], X: number): string[] {
@@ -214,6 +237,9 @@ export function acrossGutter(lines: Line[], X: number): string[] {
 export function windowGroups(lines: Line[], pageWidth: number): string[][] {
   const body = lines.filter((l) => l.region === "main" && (l.boundary.length || l.baseline.length));
   if (body.length < 2) return [];
+  // On a page with two columns, a line of the right column beside a line of the left one is
+  // two lines, not one line with a window, even where the columns are ragged.
+  const colGap = isTwoColumns(body) ? columnGap(body, pageWidth) : null;
   const box = new Map(body.map((l) => [l.id, lineBox(l)]));
   const baseY = (l: Line) => l.baseline.length ? l.baseline.reduce((s, p) => s + p[1], 0) / l.baseline.length : box.get(l.id)!.y + box.get(l.id)!.h * 0.8;
   const pairs: { a: Line; b: Line; gap: [number, number] }[] = [];
@@ -226,6 +252,7 @@ export function windowGroups(lines: Line[], pageWidth: number): string[][] {
       const gap: [number, number] = [B.x + B.w, A.x];
       const width = gap[1] - gap[0];
       if (!sameRow || width < -0.05 * Math.min(A.w, B.w) || width > 0.45 * pageWidth) continue;
+      if (colGap !== null && colGap > B.x + B.w * 0.5 && colGap < A.x + A.w * 0.5) continue;
       // Nothing else on that row between them.
       const between = body.some((c) => c !== a && c !== b && Math.abs(baseY(c) - baseY(a)) < 0.45 * A.h
         && box.get(c.id)!.x + box.get(c.id)!.w / 2 > gap[0] && box.get(c.id)!.x + box.get(c.id)!.w / 2 < gap[1]);

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
-import { acrossGutter, addArea, clampPoint, columnOrder, gutterX, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
+import { acrossGutter, addArea, clampPoint, columnGap, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { alignScanToRow, useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, PageSummary, Point, Region } from "@/lib/types";
@@ -476,7 +476,15 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   /** Lines after a split: on a page in column order it stays in column order; otherwise only
    *  the new pieces move, each after the line column order puts before it. */
   function placedByColumns(before: Line[], after: Line[], moved: string[]): Line[] {
-    if (inColumnOrder(before)) return columnOrder(after);
+    // A line cut into a right-column piece and a left-column piece: the page is read by
+    // columns, so all of it is put in column order (Ctrl+Z brings the old order back).
+    const kinds = columnKinds(after);
+    const across = moved.some((id) => {
+      const piece = after.find((l) => l.id === id);
+      const sibling = after.find((l) => l.id !== id && piece?.derived_from?.length && l.derived_from?.[0] === piece.derived_from[0]);
+      return kinds.get(id) === "L" && !!sibling && kinds.get(sibling.id) === "R";
+    });
+    if (across || inColumnOrder(before)) return columnOrder(after);
     const col = columnOrder(after);
     const at = new Map(after.map((l) => [l.id, l.order]));
     for (const id of moved) {
@@ -736,7 +744,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const twoColumns = [...kinds.values()].includes("L") && [...kinds.values()].includes("R");
   // Lines cut in pieces by a window in the writing (a gap inside the line).
   const windows = useMemo(() => (page ? windowGroups(lines, page.image.width) : []), [lines, page]);
-  const gutter = useMemo(() => (page ? gutterX(lines, page.image.width) : null), [lines, page]);
+  const gutter = useMemo(() => (page ? columnGap(lines, page.image.width) : null), [lines, page]);
   const across = useMemo(() => (gutter === null ? [] : acrossGutter(lines, gutter)), [lines, gutter]);
   const activeWindow = windows.find((g) => g.includes(activeId ?? "")) ?? null;
   const windowHint = activeWindow && {
