@@ -449,8 +449,14 @@ def _tokens(obj, acc, under_usage=False):
     return acc
 
 
+_STOP = {"daily_quota": False}
+
+
 def _gemini(prompt: str, jpeg: bytes, schema: dict) -> tuple[dict | None, dict, str | None]:
-    """(parsed JSON reply, token counts, error). Retries busy/5xx answers."""
+    """(parsed JSON reply, token counts, error). Retries busy/5xx answers; once the API says
+    the daily quota is used up, no more calls are made."""
+    if _STOP["daily_quota"]:
+        return None, {}, "skipped: daily quota"
     import base64
     import urllib.error
     import urllib.request
@@ -479,6 +485,9 @@ def _gemini(prompt: str, jpeg: bytes, schema: dict) -> tuple[dict | None, dict, 
         except urllib.error.HTTPError as e:
             # The API's own error text (status and message), never ours.
             err = f"HTTP {e.code}: {e.read()[:300].decode(errors='replace')}"
+            if e.code == 429 and "per day" in err:
+                _STOP["daily_quota"] = True
+                break
             if e.code not in (429, 500, 502, 503, 504):
                 break
         except Exception as e:  # noqa: BLE001
@@ -547,43 +556,51 @@ def gemini(max_lines: int, per_ms: int, seed: int = 7) -> dict:
     index = suggest.LexiconIndex(lexicon)
     small = MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"]
     medium = MODELS / "ppocrv6-medium" / BASE_MODELS["ppocrv6-medium"]["filename"]
-    cand = []  # (slug, line dict with words, marks, ref, image path, boundary)
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp = Path(tmp)
-        for d in sorted((DATA / "manuscripts").iterdir()):
-            man = _json(d / "manuscript.json")
-            if not man or d.name.startswith("synthetic") or man.get("same_as"):
-                continue
-            nums = sorted(int(f.stem) for f in (d / "pages").glob("[0-9][0-9][0-9][0-9].json"))
-            test = (man.get("split") or {}).get("test") or (make_split(nums)["test"] if len(nums) >= 2 else [])
-            model, label = active_model_path(d, man, small)
-            if label == "base":
-                model, label = shared.fallback(SHARED, man, small, f"base:{DEFAULT_MODEL}")
-            other = medium if label == f"base:{DEFAULT_MODEL}" else small
-            mine = []
-            for n in test:
-                page = _json(d / "pages" / f"{n:04d}.json")
-                if not page:
+    # The lines and their marks take long to prepare (reading + BEREL); kept once, reused.
+    cache = OUT_ROOT / f"gemini-candidates-{seed}.json"
+    if cache.exists():
+        cand = [(c[0], c[1], c[2], c[3], Path(c[4])) for c in json.loads(cache.read_text(encoding="utf-8"))]
+    else:
+        cand = []  # (slug, line dict with words, marks, ref, image path, boundary)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            for d in sorted((DATA / "manuscripts").iterdir()):
+                man = _json(d / "manuscript.json")
+                if not man or d.name.startswith("synthetic") or man.get("same_as"):
                     continue
-                tp = pj.training_page(page)
-                if not tp["lines"]:
-                    continue
-                img = d / "pages" / tp["image"]["file"]
-                a = _wa(tp, img, tmp / f"{d.name}-{n}.xml")
-                first = _read_words(model, a, tmp / f"r1-{d.name}", 8)
-                second = {lid: " ".join(w["text"] for w in ws) for lid, ws in _read_words(other, a, tmp / f"r2-{d.name}", 8).items()}
-                lines = []
-                for k, l in enumerate(sorted(tp["lines"], key=lambda l: l["order"])):
-                    ws = first.get(l["id"], [])
-                    lines.append({"id": l["id"], "order": k, "source": "engine", "region": l.get("region"), "words": ws,
-                                  "engine_text": " ".join(w["text"] for w in ws), "ref": l["text"], "boundary": l["boundary"]})
-                marks = doubt.page_doubt({"lines": lines}, lm, lexicon, second, index=index, own={})
-                for l in lines:
-                    mk = marks.get(l["id"], [])
-                    if any(m["level"] for m in mk) and l["boundary"]:
-                        mine.append((d.name, label, l, mk, img))
-            random.Random(seed).shuffle(mine)
-            cand.extend(mine[:per_ms])
+                nums = sorted(int(f.stem) for f in (d / "pages").glob("[0-9][0-9][0-9][0-9].json"))
+                test = (man.get("split") or {}).get("test") or (make_split(nums)["test"] if len(nums) >= 2 else [])
+                model, label = active_model_path(d, man, small)
+                if label == "base":
+                    model, label = shared.fallback(SHARED, man, small, f"base:{DEFAULT_MODEL}")
+                other = medium if label == f"base:{DEFAULT_MODEL}" else small
+                mine = []
+                for n in test:
+                    page = _json(d / "pages" / f"{n:04d}.json")
+                    if not page:
+                        continue
+                    tp = pj.training_page(page)
+                    if not tp["lines"]:
+                        continue
+                    img = d / "pages" / tp["image"]["file"]
+                    a = _wa(tp, img, tmp / f"{d.name}-{n}.xml")
+                    first = _read_words(model, a, tmp / f"r1-{d.name}", 8)
+                    second = {lid: " ".join(w["text"] for w in ws) for lid, ws in _read_words(other, a, tmp / f"r2-{d.name}", 8).items()}
+                    lines = []
+                    for k, l in enumerate(sorted(tp["lines"], key=lambda l: l["order"])):
+                        ws = first.get(l["id"], [])
+                        lines.append({"id": l["id"], "order": k, "source": "engine", "region": l.get("region"), "words": ws,
+                                      "engine_text": " ".join(w["text"] for w in ws), "ref": l["text"], "boundary": l["boundary"]})
+                    marks = doubt.page_doubt({"lines": lines}, lm, lexicon, second, index=index, own={})
+                    for l in lines:
+                        mk = marks.get(l["id"], [])
+                        if any(m["level"] for m in mk) and l["boundary"]:
+                            mine.append((d.name, label, l, mk, img))
+                random.Random(seed).shuffle(mine)
+                cand.extend(mine[:per_ms])
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps([[c[0], c[1], c[2], c[3], str(c[4])] for c in cand], ensure_ascii=False), encoding="utf-8")
+        volume.commit()
     random.Random(seed).shuffle(cand)
     cand = cand[:max_lines]
 
