@@ -91,6 +91,52 @@ def gutter(lines: list[dict], page_width: int) -> float | None:
     return (r_starts[int(len(r_starts) * 0.2)] + l_ends[int((len(l_ends) - 1) * 0.8)]) / 2
 
 
+def _wide_spaces(l: dict) -> list[float]:
+    """Middles of the spaces between the engine's words much wider than the line's usual space
+    (1.6 times, and half a word high at least). Same rule as geometry.ts wideSpaces."""
+    boxes = sorted((w["box"] for w in l.get("words") or [] if w.get("box")), key=lambda b: b[0])
+    if len(boxes) < 3:
+        return []
+    gaps = [(a[0] + a[2], b[0]) for a, b in zip(boxes, boxes[1:])]
+    sizes = sorted(g for g in (b - a for a, b in gaps) if g > 0)
+    usual = sizes[len(sizes) // 2] if sizes else 0
+    high = sorted(b[3] for b in boxes)[len(boxes) // 2]
+    return [(a + b) / 2 for a, b in gaps if b - a >= max(1.6 * usual, 0.5 * high)]
+
+
+def partial_gap(lines: list[dict], page_width: int) -> float | None:
+    """Two columns on part of a page only (Birdugo p. 26): on at least one row the engine found
+    the columns as separate lines, and on three rows or more a line ends and the next begins, or
+    a line has a wide space, at the same x. Same rule as geometry.ts partialGap."""
+    body = _body(lines)
+    box = {l["id"]: _box(l) for l in body}
+    pairs = []
+    for i in range(len(body)):
+        for j in range(i + 1, len(body)):
+            a, b = body[i], body[j]
+            A, B = box[a["id"]], box[b["id"]]
+            if A[0] < B[0]:
+                a, b, A, B = b, a, B, A
+            if abs(_base_y(a) - _base_y(b)) >= 0.45 * min(A[3], B[3]):
+                continue
+            gap = A[0] - (B[0] + B[2])
+            if gap < -0.05 * min(A[2], B[2]) or gap > 0.15 * page_width:
+                continue
+            pairs.append((A[0] + B[0] + B[2]) / 2)
+    if not pairs:
+        return None
+    spaces = [x for l in body for x in _wide_spaces(l)]
+    best: list[float] = []
+    for m in pairs:
+        near = [n for n in pairs + spaces if abs(n - m) < 0.03 * page_width]
+        if len(near) > len(best):
+            best = near
+    if len(best) < 3:
+        return None
+    best.sort()
+    return best[len(best) // 2]
+
+
 def across(lines: list[dict], X: float) -> list[str]:
     body = _body(lines)
     widths = sorted(_box(l)[2] for l in body)
@@ -101,9 +147,21 @@ def across(lines: list[dict], X: float) -> list[str]:
         x, _, w, _ = _box(l)
         if x > X - reach or x + w < X + reach:
             continue
-        boxes = [wd["box"] for wd in l.get("words") or [] if wd.get("box")]
+        boxes = sorted((wd["box"] for wd in l.get("words") or [] if wd.get("box")), key=lambda b: b[0])
         if any(bx + 4 < X < bx + bw - 4 for bx, _, bw, _ in boxes):
             continue
+        if boxes:
+            # The space the gap falls in must be wider than the line's other spaces: a full line
+            # (a heading, text above the columns) has ordinary spaces all along. Same rule as
+            # geometry.ts acrossGutter.
+            spaces = sorted(g for g in (b[0] - (a[0] + a[2]) for a, b in zip(boxes, boxes[1:])) if g > 0)
+            usual = spaces[len(spaces) // 2] if spaces else 0
+            before = [bx + bw for bx, _, bw, _ in boxes if bx + bw <= X + 4]
+            after = [bx for bx, _, _, _ in boxes if bx >= X - 4]
+            if before and after and len(spaces) >= 2:
+                high = sorted(b[3] for b in boxes)[len(boxes) // 2]
+                if min(after) - max(before) < max(1.6 * usual, 0.5 * high):
+                    continue
         out.append(l["id"])
     # Two columns with a few rows read as one: the lines across are the exception. When most
     # lines run across, the page is one column after all.

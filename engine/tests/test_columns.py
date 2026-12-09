@@ -53,3 +53,30 @@ def test_page_of_one_column_with_a_margin_note_is_not_cut():
         l["order"] = k
     p = {"image": {"width": 1700, "height": 1000}, "lines": lines}
     assert split_across(p) == 0
+
+
+def test_columns_on_part_of_a_page_only():
+    """A poem beside its commentary at the top, full lines below (Birdugo p. 26): one row was
+    found as two lines, two rows were read across the gap."""
+    from maatik_engine.columns import partial_gap
+
+    def words(x0, x1, y, gap_at=None):
+        out, x = [], x1
+        while x - 100 > x0:
+            if gap_at and x - 100 < gap_at < x + 20:
+                x = gap_at - 60
+                continue
+            out.append({"text": "מלה", "box": [x - 100, y - 35, 90, 40]})
+            x -= 120
+        return out
+
+    lines = [line("r0", 1000, 1580, 100, words(1000, 1580, 100)), line("l0", 120, 900, 100, words(120, 900, 100)),
+             line("m1", 120, 1580, 160, words(120, 1580, 160, gap_at=950)),
+             line("m2", 120, 1580, 220, words(120, 1580, 220, gap_at=950))]
+    lines += [line(f"f{i}", 120, 1580, 280 + 60 * i, words(120, 1580, 280 + 60 * i)) for i in range(8)]
+    for k, l in enumerate(lines):
+        l["order"] = k
+    assert gutter(lines, 1700) is None
+    X = partial_gap(lines, 1700)
+    assert X is not None and 900 < X < 1000
+    assert sorted(across(lines, X)) == ["m1", "m2"]

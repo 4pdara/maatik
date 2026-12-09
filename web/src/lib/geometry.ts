@@ -260,12 +260,57 @@ export function columnGap(lines: Line[], pageWidth: number): number | null {
   return Math.round((r + l) / 2);
 }
 
+/** Where a line's words leave a space much wider than its other spaces (1.6 times the usual
+ *  space, and half a word high at least): the middle x of each such space. From the engine's
+ *  word boxes. */
+function wideSpaces(l: Line): number[] {
+  const boxes = l.words.filter((w) => w.box).map((w) => w.box!).sort((p, q) => p[0] - q[0]);
+  if (boxes.length < 3) return [];
+  const gaps = boxes.slice(1).map((bx, i) => [boxes[i][0] + boxes[i][2], bx[0]] as [number, number]);
+  const sizes = gaps.map(([a, b]) => b - a).filter((g) => g > 0).sort((p, q) => p - q);
+  const usual = sizes.length ? sizes[Math.floor(sizes.length / 2)] : 0;
+  const high = [...boxes.map((bx) => bx[3])].sort((p, q) => p - q)[Math.floor(boxes.length / 2)];
+  return gaps.filter(([a, b]) => b - a >= Math.max(1.6 * usual, 0.5 * high)).map(([a, b]) => (a + b) / 2);
+}
+
+/** Two columns on part of a page only (a poem beside its commentary at the top, full lines
+ *  below: Birdugo p. 26, 09.12.2026): on at least one row the engine found the two columns as
+ *  separate lines, and on three rows or more in all a line ends and the next begins, or a line
+ *  has a wide space, at the same x. That x, or null. */
+export function partialGap(lines: Line[], pageWidth: number): number | null {
+  const body = lines.filter((l) => l.region === "main" && l.baseline.length);
+  const box = new Map(body.map((l) => [l.id, lineBox(l)]));
+  const baseY = (l: Line) => l.baseline.reduce((s, p) => s + p[1], 0) / l.baseline.length;
+  const pairs: number[] = [];
+  for (let i = 0; i < body.length; i++) {
+    for (let j = i + 1; j < body.length; j++) {
+      let A = box.get(body[i].id)!, B = box.get(body[j].id)!;
+      let a = body[i], b = body[j];
+      if (A.x < B.x) { [a, b] = [b, a]; [A, B] = [B, A]; }
+      if (Math.abs(baseY(a) - baseY(b)) >= 0.45 * Math.min(A.h, B.h)) continue;
+      const gap = A.x - (B.x + B.w);
+      if (gap < -0.05 * Math.min(A.w, B.w) || gap > 0.15 * pageWidth) continue;
+      pairs.push((A.x + B.x + B.w) / 2);
+    }
+  }
+  if (!pairs.length) return null;
+  const spaces = body.flatMap((l) => wideSpaces(l));
+  let best: number[] = [];
+  for (const m of pairs) {
+    const near = [...pairs, ...spaces].filter((n) => Math.abs(n - m) < 0.03 * pageWidth);
+    if (near.length > best.length) best = near;
+  }
+  if (best.length < 3) return null;
+  best.sort((a, b) => a - b);
+  return Math.round(best[Math.floor(best.length / 2)]);
+}
+
 /** The gap between the columns of each page of the scan that has two columns, with that
  *  page's lines. Empty when no page of the scan has two columns. */
 export function columnGaps(lines: Line[], pageWidth: number): { x: number; lines: Line[] }[] {
   const out: { x: number; lines: Line[] }[] = [];
   for (const half of pagesOfScan(lines)) {
-    const x = columnGap(half, pageWidth);
+    const x = columnGap(half, pageWidth) ?? partialGap(half, pageWidth);
     if (x !== null) out.push({ x, lines: half });
   }
   return out;
@@ -297,7 +342,8 @@ export function acrossGutter(lines: Line[], X: number): string[] {
     const typicalSpace = spaces.length ? spaces[Math.floor(spaces.length / 2)] : 0;
     const before = boxes.filter(([x, , w]) => x + w <= X + 4).map(([x, , w]) => x + w);
     const after = boxes.filter(([x]) => x >= X - 4).map(([x]) => x);
-    if (!before.length || !after.length) return true;
+    // Too few words to know what a usual space is: the line runs across.
+    if (!before.length || !after.length || spaces.length < 2) return true;
     const gap = Math.min(...after) - Math.max(...before);
     const heights = boxes.map((bx) => bx[3]).sort((p, q) => p - q);
     return gap >= Math.max(1.6 * typicalSpace, 0.5 * heights[Math.floor(heights.length / 2)]);
