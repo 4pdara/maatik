@@ -43,9 +43,11 @@ def _others_mask(lines, skip_id, W, H):
     return np.asarray(mk) > 0
 
 
-def extend_baselines(page: dict, gray, lines_mask_fn=None) -> dict:
+def extend_baselines(page: dict, gray, *, max_gap: float = MAX_GAP, ink_share: float = INK_SHARE,
+                     min_run: int = 1) -> dict:
     """Stretch baselines, in place, to writing that runs on past their ends. `gray` is the page
-    as a 2-D uint8 numpy array. Returns {"extended": n, "gains": [line heights gained, ...],
+    as a 2-D uint8 numpy array. max_gap, ink_share: as MAX_GAP and INK_SHARE; min_run: how many
+    steps of writing in a row it takes to count (a lone speck past the end does not). Returns {"extended": n, "gains": [line heights gained, ...],
     "ids": [...]}."""
     import numpy as np
 
@@ -82,8 +84,8 @@ def extend_baselines(page: dict, gray, lines_mask_fn=None) -> dict:
             slope = (end[1] - near[1]) / (end[0] - near[0]) if end[0] != near[0] else 0.0
             slope = max(-0.35, min(0.35, slope))
             x, y = end[0], end[1]
-            last_x, last_y, gap = None, None, 0.0
-            while gap <= MAX_GAP * lh:
+            last_x, last_y, gap, run = None, None, 0.0, 0
+            while gap <= max_gap * lh:
                 nx = x + side * step
                 if nx < 0 or nx >= W:
                     break
@@ -95,14 +97,18 @@ def extend_baselines(page: dict, gray, lines_mask_fn=None) -> dict:
                 win_ink = ink[ya:yb, a:b] & (gray[ya:yb, a:b] <= dark)
                 if others[ya:yb, a:b].mean() > 0.3:
                     break
-                if win_ink.mean() >= INK_SHARE:
+                if win_ink.mean() >= ink_share:
                     rows = np.nonzero(win_ink.any(axis=1))[0]
                     # follow the writing down or up a little (line ends drop in these hands)
                     centre = ya + float(np.median(rows)) if rows.size else ny
                     ny = 0.7 * ny + 0.3 * (centre + 0.35 * lh)
-                    last_x, last_y, gap = nx, ny, 0.0
+                    run += 1
+                    if run >= min_run:
+                        last_x, last_y = nx, ny
+                    gap = 0.0
                 else:
                     gap += step
+                    run = 0
                 x, y = nx, ny
             if last_x is not None and abs(last_x - end[0]) >= MIN_GAIN * lh:
                 new_ends[side] = [int(round(last_x)), int(round(last_y))]

@@ -53,36 +53,41 @@ def run() -> dict:
     root = DATA / "manuscripts"
     model = segtrain.active_model(DATA / "models")
     _, test = segtrain.pages_for_training(root, HOLDOUT)
-    before, after, gains, over_b, over_a, per_page = [], [], [], [], [], []
+    variants = {"loose": dict(max_gap=1.1, ink_share=0.012, min_run=1),
+                "gap0.6": dict(max_gap=0.6, ink_share=0.012, min_run=1),
+                "gap0.4": dict(max_gap=0.4, ink_share=0.02, min_run=1),
+                "gap0.4_run2": dict(max_gap=0.4, ink_share=0.02, min_run=2),
+                "gap0.3_run2": dict(max_gap=0.3, ink_share=0.03, min_run=2),
+                "gap0.25_run3": dict(max_gap=0.25, ink_share=0.03, min_run=3)}
+    acc = {k: {"scores": [], "gains": [], "over": []} for k in ["found", *variants]}
     with tempfile.TemporaryDirectory() as tmp:
         for slug, n in test:
             page = json.loads((root / slug / "pages" / f"{n:04d}.json").read_text(encoding="utf-8"))
             img = root / slug / "pages" / page["image"]["file"]
             true = segtrain.training_lines(page)
             found = segtrain.segment_page(img, Path(tmp) / f"{slug}-{n}", model, "cpu")
-            sb = segtrain.line_scores(true, found)
-            over_b += _overshoot(true, found, segtrain)
-            fake = {"image": page["image"], "lines": [dict(l, region=l.get("region") or "main") for l in found]}
+            acc["found"]["scores"].append(segtrain.line_scores(true, found))
+            acc["found"]["over"] += _overshoot(true, found, segtrain)
             with Image.open(img) as im:
                 gray = np.asarray(im.convert("L"), dtype=np.uint8)
-            rep = extend.extend_baselines(fake, gray)
-            sa = segtrain.line_scores(true, fake["lines"])
-            over_a += _overshoot(true, fake["lines"], segtrain)
-            gains += rep["gains"]
-            before.append(sb)
-            after.append(sa)
-            per_page.append({"slug": slug, "page": n, "lines": sb["lines"], "cut_before": sb["cut"], "cut_after": sa["cut"],
-                             "right_before": sb["right"], "right_after": sa["right"], "extended": rep["extended"]})
+            for k, prm in variants.items():
+                fake = {"image": page["image"], "lines": [json.loads(json.dumps(l)) for l in found]}
+                for l in fake["lines"]:
+                    l["region"] = l.get("region") or "main"
+                rep = extend.extend_baselines(fake, gray, **prm)
+                acc[k]["scores"].append(segtrain.line_scores(true, fake["lines"]))
+                acc[k]["over"] += _overshoot(true, fake["lines"], segtrain)
+                acc[k]["gains"] += rep["gains"]
     q = lambda xs, p: round(sorted(xs)[int(p * (len(xs) - 1))], 2) if xs else None
+    out = {"line_finder": model.parent.name if model else "blla"}
+    for k, a in acc.items():
+        t = segtrain.add_scores(a["scores"])
+        out[k] = {x: t[x] for x in ("right", "cut", "merged", "split", "missing", "extra", "coverage_mean")}
+        out[k].update(extended=len(a["gains"]), gain_median=q(a["gains"], 0.5),
+                      overshoot_half=sum(o > 0.5 for o in a["over"]), overshoot_two=sum(o > 2 for o in a["over"]))
     secs = time.time() - t0
-    return {"line_finder": model.parent.name if model else "blla",
-            "before": segtrain.add_scores(before), "after": segtrain.add_scores(after),
-            "extended_lines": len(gains), "gain_median": q(gains, 0.5), "gain_p90": q(gains, 0.9),
-            "overshoot_over_half_line_before": sum(o > 0.5 for o in over_b),
-            "overshoot_over_half_line_after": sum(o > 0.5 for o in over_a),
-            "overshoot_over_two_lines_after": sum(o > 2 for o in over_a),
-            "pages": per_page, "seconds": round(secs, 1),
-            "usd_estimate": round(secs * (CPU * USD_PER_CORE_SEC + MEMORY_MIB / 1024 * USD_PER_GIB_SEC), 4)}
+    out.update(seconds=round(secs, 1), usd_estimate=round(secs * (CPU * USD_PER_CORE_SEC + MEMORY_MIB / 1024 * USD_PER_GIB_SEC), 4))
+    return out
 
 
 @app.local_entrypoint()
