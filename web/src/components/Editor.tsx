@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ListChecks, ScanLine, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
+import { suspectPlacement } from "@/lib/placement";
 import { EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
 import { acrossColumns, isTwoColumns, addArea, clampPoint, columnGap, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
@@ -342,7 +343,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
 
   /** Choosing lines to approve together: a tick on each line in the list, Shift+click for a run. */
   const [picking, setPicking] = useState(false);
-  const likelyIds = useMemo(() => lines.filter((l) => l.likely && l.status !== "approved" && l.text.trim()).map((l) => l.id), [lines]);
+  const suspectIds = useMemo(() => lines.filter(suspectPlacement).map((l) => l.id), [lines]);
+  // A line whose text looks like another line's is never offered as "likely right".
+  const likelyIds = useMemo(() => lines.filter((l) => l.likely && l.status !== "approved" && l.text.trim() && !suspectPlacement(l)).map((l) => l.id), [lines]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const lastPicked = useRef<string | null>(null);
   function togglePick(id: string, range: boolean) {
@@ -1132,6 +1135,15 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 <button className="link" onClick={() => mergeWindows(windows)}>{windows.length === 1 ? "אחד לשורה אחת" : "אחד כל אחת לשורה אחת"}</button>
               </p>
             )}
+            {suspectIds.length > 0 && (
+              <p className="m-0 border border-[rgba(155,44,31,0.45)] bg-[rgba(155,44,31,0.07)] px-3 py-2 text-[15px]" role="status">
+                <strong>שיבוץ חשוד:</strong>{" "}
+                {suspectIds.length === 1 ? "בשורה" : "בשורות"}{" "}
+                <span className="num">{suspectIds.map((id) => lines.findIndex((l) => l.id === id) + 1).join(", ")}</span>{" "}
+                הטקסט רחוק מאוד ממה שהמודל קרא באותה שורה. כנראה נכנס אליה טקסט של שורה אחרת. כדאי לבדוק לפני אישור.{" "}
+                <button className="link" onClick={() => pickLine(suspectIds[0])}>לשורה הראשונה</button>
+              </p>
+            )}
             {across.length > 0 && (
               <p className="m-0 text-[15px] text-muted">
                 {across.length === 1 ? "שורה" : "שורות"} <span className="num">{across.map((id) => lines.findIndex((l) => l.id === id) + 1).join(", ")}</span>{" "}
@@ -1263,7 +1275,8 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef, 
                 <span className="num text-end text-[15px] text-muted">{i + 1}</span>
                 <span className="font-text text-[19px] leading-[33px] [overflow-wrap:anywhere]">
                   {l.region !== "main" && <span className="chip me-2 align-middle">{REGION_LABEL[l.region]}</span>}
-                  {l.likely && l.status !== "approved" && <span className="chip me-2 align-middle" title="מהתעתוק, בין שתי שורות ודאיות: כנראה נכון. מומלץ להעיף מבט ולאשר.">כנראה נכון</span>}
+                  {suspectPlacement(l) && <span className="chip me-2 align-middle border-danger text-danger" title="הטקסט רחוק מאוד ממה שהמודל קרא בשורה הזו: כנראה טקסט של שורה אחרת.">שיבוץ חשוד</span>}
+                  {l.likely && l.status !== "approved" && !suspectPlacement(l) && <span className="chip me-2 align-middle" title="מהתעתוק, בין שתי שורות ודאיות: כנראה נכון. מומלץ להעיף מבט ולאשר.">כנראה נכון</span>}
                   <MarkedText line={l} />
                   {showModel && <ModelReading line={l} compact />}
                 </span>
