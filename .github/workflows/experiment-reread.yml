@@ -1,0 +1,30 @@
+name: experiment-reread
+
+# Experiment (changes nothing): reads the lines whose box was changed in the editor again in
+# several geometries, against the approved text (engine/scripts/experiment_reread.py).
+# Only by hand: it spends a few cents of Modal credit. Prints only numbers.
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        default: "5"
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/experiment_reread.py --days "${{ inputs.days }}"
