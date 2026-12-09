@@ -144,7 +144,9 @@ def check(name_or_slug: str, page_no: int) -> dict:
         fh.write(json.dumps({"kind": "check_page", "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                              "seconds": round(secs, 1), "usd_estimate": usd}) + "\n")
     volume.commit()
-    return {**out, "seconds": round(secs, 1), "usd_estimate": usd}
+    # Plain numbers only (numpy values cannot be read where the result is printed).
+    return json.loads(json.dumps({**out, "seconds": round(secs, 1), "usd_estimate": usd},
+                                 default=lambda o: o.item() if hasattr(o, "item") else str(o)))
 
 
 @app.local_entrypoint()
