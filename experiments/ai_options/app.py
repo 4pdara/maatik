@@ -252,6 +252,44 @@ def seg(holdout: list[str], models: list[str]) -> dict:
     return out
 
 
+@app.function(volumes={DATA.as_posix(): volume}, cpu=1.0, memory=2048, timeout=1800)
+def doubtstats() -> dict:
+    """Step 3, first stage (already in the engine): how well the doubt marks, second reader
+    included, caught the engine's wrong words on the approved lines. The same count as the
+    engine's /doubt-stats, for every manuscript, plus the share of words marked."""
+    from maatik_engine import doubt
+    from maatik_engine.metrics import normalize
+
+    t0 = time.monotonic()
+    out = {}
+    for d in sorted((DATA / "manuscripts").iterdir()):
+        t = {"pages": 0, "words": 0, "wrong": 0, "marked": 0, "wrong_marked": 0, "high": 0, "high_wrong": 0}
+        for f in sorted((d / "pages").glob("[0-9][0-9][0-9][0-9].doubt.json")):
+            dd, pg = _json(f), _json(f.with_name(f.name.replace(".doubt", "")))
+            if not dd or not pg:
+                continue
+            t["pages"] += 1
+            for l in pg["lines"]:
+                v = dd["lines"].get(l["id"])
+                if (not v or l["status"] != "approved" or l["source"] != "engine"
+                        or l.get("engine_text", "") != v["engine_text"]):
+                    continue
+                hw = [normalize(w["text"]) for w in l["words"] if normalize(w.get("text", ""))]
+                ref = doubt.word_align(hw, normalize(l["text"]).split(" "))
+                for h, r, mk in zip(hw, ref, v["marks"]):
+                    bad = r != h
+                    t["words"] += 1
+                    t["wrong"] += bad
+                    t["marked"] += mk["level"] is not None
+                    t["wrong_marked"] += bad and mk["level"] is not None
+                    t["high"] += mk["level"] == "high"
+                    t["high_wrong"] += bad and mk["level"] == "high"
+        if t["words"]:
+            out[d.name] = t
+    secs = time.monotonic() - t0
+    return {"manuscripts": out, "seconds": round(secs), "estimated_usd": usd(secs, 1.0, 2.0, False)}
+
+
 @app.local_entrypoint()
 def main(step: str = "inventory", slug: str = "", budget: int = 60, epochs: int = 6,
          arms: str = "order,pages,lines", holdout: str = "ms-20261130-72fe,ms-20261202-5fbc",
@@ -263,6 +301,8 @@ def main(step: str = "inventory", slug: str = "", budget: int = 60, epochs: int 
         r["estimated_usd"] = usd(secs, 1.0, 2.0, False)
     elif step == "pick":
         r = pick.remote(slug, budget, epochs, [a for a in arms.split(",") if a])
+    elif step == "doubtstats":
+        r = doubtstats.remote()
     elif step == "seg":
         r = seg.remote([h for h in holdout.split(",") if h], [x for x in models.split(",") if x])
     else:
