@@ -1,0 +1,34 @@
+name: check-region
+
+# Read-only: is there text in an area no line covers, and which way it runs (numbers only).
+
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        required: true
+      page:
+        required: true
+      area:
+        description: "x0 x1 y0 y1 as shares of the page, e.g. 0.51 0.81 0.2 1.0"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: |
+          set -- ${{ inputs.area }}
+          modal run engine/scripts/check_region.py --slug "${{ inputs.slug }}" --page "${{ inputs.page }}" --x0 $1 --x1 $2 --y0 $3 --y1 $4
