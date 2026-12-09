@@ -788,7 +788,12 @@ SCHEMA_CHECK = {"type": "object", "properties": {"problems": {"type": "array", "
     "required": ["line", "typed", "in_image", "kind"]}}}, "required": ["problems"]}
 
 
-def _plant(lines: list[str], rnd: random.Random, pool: list[str]) -> tuple[list[str], dict[int, str]]:
+_LOOKALIKE = {"ד": "ר", "ר": "ד", "ה": "ח", "ח": "ה", "ב": "כ", "כ": "ב", "ו": "ז", "ז": "ו", "ס": "ם", "ם": "ס",
+              "ת": "ח", "ג": "נ", "נ": "ג", "י": "ו", "ע": "צ", "צ": "ע"}
+
+
+def _plant(lines: list[str], rnd: random.Random, pool: list[str],
+           kinds: tuple[str, ...] = ("drop", "swap", "double", "other_line")) -> tuple[list[str], dict[int, str]]:
     """About half of the lines get one known error: a word dropped, a word changed to a word from
     elsewhere in the manuscript, a word doubled, or the text of the next line. Returns the new
     lines and {index: kind}."""
@@ -797,9 +802,16 @@ def _plant(lines: list[str], rnd: random.Random, pool: list[str]) -> tuple[list[
     rnd.shuffle(idx)
     for k in idx[: max(1, len(lines) // 2)]:
         ws = out[k].split()
-        kind = rnd.choice(["drop", "swap", "double", "other_line"])
+        kind = rnd.choice(list(kinds))
         j = rnd.randrange(1, len(ws) - 1)
-        if kind == "drop":
+        if kind == "letter":
+            # One letter of a word changed to the letter it is most often confused with.
+            spots = [(a, i) for a, w in enumerate(ws) for i, ch in enumerate(w) if ch in _LOOKALIKE]
+            if not spots:
+                continue
+            a, i = rnd.choice(spots)
+            ws[a] = ws[a][:i] + _LOOKALIKE[ws[a][i]] + ws[a][i + 1:]
+        elif kind == "drop":
             ws.pop(j)
         elif kind == "swap":
             ws[j] = rnd.choice([w for w in pool if _n(w) != _n(ws[j])])
@@ -831,7 +843,7 @@ def _band(img_path: Path, boundaries: list[list], pad: int = 16) -> bytes:
 
 @app.function(image=remark_image, volumes={DATA.as_posix(): volume}, cpu=2.0, memory=4096,
               timeout=3600, secrets=[claude_secret])
-def proofcheck(bands: int, per_band: int = 6, seed: int = 11) -> dict:
+def proofcheck(bands: int, per_band: int = 6, seed: int = 11, kinds: str = "drop,swap,double,other_line") -> dict:
     """A last check before delivery: Claude gets a band of approved lines (the image) and their
     text, with known errors planted in about half of them, and lists the lines that do not match.
     Measured: planted errors found (per kind), and lines flagged that had no planted error (false
@@ -873,7 +885,7 @@ def proofcheck(bands: int, per_band: int = 6, seed: int = 11) -> dict:
         d, page, run = job
         texts = [l["text"] for l in run]
         pool = [w for l in run for w in l["text"].split()] + [w for l in run for w in (l.get("engine_text") or "").split()]
-        typed, planted = _plant(texts, random.Random(rnd.random()), pool)
+        typed, planted = _plant(texts, random.Random(rnd.random()), pool, tuple(kinds.split(",")))
         jpeg = _band(d / "pages" / page["image"]["file"], [l["boundary"] for l in run])
         prompt = PROMPT_CHECK.format(n=len(run), lines="\n".join(f"{k + 1}: {t}" for k, t in enumerate(typed)))
         reply, tok, err = _claude(prompt, jpeg, SCHEMA_CHECK)
@@ -940,6 +952,8 @@ def main(step: str = "inventory", slug: str = "", budget: str = "60", epochs: in
         r = gemini.remote(int(budget), 25, 7, "claude")
     elif step == "proofcheck":
         r = proofcheck.remote(int(budget))
+    elif step == "proofcheck-letters":
+        r = proofcheck.remote(int(budget), 6, 23, "letter")
     elif step == "remark":
         r = remark.remote()
     elif step == "doubtstats":
