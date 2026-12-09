@@ -296,9 +296,10 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
     return record
 
 
-# Off until the survey of every page (survey_sideways) shows the speck areas pick out sideways
-# writing and nothing else.
-SIDEWAYS_ON_RECOGNIZE = False
+# Checked 09.12.2026 (survey_sideways, dry run on all 178 pages): 9 pages had a heap of specks;
+# the turned reading took 2 (Iggerot 2 pages 13 and 16: 0.91 and 0.90 confidence against 0.50
+# and 0.54 the other way) and found no line on the other 7.
+SIDEWAYS_ON_RECOGNIZE = True
 
 
 def _read_sideways_into(page: dict, img: Path, weights: Path, model_version: str) -> dict:
