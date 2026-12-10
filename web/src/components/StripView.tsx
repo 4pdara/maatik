@@ -34,16 +34,27 @@ export function useLoadedImage(src: string): HTMLImageElement | null {
   return img;
 }
 
-/** One line cut from the scan, as wide as its box allows and at most `maxHeight` pixels tall.
- *  The words the engine was unsure of are underlined (only on the line being edited), in a thin
- *  strip under the line: nothing is drawn over the writing itself (the owner, 10.12.2026: frames
- *  on the words hid them).
- *  When the whole line would come out lower than `minHeight` (a long line on a phone), it is
- *  folded into two or three rows, the right part first, so it is all in view without scrolling. */
-export function LineCrop({ img, line, maxHeight, minHeight = 0, marks = true, label }: {
+/** Height of the baseline at x (scan pixels), between its points; null without a baseline. */
+function baselineAt(line: Line, x: number): number | null {
+  const pts = [...line.baseline].sort((p, q) => p[0] - q[0]);
+  if (!pts.length) return null;
+  if (x <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+    if (x <= x1) return x1 === x0 ? y1 : y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+  }
+  return pts[pts.length - 1][1];
+}
+
+/** One line cut from the scan, whole, as wide as its box allows and at most `maxHeight`
+ *  pixels tall: a long line on a phone comes out smaller, like the lines around it, never
+ *  folded (the owner, 10.12.2026: the line being proofed is seen whole, like the line before).
+ *  The words the engine was unsure of are underlined (only on the line being edited): a thin
+ *  line right under the word's own writing, along the line's baseline, so it points at that
+ *  word and not at the line below it. Nothing is drawn over the letters (the owner,
+ *  10.12.2026: frames on the words hid them). */
+export function LineCrop({ img, line, maxHeight, marks = true, label }: {
   img: HTMLImageElement; line: Line; maxHeight: number; marks?: boolean; label: string;
-  /** Never lower than this: a longer line is folded into rows instead. */
-  minHeight?: number;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const doubt = useContext(DoubtContext);
@@ -67,48 +78,35 @@ export function LineCrop({ img, line, maxHeight, minHeight = 0, marks = true, la
     const sx = Math.max(0, b.x - pad), sy = Math.max(0, b.y - pad);
     const sw = Math.min(img.naturalWidth - sx, b.w + 2 * pad), sh = Math.min(img.naturalHeight - sy, b.h + 2 * pad);
     if (sw <= 0 || sh <= 0) return;
-    const fit = Math.min(avail / sw, maxHeight / sh);
-    // Rows: one if the line fits readably; otherwise as many (at most 3) as keep it readable.
-    const rows = minHeight && fit * sh < minHeight ? Math.min(3, Math.ceil((sw * minHeight) / sh / avail)) : 1;
-    const overlap = rows > 1 ? Math.round(0.03 * sw) : 0; // a little of each cut shows twice
-    const segW = Math.ceil(sw / rows) + overlap;
-    const scale = Math.min(avail / segW, maxHeight / sh, 2.5);
-    const gap = rows > 1 ? 6 : 0;
-    // The strip under each row for the doubt underlines (CSS pixels); none when nothing is marked.
-    const ms = marks ? wordMarks(line, doubt).filter((m) => m.box) : [];
-    const under = ms.length ? 9 : 0;
-    const rowH = sh * scale + under;
+    const scale = Math.min(avail / sw, maxHeight / sh, 2.5);
     const dpr = Math.min(devicePixelRatio || 1, 2);
-    c.width = Math.round(segW * scale * dpr);
-    c.height = Math.round((rows * rowH + (rows - 1) * gap) * dpr);
-    setCssW(Math.round(segW * scale));
+    c.width = Math.round(sw * scale * dpr);
+    c.height = Math.round(sh * scale * dpr);
+    setCssW(Math.round(sw * scale));
     const g = c.getContext("2d")!;
+    g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+    g.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+    const ms = marks ? wordMarks(line, doubt).filter((m) => m.box) : [];
+    if (!ms.length) return;
     const css = getComputedStyle(c);
-    for (let r = 0; r < rows; r++) {
-      // Hebrew reads from the right: the first row is the right end of the line.
-      const right = sx + sw - r * (segW - overlap);
-      const x0 = Math.max(sx, right - segW);
-      const w = right - x0;
-      const top = r * (rowH + gap);
-      g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, top * dpr);
-      g.drawImage(img, x0, sy, w, sh, segW - w, 0, w, sh);
-      if (!under) continue;
-      // Each marked word: a line under it, in the strip below the scan, as wide as the word.
-      g.lineCap = "round";
-      const y = sh + under / 2 / scale;
-      for (const m of ms) {
-        const a = Math.max(m.box![0], x0), b = Math.min(m.box![0] + m.box![2], right);
-        if (b <= a) continue;
-        const high = m.level === "high";
-        g.lineWidth = (high ? 3.5 : 3) / scale;
-        g.strokeStyle = high ? (css.getPropertyValue("--danger").trim() || "#9b2c1f") : (css.getPropertyValue("--doubt-line").trim() || "#8a5a00");
-        g.beginPath();
-        g.moveTo(a - x0 + (segW - w) + 2 / scale, y);
-        g.lineTo(b - x0 + (segW - w) - 2 / scale, y);
-        g.stroke();
-      }
+    g.lineCap = "round";
+    // In scan pixels: the line sits this far under the baseline, and is this thick, on screen.
+    const below = 3 / scale, inset = 2 / scale;
+    for (const m of ms) {
+      const [wx, wy, ww, wh] = m.box!;
+      const a = wx + inset, z = wx + ww - inset;
+      if (z <= a) continue;
+      // Under the word: its baseline there, or, without a baseline, the bottom of its box.
+      const ya = (baselineAt(line, a) ?? wy + wh) + below, yz = (baselineAt(line, z) ?? wy + wh) + below;
+      const high = m.level === "high";
+      g.lineWidth = (high ? 3 : 2.5) / scale;
+      g.strokeStyle = high ? (css.getPropertyValue("--danger").trim() || "#9b2c1f") : (css.getPropertyValue("--doubt-line").trim() || "#8a5a00");
+      g.beginPath();
+      g.moveTo(a - sx, Math.min(ya - sy, sh - g.lineWidth / 2));
+      g.lineTo(z - sx, Math.min(yz - sy, sh - g.lineWidth / 2));
+      g.stroke();
     }
-  }, [img, line, maxHeight, minHeight, marks, doubt, avail]);
+  }, [img, line, maxHeight, marks, doubt, avail]);
   return <canvas ref={ref} style={{ width: cssW || undefined, maxWidth: "100%", height: "auto", display: "block", flex: "none" }} role="img" aria-label={label} />;
 }
 
@@ -147,9 +145,9 @@ export function StripScan({ src, lines, index, onGo, marks = true, onMarks, chil
             </button>
           )}
         </span>
-        {/* The whole line is in view: a long line on a narrow screen is folded into rows. */}
+        {/* The whole line is in view, in one piece: on a phone a long line just comes out smaller. */}
         <span className="flex min-w-0 justify-start">
-          {cur && (img ? <LineCrop img={img} line={cur} maxHeight={narrow ? 64 : 96} minHeight={narrow ? 44 : 52} marks={marks} label={`שורה ${index + 1} בסריקה`} /> : <span className="block h-20" />)}
+          {cur && (img ? <LineCrop img={img} line={cur} maxHeight={narrow ? 64 : 96} marks={marks} label={`שורה ${index + 1} בסריקה`} /> : <span className="block h-20" />)}
         </span>
       </div>
       <div className="px-3 pb-3 ps-[56px] pt-1 phone:px-2">{children}</div>
