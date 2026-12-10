@@ -57,6 +57,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // The frames and doubt marks drawn on the scan (off: the writing is seen as it is).
   const [showMarks, setShowMarks] = useState(true);
   useEffect(() => { try { if (localStorage.getItem("maatik-show-marks") === "0") setShowMarks(false); } catch { /* no storage */ } }, []);
+  const changeMarks = (on: boolean) => { setShowMarks(on); try { localStorage.setItem("maatik-show-marks", on ? "1" : "0"); } catch { /* no storage */ } };
   /** The size of the line numbers on the scan (the person's choice, kept in the browser). */
   const [ordSize, setOrdSize] = useState<"s" | "m" | "l">("m");
   // How the scan is shown, for reading only. Recognition and training always use the scan itself.
@@ -1058,7 +1059,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             {windowsBanner}
             {active ? (
               <>
-                <StripScan src={scanSrc} lines={lines} index={idx} onGo={go}>
+                <StripScan src={scanSrc} lines={lines} index={idx} onGo={go} marks={showMarks} onMarks={changeMarks}>
                   <LineField {...fieldProps} size={fsize} onSize={changeFsize} />
                 </StripScan>
                 <LineActions {...actionProps} fixedBar onNext={() => go(idx + 1)}
@@ -1109,7 +1110,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
               )}
               <label className="inline-flex cursor-pointer items-center gap-2 text-[15px]" title="המסגרות של השורות וסימוני הספק על הסריקה. כבוי: רואים את הכתב כמו שהוא, ורק השורה הנוכחית מסומנת בקו דק.">
                 <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={showMarks}
-                       onChange={(e) => { setShowMarks(e.target.checked); try { localStorage.setItem("maatik-show-marks", e.target.checked ? "1" : "0"); } catch { /* no storage */ } }} />
+                       onChange={(e) => changeMarks(e.target.checked)} />
                 סימונים על הסריקה
               </label>
               <label className="inline-flex cursor-pointer items-center gap-2 text-[15px] max-lg:hidden" title="גלילה בתעתוק מזיזה גם את הסריקה, ולהפך">
