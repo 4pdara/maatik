@@ -54,6 +54,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const [zoom, setZoom] = useState(1);
   // Line numbers on the scan: on unless the person turned them off (remembered).
   const [showOrder, setShowOrder] = useState(true);
+  // The frames and doubt marks drawn on the scan (off: the writing is seen as it is).
+  const [showMarks, setShowMarks] = useState(true);
+  useEffect(() => { try { if (localStorage.getItem("maatik-show-marks") === "0") setShowMarks(false); } catch { /* no storage */ } }, []);
   /** The size of the line numbers on the scan (the person's choice, kept in the browser). */
   const [ordSize, setOrdSize] = useState<"s" | "m" | "l">("m");
   // How the scan is shown, for reading only. Recognition and training always use the scan itself.
@@ -1080,7 +1083,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                      text={<PageText lines={lines} activeId={activeId} onPick={pickLine} />}
                      scan={<div className="flex h-[70dvh] min-h-[420px] flex-col">
                        <ScanView src={scanSrc} width={page.image.width} height={page.image.height} lines={lines}
-                                 activeId={activeId} zoom={1} showOrder={showOrder} ordSize={ordSize} drawing={null}
+                                 activeId={activeId} zoom={1} showOrder={showOrder} ordSize={ordSize} marks={showMarks} drawing={null}
                                  onPick={pickLine} onPoint={() => {}} />
                      </div>} />
         </main>
@@ -1104,6 +1107,11 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                   <option value="l">גדולים</option>
                 </select>
               )}
+              <label className="inline-flex cursor-pointer items-center gap-2 text-[15px]" title="המסגרות של השורות וסימוני הספק על הסריקה. כבוי: רואים את הכתב כמו שהוא, ורק השורה הנוכחית מסומנת בקו דק.">
+                <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={showMarks}
+                       onChange={(e) => { setShowMarks(e.target.checked); try { localStorage.setItem("maatik-show-marks", e.target.checked ? "1" : "0"); } catch { /* no storage */ } }} />
+                סימונים על הסריקה
+              </label>
               <label className="inline-flex cursor-pointer items-center gap-2 text-[15px] max-lg:hidden" title="גלילה בתעתוק מזיזה גם את הסריקה, ולהפך">
                 <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={together}
                        onChange={(e) => { setTogether(e.target.checked); try { localStorage.setItem("maatik-scroll-together", e.target.checked ? "1" : "0"); } catch { /* */ } }} />
@@ -1117,7 +1125,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             </div>
             {toolBanners}
             <ScanView src={scanSrc} width={page.image.width} height={page.image.height} lines={lines}
-                      activeId={activeId} zoom={zoom} showOrder={showOrder || tool === "order"} ordSize={ordSize} drawing={drawing ?? (tool === "split" ? [] : null)} frameRef={scanBox}
+                      activeId={activeId} zoom={zoom} showOrder={showOrder || tool === "order"} ordSize={ordSize} marks={showMarks} drawing={drawing ?? (tool === "split" ? [] : null)} frameRef={scanBox}
                       follow={!together}
                       onPick={pickLine} onPoint={(pt) => (tool === "split" ? splitAt(pt) : addPoint(pt))}
                       box={boxEdit && boxEdit.id === activeId && boxEdit.kind === "frame" && !boxEdit.outline ? boxEdit.box : null}

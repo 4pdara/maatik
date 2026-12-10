@@ -32,7 +32,7 @@ export function boxOf(q: Quad): Box4 | null {
 
 export function ScanView({
   src, width, height, lines, activeId, zoom, showOrder, drawing, onPick, onPoint, frameRef, box, onBox, outline, onLasso,
-  baseline, onBaselineEnd, follow = true, ordSize = "m",
+  baseline, onBaselineEnd, follow = true, ordSize = "m", marks = true,
 }: {
   src: string; width: number; height: number; lines: Line[]; activeId: string | null; zoom: number;
   showOrder: boolean; drawing: Point[] | null; onPick: (id: string) => void; onPoint: (p: Point) => void;
@@ -48,6 +48,8 @@ export function ScanView({
   follow?: boolean;
   /** The size of the line numbers: small, medium or large (the person's choice). */
   ordSize?: "s" | "m" | "l";
+  /** The line frames and the doubt marks on the scan; off: only the current line, thin. */
+  marks?: boolean;
   /** The scroll box, for scrolling it together with the transcription. */
   frameRef?: React.MutableRefObject<HTMLDivElement | null>;
 }) {
@@ -149,7 +151,7 @@ export function ScanView({
         <div className="relative">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={src} alt="סריקת העמוד" className="block h-auto w-full max-w-none select-none" draggable={false} />
-        <svg ref={svg} viewBox={`0 0 ${width} ${height}`} className="absolute inset-0 h-full w-full" onClick={click}
+        <svg ref={svg} viewBox={`0 0 ${width} ${height}`} className={`absolute inset-0 h-full w-full ${marks ? "" : "marks-off"}`} onClick={click}
              role="group" aria-label="השורות על הסריקה" style={onLasso ? { touchAction: "none" } : undefined}
              onPointerDown={onLasso ? (e) => {
                const p = toImage(e);
@@ -174,8 +176,10 @@ export function ScanView({
               <title>{`שורה ${i + 1}`}</title>
             </polygon>
           ))}
-          {doubt.map((w, i) => (
-            <rect key={i} className={w.level === "high" ? "wbox-high" : "wbox"} x={w.box![0] - 2} y={w.box![1]} width={w.box![2] + 4} height={w.box![3]} />
+          {marks && doubt.map((w, i) => (
+            // Under the word, a little below its box: the writing itself stays clear.
+            <line key={i} className={w.level === "high" ? "wbox-high" : "wbox"} x1={w.box![0]} x2={w.box![0] + w.box![2]}
+                  y1={w.box![1] + w.box![3] + 6 * k} y2={w.box![1] + w.box![3] + 6 * k} />
           ))}
           {showOrder && ord.inScan.map(({ id, x, y, n }) => (
             <text key={id} className="ord" x={x} y={y} style={{ fontSize: ordFs, strokeWidth: ordFs / 3.5 }}>{n}</text>
