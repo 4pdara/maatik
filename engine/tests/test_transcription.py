@@ -403,3 +403,13 @@ def test_a_line_whose_chunk_is_another_lines_text_keeps_its_reading():
     assert info["unplaced"] == 1
     tr._assign(l, LineMatch(0, "אחר קריאת התורה יכין כל אדם", 0.0, True, True, True), info)
     assert l["status"] == "approved" and "unplaced" not in l
+
+
+def test_a_line_whose_text_goes_on_after_a_paragraph_of_the_other_column():
+    """Commentary line: its text ends one paragraph and goes on after a stanza of the poem that
+    the file puts between (Birdugo p. 2): the stanza is skipped."""
+    main = ("ובשביל זה לא חש לאותם רשעים ואבדם מהר מעל האדמה "
+            "הגדלת פריו וברכת זרעו והפריתם בטובך והרביתם שקט ויפרקו עול "
+            "ובאהבת ניחוחו היינו דכתיב וירח ה את ריח הניחוח")
+    seen = "ובשביל זה לא חע לאתי רטעי ואברם עהר מעל האדמה . דבארבת ניחוחו דינו"
+    assert tr._local_extract(seen, main) == "ובשביל זה לא חש לאותם רשעים ואבדם מהר מעל האדמה ובאהבת ניחוחו היינו"

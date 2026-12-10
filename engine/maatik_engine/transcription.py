@@ -629,6 +629,7 @@ def apply(pages: list[tuple[int, dict]], text: str, *, file_name: str = "", by: 
     used_until = 0
     matches = _local_fix(matches, [normalize(anchor(l)) for _, l in inside], main)
     matches = [_trimmed(m, normalize(anchor(l))) for (_, l), m in zip(inside, matches)]
+    matches = _refit(matches, [normalize(anchor(l)) for _, l in inside], main)
     for (n, l), m in zip(inside, matches):
         if m.text:
             at = main.find(m.text, used_until)
@@ -727,6 +728,7 @@ def realign_page(pages: list[tuple[int, dict]], text: str, target: int,
     info = {"page": target, "lines": 0, "approved": 0, "suggested": 0, "likely": 0, "unmatched": 0, "changed": 0, "outside": 0}
     matches = _local_fix(matches, [normalize(anchor(n, l)) for n, l in inside], main)
     matches = [_trimmed(m, normalize(anchor(n, l))) for (n, l), m in zip(inside, matches)]
+    matches = _refit(matches, [normalize(anchor(n, l)) for n, l in inside], main)
     for (n, l), m in zip(inside, matches):
         if n == target:
             _assign(l, m, info)
@@ -794,6 +796,86 @@ def _trimmed(m, seen: str):
     end = m.text.find(" ", b)
     b = len(m.text) if end < 0 else end
     return replace(m, text=m.text[a:b].strip(), confident=False, likely=False)
+
+
+_SKIP_MIN = 3        # a skip over the file passes over three words or more (a paragraph of the other column)
+_SKIP_COST = 1.2
+_GAP_COST = 0.7
+
+
+def _local_extract(seen: str, main: str) -> str | None:
+    """The text of one line found by its own reading, word by word: a local alignment of what
+    the engine read against the words of the file around where the reading is found, that may
+    skip once or more over a run of file words (a paragraph of the other column: a commentary
+    line whose text goes on after a stanza of the poem, Birdugo p. 2, 10.12.2026). Words of the
+    file between matched words are kept (the engine missed them); skipped runs are left out.
+    None when the reading is not found well enough."""
+    from rapidfuzz import fuzz
+    from rapidfuzz.distance import Levenshtein
+
+    r = [w for w in seen.split() if any(c.isalpha() for c in w)]
+    if len(r) < 3 or len(seen.replace(" ", "")) < _LINE_LETTERS:
+        return None
+    al = fuzz.partial_ratio_alignment(seen, main)
+    if al.score < 50:
+        return None
+    reach = max(400, 3 * len(seen))
+    a, b = max(0, al.dest_start - reach), min(len(main), al.dest_end + reach)
+    a = main.rfind(" ", 0, a) + 1
+    f = main[a:b].split()
+    n, m = len(r), len(f)
+    if not m:
+        return None
+    sim = [[2 * (1 - Levenshtein.normalized_distance(x, y)) - 1 for y in f] for x in r]
+    H = [[0.0] * (m + 1) for _ in range(n + 1)]
+    back: list[list[tuple | None]] = [[None] * (m + 1) for _ in range(n + 1)]
+    for i in range(1, n + 1):
+        best_far, best_j = float("-inf"), -1  # the best H[i][j'] with j' <= j - _SKIP_MIN
+        for j in range(1, m + 1):
+            if j - _SKIP_MIN >= 0 and H[i][j - _SKIP_MIN] > best_far:
+                best_far, best_j = H[i][j - _SKIP_MIN], j - _SKIP_MIN
+            opts = [(0.0, None),
+                    (H[i - 1][j - 1] + sim[i - 1][j - 1], ("d", i - 1, j - 1)),
+                    (H[i - 1][j] - _GAP_COST, ("r", i - 1, j)),      # a word the engine read that is not in the file
+                    (H[i][j - 1] - _GAP_COST, ("f", i, j - 1))]      # a word of the file the engine did not read
+            if best_j >= 0:
+                opts.append((best_far - _SKIP_COST, ("s", i, best_j)))  # skip file words best_j+1 .. j
+            H[i][j], back[i][j] = max(opts, key=lambda o: o[0])
+    bi, bj = max(((i, j) for i in range(n + 1) for j in range(m + 1)), key=lambda c: H[c[0]][c[1]])
+    keep, matched = set(), 0
+    i, j = bi, bj
+    while back[i][j] is not None:
+        kind, pi, pj = back[i][j]
+        if kind == "d":
+            keep.add(j - 1)
+            matched += 1
+        elif kind == "f":
+            keep.add(j - 1)
+        i, j = pi, pj
+    if matched < 0.6 * n:
+        return None
+    return " ".join(f[k] for k in sorted(keep))
+
+
+def _refit(matches: list, seens: list[str], main: str) -> list:
+    """A line whose chunk is far from what the engine read (CER above 0.3, or a third longer or
+    shorter) gets the text its own reading finds (_local_extract) instead, when that is much
+    closer (by 0.1 at least). It is left for checking (not approved)."""
+    from dataclasses import replace
+
+    from .metrics import edit_distance
+
+    out = []
+    for m, seen in zip(matches, seens):
+        if len(seen.replace(" ", "")) >= _LINE_LETTERS:
+            cur = edit_distance(seen, normalize(m.text)) / len(seen) if m.text else 1.0
+            ratio = len(normalize(m.text)) / len(seen) if m.text else 0.0
+            if cur > 0.3 or not 0.75 <= ratio <= 1.33:
+                cand = _local_extract(seen, main)
+                if cand and edit_distance(seen, normalize(cand)) / len(seen) < cur - 0.1:
+                    m = replace(m, text=cand, confident=False, likely=False)
+        out.append(m)
+    return out
 
 
 def _assign(l: dict, m, info: dict) -> None:

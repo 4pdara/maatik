@@ -3,8 +3,8 @@ alignment (lines placed by where their reading is in the file, columns read apar
 another line held back: transcription.py, 09.12.2026), and fix the waiting lines that need it.
 
 Per page, a stored line changes only if it is waiting (not approved), came from the engine, and
-now has text of another line (far from what the engine read: placement.far) or shows what the
-engine read. Approved lines and lines whose text is close to the reading (right, or typed by
+now has text of another line (far from what the engine read: placement.far), shows what the
+engine read, or would get text clearly closer to what the engine read (by a tenth of its length). Approved lines and lines whose text is close to the reading (right, or typed by
 the proofreader) are never touched. With --dry-run nothing is written. Prints numbers only.
 
     modal run engine/scripts/fix_placement.py --slug ms-... [--dry-run]
@@ -29,6 +29,7 @@ def run(slug: str, dry_run: bool) -> dict:
     from maatik_engine import placement
     from maatik_engine import transcription as tr
     from maatik_engine.calibrate import load_json, page_numbers
+    from maatik_engine.metrics import edit_distance, normalize
 
     volume.reload()
     ms = DATA / "manuscripts" / slug
@@ -56,7 +57,13 @@ def run(slug: str, dry_run: bool) -> dict:
                     or l.get("region") != "main" or not l.get("engine_text")):
                 continue
             wrong = placement.far(l.get("text") or "", l["engine_text"])
-            if not (wrong or l.get("text") == l["engine_text"]):
+            # Also a waiting line whose new text is clearly closer to what the engine read
+            # (by a tenth of the line's length): the old split
+            # added words of the next line or of the other column (10.12.2026).
+            e = normalize(l["engine_text"])
+            # (Not when the new text is only what the engine read: that is "closer" by itself.)
+            closer = bool(e) and nl["text"] != l["engine_text"] and (edit_distance(e, normalize(l.get("text") or "")) - edit_distance(e, normalize(nl["text"]))) >= 0.1 * len(e)
+            if not (wrong or closer or l.get("text") == l["engine_text"]):
                 continue
             if (nl["text"], nl["status"], bool(nl.get("unplaced"))) == (l["text"], l["status"], bool(l.get("unplaced"))):
                 continue
