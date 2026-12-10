@@ -778,7 +778,7 @@ def gemini(max_lines: int, per_ms: int, seed: int = 7, provider: str = "gemini")
 
 
 @app.function(image=remark_image, volumes={DATA.as_posix(): volume}, cpu=8.0, memory=8192, timeout=3 * 3600)
-def localfix(seed: int = 7, first: int = 0) -> dict:
+def localfix(seed: int = 7, first: int = 0, context: bool = False) -> dict:
     """Suggestions for doubtful words with our own tools only (no outside service), on the lines
     prepared for the Claude/Gemini trials (gemini-candidates-<seed>.json: approved lines of the
     test pages with doubt marks). For every marked word the engine read wrong: is the right word
@@ -817,9 +817,23 @@ def localfix(seed: int = 7, first: int = 0) -> dict:
             text += [l["text"] for l in pg.get("lines", []) if l.get("status") == "approved"]
         own_by[slug] = dict(doubt.count_forms(" ".join(text)))
 
-    def berel_guesses(words, i, k=300):
-        left = [t for w in words[:i] for t in (tok.tokenize(w) or [tok.unk_token])]
-        right = [t for w in words[i + 1:] for t in (tok.tokenize(w) or [tok.unk_token])]
+    # With context: the lines before and after, as the engine read them (the stored page), the
+    # way the editor's suggestions are made (doubt.page_doubt).
+    around = {}
+    if context:
+        for slug in sorted({c[0] for c in cand}):
+            for f in sorted((DATA / "manuscripts" / slug / "pages").glob("[0-9][0-9][0-9][0-9].json")):
+                ls = sorted((_json(f) or {}).get("lines", []), key=lambda l: l["order"])
+                for k, l in enumerate(ls):
+                    prev = _n(ls[k - 1].get("engine_text") or "") if k > 0 else ""
+                    nxt = _n(ls[k + 1].get("engine_text") or "") if k + 1 < len(ls) else ""
+                    around[l["id"]] = (prev, nxt)
+
+    def berel_guesses(words, i, prev="", nxt="", k=300):
+        before = tok.tokenize(prev)[-60:] if prev else []
+        after = tok.tokenize(nxt)[:60] if nxt else []
+        left = before + [t for w in words[:i] for t in (tok.tokenize(w) or [tok.unk_token])]
+        right = [t for w in words[i + 1:] for t in (tok.tokenize(w) or [tok.unk_token])] + after
         seq = [tok.cls_token] + left + [tok.mask_token] + right + [tok.sep_token]
         ids = torch.tensor([tok.convert_tokens_to_ids(seq)])
         with torch.no_grad():
@@ -827,7 +841,7 @@ def localfix(seed: int = 7, first: int = 0) -> dict:
         top = torch.topk(lp, k).indices.tolist()
         return [t for t in tok.convert_ids_to_tokens(top) if t and not t.startswith("##") and t.isalpha()]
 
-    def ranked(words, i, w, own, extra):
+    def ranked(words, i, w, own, extra, prev="", nxt=""):
         rows = sg.candidates(w, index, own, limit=12)
         have = {r[0] for r in rows}
         for x in extra:
@@ -837,7 +851,7 @@ def localfix(seed: int = 7, first: int = 0) -> dict:
                 have.add(x)
         if len(rows) < 2:
             return []
-        lms = doubt.candidate_scores(lm, words, i, [r[0] for r in rows], "", "")
+        lms = doubt.candidate_scores(lm, words, i, [r[0] for r in rows], prev, nxt)
         return [x for x, _ in sg.rank(rows, lms, freq=0.0, dist=1.0) if x != w][:3]
 
     V = ["stored", "lex", "lex_own", "berel", "all"]
@@ -853,17 +867,19 @@ def localfix(seed: int = 7, first: int = 0) -> dict:
                 continue
             wrong_words += 1
             truth = doubt.form(al[k])
-            guesses = berel_guesses(forms, k)
+            pv, nx = around.get(l["id"], ("", ""))
+            guesses = berel_guesses(forms, k, pv, nx)
             got = {"stored": [doubt.form(_n(a)) for a in (m.get("alt") or [])],
-                   "lex": ranked(forms, k, forms[k], None, []),
-                   "lex_own": ranked(forms, k, forms[k], own_by.get(slug), []),
-                   "berel": ranked(forms, k, forms[k], None, guesses),
-                   "all": ranked(forms, k, forms[k], own_by.get(slug), guesses)}
+                   "lex": ranked(forms, k, forms[k], None, [], pv, nx),
+                   "lex_own": ranked(forms, k, forms[k], own_by.get(slug), [], pv, nx),
+                   "berel": ranked(forms, k, forms[k], None, guesses, pv, nx),
+                   "all": ranked(forms, k, forms[k], own_by.get(slug), guesses, pv, nx)}
             for v in V:
                 res[v]["top1"] += bool(got[v]) and got[v][0] == truth
                 res[v]["top3"] += truth in got[v][:3]
     secs = time.monotonic() - t0
-    out = {"lines": len(cand), "wrong_marked_words": wrong_words, "variants": res, "seconds": round(secs),
+    out = {"lines": len(cand), "context": context, "with_context": sum(1 for c in cand if c[2]["id"] in around),
+           "wrong_marked_words": wrong_words, "variants": res, "seconds": round(secs),
            "modal_usd": usd(secs, 8.0, 8.0, False)}
     run = OUT_ROOT / f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-localfix"
     run.mkdir(parents=True)
@@ -1045,6 +1061,8 @@ def main(step: str = "inventory", slug: str = "", budget: str = "60", epochs: in
         r = gemini.remote(int(budget), 25)
     elif step == "claude":
         r = gemini.remote(int(budget), 25, 7, "claude")
+    elif step == "localfix-context":
+        r = {"claude_lines": localfix.remote(7, 20, True), "all_lines": localfix.remote(7, 0, True)}
     elif step == "localfix":
         r = {"claude_lines": localfix.remote(7, 20), "all_lines": localfix.remote(7, 0)}
     elif step == "proofcheck":
