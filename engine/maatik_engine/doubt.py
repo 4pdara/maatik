@@ -60,6 +60,46 @@ def load_lexicon(path: Path) -> dict[str, int]:
     return out
 
 
+class Lexicon:
+    """The counts behind the lexicon features: Sefaria, plus the extra open sources
+    (lexicon_sources.py), the manuscript's own approved words and the words the person added
+    to the dictionary (each of those counts as USER_COUNT). Looks like a dict to page_doubt."""
+
+    USER_COUNT = 1000
+
+    def __init__(self, base: dict[str, int], extras: list[dict[str, int]] | None = None,
+                 own: dict[str, int] | None = None, user: set[str] | None = None):
+        self.base, self.extras, self.own, self.user = base, extras or [], own or {}, user or set()
+
+    def get(self, f: str, default: int = 0) -> int:
+        n = self.base.get(f, 0) + sum(e.get(f, 0) for e in self.extras) + self.own.get(f, 0)
+        n += self.USER_COUNT if f in self.user else 0
+        return n or default
+
+
+def known_forms(page: dict, user: set[str]) -> list[str]:
+    """The forms of a page's words that the person added to the dictionary (the editor does not
+    mark them)."""
+    if not user:
+        return []
+    out = set()
+    for l in page.get("lines", []):
+        for w in normalize(l.get("text") or "").split(" ") + [normalize(x.get("text", "")) for x in l.get("words", [])]:
+            f = form(_MARKS.sub("", w)) if w else ""
+            if f in user:
+                out.add(f)
+    return sorted(out)
+
+
+def valid_user_word(w: str) -> str | None:
+    """A word the person may add to the dictionary, as its lexicon form; None if it is not one
+    Hebrew word (letters and quote signs, at most 40 characters)."""
+    f = form(_MARKS.sub("", normalize(w or "")))
+    if not f or len(f) > 40 or " " in f or not _WORD.fullmatch(f.replace('"', "״").replace("'", "׳")):
+        return None
+    return f
+
+
 # ---------------------------------------------------------------- words of a line
 def word_align(hyp: list[str], ref: list[str]) -> list[str | None]:
     """For each word of hyp, the word of ref aligned with it (None if none)."""
@@ -233,7 +273,7 @@ def page_doubt(page: dict, lm: LanguageModel, lexicon: dict[str, int],
             f = form(h)
             s = score(w["confidence"] if w.get("confidence") is not None else 1.0, m, mn,
                       lexicon.get(f, 0), pieces, len(f), bool(other) and other[i] != h)
-            mark = {"s": round(s, 3), "level": level(s)}
+            mark = {"s": round(s, 3), "level": level(s), "n": lexicon.get(f, 0)}
             if index is not None and mark["level"]:
                 mark["alt"] = alternatives_for(lm, hw, i, f, prev, nxt, index, own, alternatives)
             marks.append(mark)

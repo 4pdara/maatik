@@ -32,6 +32,10 @@ API_SECRET_NAME = "maatik-engine-api"
 DATA = Path("/data")
 SHARED = DATA / "models"  # the general model and the script-type models
 LEXICON = DATA / "lexicon" / "sefaria-forms.tsv.gz"  # word forms counted in Sefaria's Hebrew texts
+# More forms from open sources (maatik_engine/lexicon_sources.py, engine/scripts/build_extra_lexicon.py).
+EXTRA_LEXICONS = ["sefaria-more", "benyehuda", "wikisource"]
+# The words the person added to the dictionary ("הוסף למילון" in the editor): never marked.
+USER_WORDS = DATA / "lexicon" / "user-words.json"
 MODELS = Path("/models")
 ASSETS = Path("/assets")
 
@@ -168,6 +172,30 @@ def _write_json(p: Path, data) -> None:
     tmp = p.with_suffix(p.suffix + ".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(p)
+
+
+def _user_words() -> dict[str, dict]:
+    """{form: {"at": ..., "by": ...}} of the words the person added to the dictionary."""
+    return {w["w"]: w for w in (_read_json(USER_WORDS, {}) or {}).get("words", [])}
+
+
+def _extra_lexicons() -> list[dict[str, int]]:
+    from maatik_engine import doubt
+
+    return [doubt.load_lexicon(p) for n in EXTRA_LEXICONS
+            if (p := LEXICON.with_name(f"extra-{n}.tsv.gz")).exists()]
+
+
+def _own_words(slug: str) -> dict[str, int]:
+    """The forms of a manuscript's approved lines (its names and spellings), counted."""
+    from collections import Counter
+
+    from maatik_engine import doubt
+    from maatik_engine.metrics import normalize as _norm
+
+    return dict(Counter(doubt.form(w) for f0 in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))
+                        for l in (_read_json(f0) or {}).get("lines", []) if l.get("status") == "approved"
+                        for w in _norm(l.get("text") or "").split(" ") if w))
 
 
 def _page_is_untouched(page: dict | None) -> bool:
@@ -641,17 +669,19 @@ def doubt_pages(slug: str, pages: list[int] | None = None, started_by: str | Non
     _start_run(slug, record)
     try:
         lm = doubt.LanguageModel(MODELS / "berel", threads=8)
-        lexicon = doubt.load_lexicon(LEXICON)
+        sefaria = doubt.load_lexicon(LEXICON)
         files = sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))
         # Readings to offer for the marked words (suggest.py): the lexicon, and the words of
-        # the manuscript's approved lines (its names and spellings).
-        from collections import Counter
-
+        # the manuscript's approved lines (its names and spellings) and of the dictionary.
         from maatik_engine import suggest
-        from maatik_engine.metrics import normalize as _norm
-        index = suggest.LexiconIndex(lexicon)
-        own = Counter(doubt.form(w) for f0 in files for l in (_read_json(f0) or {}).get("lines", [])
-                      if l.get("status") == "approved" for w in _norm(l.get("text") or "").split(" ") if w)
+        index = suggest.LexiconIndex(sefaria)
+        user = set(_user_words())
+        own = _own_words(slug)
+        # The lexicon features: Sefaria, the extra open sources and the manuscript's approved
+        # words. The dictionary's words are left out here: the editor does not mark them at all
+        # (get_page, known_words), and taking one out of the dictionary brings its marks back.
+        lexicon = doubt.Lexicon(sefaria, _extra_lexicons(), own)
+        own = {**own, **{w: own.get(w, 0) + 1 for w in user}}
         if pages is not None:
             files = [f for f in files if int(f.stem) in set(pages)]
         done = []
@@ -667,7 +697,7 @@ def doubt_pages(slug: str, pages: list[int] | None = None, started_by: str | Non
                 alto = _write_alto(page, _page_dir(slug) / page["image"]["file"], Path(tmp) / f"{f.stem}.xml")
                 second = {lid: hyp for _, lid, _, hyp in read_lines(
                     MODELS / other / BASE_MODELS[other]["filename"], [alto], Path(tmp) / "out", threads=8)}
-            marks = doubt.page_doubt(page, lm, lexicon, second, index=index, own=dict(own))
+            marks = doubt.page_doubt(page, lm, lexicon, second, index=index, own=own)
             by_id = {l["id"]: l for l in page["lines"]}
             _write_json(f.with_suffix(".doubt.json"), {
                 "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "primary": primary,
@@ -687,6 +717,72 @@ def doubt_pages(slug: str, pages: list[int] | None = None, started_by: str | Non
         record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds, 8.0, 8192))
         _log_run(slug, record)
         volume.commit()
+    return record
+
+
+@app.function(volumes={DATA.as_posix(): volume}, cpu=2.0, memory=8192, timeout=3600)
+def rescore_doubt(slugs: list[str] | None = None, started_by: str | None = None) -> dict:
+    """Weigh the marks already made against today's lexicon (the extra open sources, the
+    manuscript's approved words, the dictionary), without the language model: the score is
+    linear in the lexicon features (doubt.lexicon_shift), so this is exact. Writes the
+    .doubt.json files that change. The dictionary's words are not counted here (see doubt_pages)."""
+    from maatik_engine import doubt
+    from maatik_engine.metrics import normalize as _norm
+
+    t0 = time.monotonic()
+    volume.reload()
+    record = {"kind": "rescore_doubt", "started_at": datetime.now(timezone.utc).isoformat(), "started_by": started_by}
+    sefaria = doubt.load_lexicon(LEXICON)
+    extras = _extra_lexicons()
+    names = slugs or sorted(p.name for p in (DATA / "manuscripts").iterdir() if (p / "pages").is_dir())
+    t = {"manuscripts": 0, "files": 0, "files_changed": 0, "marked_before": 0, "marked_after": 0, "high_before": 0, "high_after": 0}
+    for slug in names:
+        if not SLUG_RE.match(slug):
+            continue
+        t["manuscripts"] += 1
+        lexicon = doubt.Lexicon(sefaria, extras, _own_words(slug))
+        for f in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].doubt.json")):
+            d = _read_json(f)
+            pg = _read_json(f.with_name(f.name.replace(".doubt", "")))
+            if not d or not pg:
+                continue
+            t["files"] += 1
+            by_id = {l["id"]: l for l in pg["lines"]}
+            changed = False
+            for lid, v in d["lines"].items():
+                l = by_id.get(lid)
+                ms = v["marks"]
+                t["marked_before"] += sum(m["level"] is not None for m in ms)
+                t["high_before"] += sum(m["level"] == "high" for m in ms)
+                if l is not None and l.get("engine_text", "") == v["engine_text"]:
+                    words = [_norm(w["text"]) for w in doubt._engine_words(l)]
+                    if len(words) == len(ms):
+                        for w, m in zip(words, ms):
+                            fo = doubt.form(w)
+                            old_n = m.get("n", sefaria.get(fo, 0))
+                            new_n = lexicon.get(fo)
+                            if new_n != old_n or "n" not in m:
+                                m["s"] = round(doubt.lexicon_shift(m["s"], old_n, new_n), 3)
+                                m["n"] = new_n
+                                changed = True
+                # the thresholds may have moved too: every mark gets its level again
+                for m in ms:
+                    lv = doubt.level(m["s"])
+                    if lv != m["level"]:
+                        m["level"] = lv
+                        changed = True
+                t["marked_after"] += sum(m["level"] is not None for m in ms)
+                t["high_after"] += sum(m["level"] == "high" for m in ms)
+            if changed:
+                d["rescored_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                _write_json(f, d)
+                t["files_changed"] += 1
+        volume.commit()
+    seconds = round(time.monotonic() - t0, 2)
+    record.update(status="ok", summary=t, seconds=seconds, estimated_usd=_estimate_usd(seconds, 2.0, 8192))
+    with (DATA / "lexicon" / "runs.jsonl").open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+    volume.commit()
     return record
 
 
@@ -1936,6 +2032,13 @@ def api():
             require_admin(request, load_users())
         return {"job_id": build_lexicon.spawn(actor(request)).object_id}
 
+    @web.post("/v1/lexicon/rescore")
+    def start_rescore(request: Request):
+        """Weigh the marks already made against today's lexicon (rescore_doubt). Admin only."""
+        if actor(request):
+            require_admin(request, load_users())
+        return {"job_id": rescore_doubt.spawn(None, actor(request)).object_id}
+
     @web.get("/v1/lexicon")
     def lexicon_info():
         fresh()
@@ -1943,6 +2046,60 @@ def api():
         if meta is None:
             raise HTTPException(status_code=404, detail="no lexicon yet")
         return meta
+
+    @web.get("/v1/dictionary")
+    def get_dictionary():
+        """The words added to the dictionary, newest first, and the sources of the lexicon."""
+        fresh()
+        words = sorted(_user_words().values(), key=lambda w: w.get("at", ""), reverse=True)
+        sources = {"sefaria": _read_json(LEXICON.with_name("sefaria-forms.meta.json"))}
+        for n in EXTRA_LEXICONS:
+            m = _read_json(LEXICON.with_name(f"extra-{n}.meta.json"))
+            if m:
+                sources[n] = {k: m.get(k) for k in ("forms", "tokens", "built_at", "licence", "versions_used", "files", "pages")
+                              if m.get(k) is not None}
+        return {"words": words, "sources": sources}
+
+    @web.post("/v1/dictionary")
+    async def add_to_dictionary(request: Request):
+        """Add a word to the dictionary: it is not marked as doubtful any more, anywhere."""
+        from maatik_engine import doubt
+
+        name = actor(request)
+        if not name:
+            raise HTTPException(status_code=403, detail="צריך להתחבר")
+        body = await request.json()
+        f = doubt.valid_user_word(str(body.get("word", "")))
+        if not f:
+            raise HTTPException(status_code=422, detail="אפשר להוסיף למילון רק מילה עברית אחת")
+        fresh(0)
+        words = _user_words()
+        if f not in words:
+            words[f] = {"w": f, "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "by": name,
+                        **({"slug": body["slug"]} if SLUG_RE.match(str(body.get("slug", ""))) else {})}
+            USER_WORDS.parent.mkdir(parents=True, exist_ok=True)
+            _write_json(USER_WORDS, {"words": list(words.values())})
+            log(request, "dictionary_add", word=f)
+            volume.commit()
+        return {"word": f, "count": len(words)}
+
+    @web.post("/v1/dictionary/remove")
+    async def remove_from_dictionary(request: Request):
+        """Take a word out of the dictionary: it is marked again where the engine doubts it."""
+        from maatik_engine import doubt
+
+        name = actor(request)
+        if not name:
+            raise HTTPException(status_code=403, detail="צריך להתחבר")
+        body = await request.json()
+        f = doubt.valid_user_word(str(body.get("word", ""))) or str(body.get("word", ""))
+        fresh(0)
+        words = _user_words()
+        if words.pop(f, None) is not None:
+            _write_json(USER_WORDS, {"words": list(words.values())})
+            log(request, "dictionary_remove", word=f)
+            volume.commit()
+        return {"word": f, "count": len(words)}
 
     @web.get("/v1/manuscripts/{slug}/error-report")
     def get_error_report(slug: str):
@@ -2292,6 +2449,10 @@ def api():
             by_id = {l["id"]: l for l in pg["lines"]}
             pg["doubt"] = {lid: v["marks"] for lid, v in d["lines"].items()
                            if lid in by_id and by_id[lid].get("engine_text", "") == v["engine_text"]}
+        # The page's words that are in the dictionary: the editor does not mark them.
+        from maatik_engine import doubt as _doubt
+
+        pg["known_words"] = _doubt.known_forms(pg, set(_user_words()))
         return pg
 
     @web.put("/v1/manuscripts/{slug}/pages/{page}")

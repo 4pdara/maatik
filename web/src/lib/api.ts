@@ -162,3 +162,15 @@ export const undoFixTranscription = (slug: string, undo: string) =>
   call<{ job_id: string }>(`v1/manuscripts/${slug}/transcription/fix/undo`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ undo }),
   });
+
+// ---------------------------------------------------------------- the dictionary
+/** Words added to the dictionary are not marked as doubtful any more, on any page. */
+export type DictionaryWord = { w: string; at: string; by: string; slug?: string };
+export const addToDictionary = (word: string, slug?: string) =>
+  call<{ word: string; count: number }>("v1/dictionary", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ word, slug }),
+  });
+export const removeFromDictionary = (word: string) =>
+  call<{ word: string; count: number }>("v1/dictionary/remove", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ word }),
+  });

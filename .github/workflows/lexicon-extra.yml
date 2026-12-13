@@ -2,17 +2,18 @@ name: lexicon-extra
 
 # By hand only. build: count word forms from more open sources into /data/lexicon/extra-*.tsv.gz
 # (engine/scripts/build_extra_lexicon.py; adds files, a few cents). measure: read-only, false
-# alarms of the doubt marks with and without them (engine/scripts/lexicon_experiment.py).
+# alarms of the doubt marks with and without them (engine/scripts/lexicon_experiment.py). rescore:
+# the deployed engine gives the stored doubt marks of every manuscript the new counts and thresholds.
 
 on:
   workflow_dispatch:
     inputs:
       step:
-        description: build or measure
+        description: build, measure or rescore
         required: true
         default: measure
         type: choice
-        options: [build, measure]
+        options: [build, measure, rescore]
       only:
         description: "build: sources, comma separated (empty: all)"
         required: false
@@ -39,3 +40,10 @@ jobs:
         run: modal run engine/scripts/build_extra_lexicon.py --only "${{ inputs.only }}"
       - if: inputs.step == 'measure'
         run: modal run engine/scripts/lexicon_experiment.py
+      - if: inputs.step == 'rescore'
+        run: |
+          python - <<'PY'
+          import json, modal
+          r = modal.Function.from_name("maatik-engine", "rescore_doubt").remote(started_by="lexicon-extra workflow")
+          print(json.dumps(r, ensure_ascii=False, indent=1))
+          PY

@@ -41,7 +41,12 @@ WEIGHTS = {
     ],
     "intercept": -1.123399,
     "disagree": 2.0,
-    "high": 4.3362,
-    "check": 0.3373,
-    "fitted_on": "toledano-rh base (3,564 words) + ms-20261130-72fe base (586 words), 30.11.2026; thresholds: 5% / 15% of words on toledano-rh v2 test pages (1,122 words)"
+    "high": 3.8077,
+    "check": 0.04,
+    "fitted_on": "toledano-rh base (3,564 words) + ms-20261130-72fe base (586 words), 30.11.2026; thresholds: 5% / 15% of words on toledano-rh v2 test pages (1,122 words)",
+    # 13.12.2026: the lexicon grew (Sefaria open-licence versions, Ben-Yehuda, Wikisource, approved words of the
+    # same manuscript). Both thresholds were moved so that exactly as many real errors as before are marked, and
+    # marked high, on 35,088 words of approved lines (engine/scripts/lexicon_experiment.py, "same_catch"):
+    # high 4.3362 -> 3.8077, check 0.3373 -> 0.04. Correct words marked high fell from 176 to 107.
+    "thresholds_moved": "13.12.2026, enriched lexicon, same catch of real errors"
 }

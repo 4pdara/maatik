@@ -2,15 +2,15 @@
 
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ListChecks, ScanLine, Sparkles, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
+import { ListChecks, ScanLine, Sparkles, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, BookPlus, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { PAGE_OFF_LINES, PAGE_OFF_SHARE, suspectPlacement } from "@/lib/placement";
-import { cutAndReadLines, EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, recognizePage, rereadLineBox, savePage, waitForJob, type AssistantAction } from "@/lib/api";
+import { addToDictionary, cutAndReadLines, EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, recognizePage, rereadLineBox, savePage, waitForJob, type AssistantAction } from "@/lib/api";
 import { hasTwoColumns, addArea, clampPoint, columnGaps, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { alignScanToRow, useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, PageSummary, Point, Region } from "@/lib/types";
 import { REGION_LABEL } from "@/lib/types";
-import { DoubtContext, MarkedText, firstDoubtSpan, wordMarks } from "./doubt";
+import { DoubtContext, MarkedText, firstDoubtSpan, formOf, wordMarks, type DoubtMap } from "./doubt";
 import { ScanView, boxOf, quadFrom, quadOf, type Quad } from "./ScanView";
 import { StripScan, useNarrow } from "./StripView";
 import { createPortal } from "react-dom";
@@ -43,6 +43,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   slug: string; pageNo: number; manuscript: Manuscript; pages: PageSummary[]; user?: BarUser | null;
 }) {
   const [page, setPage] = useState<Page | null>(null);
+  // The words of the dictionary seen on this page (and those added here): never marked.
+  const [known, setKnown] = useState<Set<string>>(() => new Set());
+  const doubtMap: DoubtMap = useMemo(() => (page ? { marks: page.doubt, known } : undefined), [page?.doubt, known]); // eslint-disable-line react-hooks/exhaustive-deps
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("strip");
@@ -162,6 +165,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         } catch { /* no storage */ }
         pageRef.current = p;
         setPage(p);
+        setKnown(new Set(p.known_words ?? []));
         const asked = new URLSearchParams(location.search).get("line");
         const first = p.lines.find((l) => l.id === asked)
           ?? p.lines.find((l) => l.status !== "approved" && !OUTSIDE_TEXT.includes(l.region))
@@ -227,6 +231,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     p.lines = sortLines(p.lines);
     pageRef.current = p;
     setPage(p);
+    setKnown(new Set(p.known_words ?? []));
     history.current = [];
     lastEdited.current = null;
     setSave({ kind: "saved" });
@@ -324,13 +329,36 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     if (idx < lines.length - 1) go(idx + 1);
     else toast.show("זו השורה האחרונה בעמוד.");
   }
+  /** "הוסף למילון": the word is correct, the dictionary did not know it. It is not marked any
+   *  more, on this page at once and on every page from now on; "בטל" takes it out again. */
+  async function addWord(word: string) {
+    const f = formOf(word);
+    if (!f) return;
+    setKnown((k) => new Set(k).add(f));
+    try {
+      await addToDictionary(f, slug);
+      toast.show(`"${f}" נוסף למילון ולא יסומן יותר. אפשר להוציא אותו בעמוד "המילון" (עוד).`, 6000);
+    } catch (e) {
+      setKnown((k) => { const n = new Set(k); n.delete(f); return n; });
+      toast.show(`"${f}" לא נוסף למילון: ${(e as Error).message}`);
+    }
+  }
+  /** Alt+4: the marked word under the cursor (or the line's only marked word) to the dictionary. */
+  function addWordAtCursor() {
+    if (!active) return;
+    const marks = wordMarks(active, doubtMap);
+    const at = field.current?.selectionStart ?? -1;
+    const m = marks.find((x) => at >= x.start && at <= x.end) ?? (marks.length === 1 ? marks[0] : null);
+    if (!m) { toast.show(marks.length ? "שים את הסמן על המילה המסומנת, ואז Alt+4." : "אין בשורה הזו מילה מסומנת."); return; }
+    void addWord(m.text);
+  }
   /** To the next line (after this one, wrapping) with a word the engine was unsure of,
    *  with that word selected, so typing replaces it. */
   function nextDoubt() {
     if (!lines.length) return;
     for (let k = 1; k <= lines.length; k++) {
       const l = lines[(idx + k + lines.length) % lines.length];
-      const span = OUTSIDE_TEXT.includes(l.region) ? null : firstDoubtSpan(l, page?.doubt);
+      const span = OUTSIDE_TEXT.includes(l.region) ? null : firstDoubtSpan(l, doubtMap);
       if (span) {
         setActiveId(l.id);
         lastEdited.current = null;
@@ -848,6 +876,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     if (e.altKey && e.code === "Digit1") { e.preventDefault(); approve(); return; }
     if (e.altKey && e.code === "Digit2") { e.preventDefault(); leaveUnsure(); return; }
     if (e.altKey && e.code === "Digit3") { e.preventDefault(); nextDoubt(); return; }
+    if (e.altKey && e.code === "Digit4") { e.preventDefault(); addWordAtCursor(); return; }
     if (e.altKey && e.code === "KeyF") { e.preventDefault(); openSearch(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey && !inField) { e.preventDefault(); undo(); return; }
     if (e.key === "Enter" && inField && !e.isComposing) { e.preventDefault(); approve(); }
@@ -874,7 +903,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // ---------------------------------------------------------------- render
   const approved = lines.filter((l) => l.status === "approved").length;
   const pending = lines.filter((l) => l.status !== "approved" && !OUTSIDE_TEXT.includes(l.region));
-  const pendingDoubt = pending.filter((l) => wordMarks(l, page?.doubt).length > 0).length;
+  const pendingDoubt = pending.filter((l) => wordMarks(l, doubtMap).length > 0).length;
   useScrollSync(listBox, scanBox, lines, page?.image.width ?? 1, together && mode === "side");
   // "The page and the scan": the active line on the scan level with its row of text, once the
   // list has scrolled the row into view.
@@ -1027,6 +1056,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     onSplit: () => startTool("split"), onBox: startBox, onOrder: () => startOrder(active?.id ?? null), windowHint,
     // Select the word now (not a frame later), so the first key typed already replaces it.
     onPickWord: (span: [number, number]) => { field.current?.focus({ preventScroll: true }); field.current?.setSelectionRange(span[0], span[1]); },
+    onAddWord: (word: string) => { void addWord(word); },
     // A suggestion taken: the word is replaced (Ctrl+Z brings it back), and the field keeps the focus.
     onReplaceWord: (span: [number, number], text: string) => {
       if (!active) return;
@@ -1136,7 +1166,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   );
 
   return (
-    <DoubtContext.Provider value={page?.doubt}>
+    <DoubtContext.Provider value={doubtMap}>
     <div className={`flex min-h-dvh flex-col max-lg:overflow-x-clip ${mode === "side" ? "lg:h-dvh" : ""}`}>
       <TopBar crumbs={crumbs} user={user} back={`/m/${slug}`}
               title={active ? `שורה ${idx + 1} מתוך ${lines.length}` : `עמוד ${pageNo}`}
@@ -1565,7 +1595,7 @@ const keep = (e: React.MouseEvent) => e.preventDefault();
 /** Under the field: the words to look at, what the model read, and the actions. The primary
  *  action is always first; rare actions (merge, split, the line's box, its kind, delete) wait
  *  under "more actions". */
-export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, fixedBar = false, mobileExtra, dense = false }: {
+export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, onAddWord, fixedBar = false, mobileExtra, dense = false }: {
   line: Line; index: number; total: number;
   onApprove: () => void; onUnsure: () => void; onPrev: () => void;
   onMissing: () => void; onDelete: () => void; onRegion: (r: Region) => void; onUndo: () => void;
@@ -1578,6 +1608,8 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
   onPickWord: (span: [number, number]) => void;
   /** Put a suggested reading in place of a marked word. */
   onReplaceWord?: (span: [number, number], text: string) => void;
+  /** The marked word is correct: into the dictionary, so it is not marked again. */
+  onAddWord?: (word: string) => void;
   /** On a phone: the actions in a bar fixed above the bottom bar (the line view). */
   fixedBar?: boolean; onNext?: () => void; mobileExtra?: React.ReactNode;
   /** Beside the whole scan ("the page and the scan"): little above the line's actions, so each
@@ -1608,7 +1640,7 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
         <div className="grid gap-2.5 border border-line bg-surface px-4 py-3">
           <p className="m-0">
             {marks.length === 1 ? "המנוע לא בטוח במילה אחת בשורה." : <>המנוע לא בטוח ב-<span className="num">{marks.length}</span> מילים בשורה.</>}
-            {" "}מה כתוב שם? <span className="eyebrow">לחיצה על המילה בוחרת אותה בשדה, וההקלדה מחליפה אותה{marks.some((m) => m.alt.length) ? ". לחיצה על הצעה שמה אותה במקום המילה (Ctrl+Z מחזיר)" : ""}.</span>
+            {" "}מה כתוב שם? <span className="eyebrow">לחיצה על המילה בוחרת אותה בשדה, וההקלדה מחליפה אותה{marks.some((m) => m.alt.length) ? ". לחיצה על הצעה שמה אותה במקום המילה (Ctrl+Z מחזיר)" : ""}{onAddWord ? '. מילה נכונה שסומנה: "הוסף למילון" (Alt+4)' : ""}.</span>
           </p>
           <div className={marks.some((m) => m.alt.length) ? "grid gap-2" : "flex flex-wrap gap-2"}>
             {marks.map((m, i) => (
@@ -1626,6 +1658,14 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
                               title={`החלף את "${m.text}" ב"${a}"`} onClick={() => onReplaceWord([m.start, m.end], a)}>{a}</button>
                     ))}
                   </span>
+                )}
+                {/* The word is right and only the dictionary did not know it. */}
+                {onAddWord && (
+                  <button type="button" className="btn btn-quiet min-h-10 gap-1.5 px-2.5 text-[14px] text-muted hover:text-ink"
+                          title={`"${m.text}" נכונה: להוסיף אותה למילון, כדי שלא תסומן יותר (Alt+4 על המילה)`}
+                          onClick={() => onAddWord(m.text)}>
+                    <BookPlus {...ICON} /> הוסף למילון
+                  </button>
                 )}
               </div>
             ))}
@@ -1961,6 +2001,7 @@ const KEYS: [string[][], string][] = [
   [[["Alt", "1"]], "אשר את השורה"],
   [[["Alt", "2"]], "קריאה מסופקת (השורה נשארת לא מאושרת)"],
   [[["Alt", "3"]], "למילה המסופקת הבאה"],
+  [[["Alt", "4"]], "המילה המסומנת שתחת הסמן נכונה: הוסף למילון"],
   [[["Alt", "F"]], "חיפוש והחלפה בכל כתב היד"],
   [[["Ctrl", "Z"]], "בטל את הפעולה האחרונה (מחוץ לשדה העריכה)"],
   [[["Esc"]], "בטל כלי פתוח (איחוד, פיצול, גבולות שורה, הוספת שורה, סידור השורות)"],

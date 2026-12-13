@@ -5,8 +5,16 @@ import type { Line, Page, Word } from "@/lib/types";
 import { UNSURE_BELOW } from "@/lib/types";
 
 export type Level = "high" | "check";
-/** The engine's doubt marks for a page: per line, one entry per word the engine read. */
-export type DoubtMap = Page["doubt"];
+/** The engine's doubt marks for a page (per line, one entry per word the engine read), and the
+ *  words in the dictionary, which are never marked (as their dictionary form, see formOf). */
+export type DoubtMap = { marks: Page["doubt"]; known: Set<string> } | undefined;
+
+/** A word as the dictionary keeps it (maatik_engine/doubt.py form): no niqqud, no punctuation
+ *  at its ends, plain quote signs. */
+export function formOf(word: string): string {
+  return word.normalize("NFC").replace(/[\u0591-\u05C7]/g, "").trim()
+    .replace(/^[.,:;!?()[\]]+|[.,:;!?()[\]]+$/g, "").replace(/\u05F4/g, '"').replace(/\u05F3/g, "'");
+}
 export const DoubtContext = createContext<DoubtMap>(undefined);
 
 export interface Mark { text: string; level: Level; start: number; end: number; box: Word["box"]; alt: string[] }
@@ -20,7 +28,7 @@ export interface Mark { text: string; level: Level; start: number; end: number; 
 export function wordMarks(l: Line, doubt: DoubtMap): Mark[] {
   if (l.status === "approved" || l.source !== "engine" || l.region === "decoration") return [];
   const words = l.words.filter((w) => w.text.trim());
-  const marks = doubt?.[l.id];
+  const marks = doubt?.marks?.[l.id];
   const toks = [...l.text.matchAll(/\S+/g)];
   const same = l.text === l.engine_text;
   // Once the text was changed, only word by word: the same number of words, this one unchanged.
@@ -30,7 +38,7 @@ export function wordMarks(l: Line, doubt: DoubtMap): Mark[] {
     const level: Level | null = marks
       ? (marks[i]?.level ?? null)
       : (w.doubtful || (w.confidence ?? 1) < UNSURE_BELOW ? "check" : null);
-    if (!level || !/[א-ת]/.test(w.text)) return;
+    if (!level || !/[א-ת]/.test(w.text) || doubt?.known.has(formOf(w.text))) return;
     const t = toks.length === words.length ? toks[i] : toks.find((x) => x[0] === w.text.trim());
     if (!t || t.index === undefined) return;
     if (!same && t[0] !== w.text.trim()) return;

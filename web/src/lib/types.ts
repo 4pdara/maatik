@@ -46,6 +46,8 @@ export interface Page {
   /** Per line: for each word the engine read, its doubt score and level, and for a marked word
    *  up to three readings to offer from the lexicon (alt). */
   doubt?: Record<string, { s: number; level: "high" | "check" | null; alt?: string[] }[]>;
+  /** The page's words that are in the dictionary ("הוסף למילון"): never marked. Read only. */
+  known_words?: string[];
 }
 
 export interface Manuscript {

@@ -52,3 +52,13 @@ def test_extra_sources_licence_and_wiki():
     assert L.open_licence("Public Domain") and L.open_licence("CC-BY-SA") and L.open_licence("CC0")
     assert not L.open_licence("CC-BY-NC") and not L.open_licence("unknown") and not L.open_licence(None)
     assert L.strip_wiki("'''שלום''' [[עולם|עולמות]] {{תבנית|א}} <ref>הערה</ref>").split() == ["שלום", "עולמות"]
+
+
+def test_dictionary_words():
+    from maatik_engine import doubt as d
+    assert d.valid_user_word('ז"ל') == 'ז"ל' and d.valid_user_word("שָׁלוֹם,") == "שלום"
+    assert d.valid_user_word("two words") is None and d.valid_user_word("שתי מילים") is None
+    lex = d.Lexicon({"א": 2}, [{"א": 3}], {"ב": 1})
+    assert (lex.get("א"), lex.get("ב"), lex.get("ג")) == (5, 1, 0)
+    page = {"lines": [{"text": "שלום, עולם", "words": [{"text": "שלום,"}, {"text": "עולם"}]}]}
+    assert d.known_forms(page, {"שלום", "אחר"}) == ["שלום"]
