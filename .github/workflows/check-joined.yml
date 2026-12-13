@@ -1,0 +1,42 @@
+name: check-joined
+
+# Read-only: the joined-word marks (two words read as one) on the approved lines of every
+# manuscript, and what they would mark on one manuscript's lines not yet approved
+# (engine/scripts/check_joined.py). By hand only, since it costs a few cents.
+
+on:
+  workflow_dispatch:
+    inputs:
+      manuscript:
+        description: "manuscript slug or exact name (empty: the one with a line holding the word)"
+        default: ""
+      word:
+        description: "a word the engine read, to find the manuscript by"
+        default: "ושבעלפך"
+      only_file:
+        description: "skip the approved-lines statistics"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/check_joined.py --manuscript "$MS" --word "$WORD" $([ "$ONLY" = true ] && echo --only-file)
+        env:
+          MS: ${{ inputs.manuscript }}
+          WORD: ${{ inputs.word }}
+          ONLY: ${{ inputs.only_file }}

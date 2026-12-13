@@ -1,6 +1,7 @@
 "use client";
 
 import { useContext, useEffect, useRef, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import type { Line } from "@/lib/types";
 import { lineBox } from "@/lib/geometry";
 import { DoubtContext, wordMarks } from "./doubt";
@@ -33,10 +34,26 @@ export function useLoadedImage(src: string): HTMLImageElement | null {
   return img;
 }
 
+/** Height of the baseline at x (scan pixels), between its points; null without a baseline. */
+function baselineAt(line: Line, x: number): number | null {
+  const pts = [...line.baseline].sort((p, q) => p[0] - q[0]);
+  if (!pts.length) return null;
+  if (x <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+    if (x <= x1) return x1 === x0 ? y1 : y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+  }
+  return pts[pts.length - 1][1];
+}
+
 /** One line cut from the scan, as wide as its box allows and at most `maxHeight` pixels tall.
- *  The words the engine was unsure of are framed (only on the line being edited).
  *  When the whole line would come out lower than `minHeight` (a long line on a phone), it is
- *  folded into two or three rows, the right part first, so it is all in view without scrolling. */
+ *  folded into two or three rows, the right part first, so it is all in view, readable, without
+ *  scrolling (the owner, 11.12.2026: one row on a phone came out too small).
+ *  The words the engine was unsure of are underlined (only on the line being edited): a thin
+ *  line right under the word's own writing, along the line's baseline, in whichever row the
+ *  word is, so it points at that word and not at the line below it (the owner, 10.12.2026).
+ *  Nothing is drawn over the letters (the owner, 10.12.2026: frames on the words hid them). */
 export function LineCrop({ img, line, maxHeight, minHeight = 0, marks = true, label }: {
   img: HTMLImageElement; line: Line; maxHeight: number; marks?: boolean; label: string;
   /** Never lower than this: a longer line is folded into rows instead. */
@@ -71,33 +88,39 @@ export function LineCrop({ img, line, maxHeight, minHeight = 0, marks = true, la
     const segW = Math.ceil(sw / rows) + overlap;
     const scale = Math.min(avail / segW, maxHeight / sh, 2.5);
     const gap = rows > 1 ? 6 : 0;
+    const rowH = sh * scale;
     const dpr = Math.min(devicePixelRatio || 1, 2);
     c.width = Math.round(segW * scale * dpr);
-    c.height = Math.round((rows * sh * scale + (rows - 1) * gap) * dpr);
+    c.height = Math.round((rows * rowH + (rows - 1) * gap) * dpr);
     setCssW(Math.round(segW * scale));
     const g = c.getContext("2d")!;
     const css = getComputedStyle(c);
+    const ms = marks ? wordMarks(line, doubt).filter((m) => m.box) : [];
+    // In scan pixels: the underline sits this far under the baseline, and is this thick, on screen.
+    const below = 3 / scale, inset = 2 / scale;
     for (let r = 0; r < rows; r++) {
       // Hebrew reads from the right: the first row is the right end of the line.
       const right = sx + sw - r * (segW - overlap);
       const x0 = Math.max(sx, right - segW);
       const w = right - x0;
-      const top = r * (sh * scale + gap);
+      const top = r * (rowH + gap);
+      const dx = segW - w - x0; // scan x to x in this row
       g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, top * dpr);
       g.drawImage(img, x0, sy, w, sh, segW - w, 0, w, sh);
-      if (!marks) continue;
-      // Doubtful words: a line under the word, never a frame over it (the owner, 10.12.2026:
-      // the frames hid the letters). Kept inside the strip when the word reaches its bottom.
-      g.lineWidth = 3 / scale;
       g.lineCap = "round";
-      for (const m of wordMarks(line, doubt)) {
-        if (!m.box || m.box[0] + m.box[2] < x0 || m.box[0] > right) continue;
-        g.strokeStyle = m.level === "high" ? (css.getPropertyValue("--danger") || "#9b2c1f") : (css.getPropertyValue("--doubt-line") || "#8a5a00");
-        const y = Math.min(m.box[1] + m.box[3] - sy + 4 / scale, sh - 2 / scale);
-        const xa = m.box[0] - x0 + (segW - w);
+      for (const m of ms) {
+        // The part of the word in this row (a word cut by the fold is marked in both rows).
+        const [wx, wy, ww, wh] = m.box!;
+        const a = Math.max(wx + inset, x0), z = Math.min(wx + ww - inset, right);
+        if (z <= a) continue;
+        // Under the word: its baseline there, or, without a baseline, the bottom of its box.
+        const ya = (baselineAt(line, a) ?? wy + wh) + below, yz = (baselineAt(line, z) ?? wy + wh) + below;
+        const high = m.level === "high";
+        g.lineWidth = (high ? 3 : 2.5) / scale;
+        g.strokeStyle = high ? (css.getPropertyValue("--danger").trim() || "#9b2c1f") : (css.getPropertyValue("--doubt-line").trim() || "#8a5a00");
         g.beginPath();
-        g.moveTo(xa, y);
-        g.lineTo(xa + m.box[2], y);
+        g.moveTo(a + dx, Math.min(ya - sy, sh - g.lineWidth / 2));
+        g.lineTo(z + dx, Math.min(yz - sy, sh - g.lineWidth / 2));
         g.stroke();
       }
     }
@@ -108,10 +131,10 @@ export function LineCrop({ img, line, maxHeight, minHeight = 0, marks = true, la
 /** The scan strip of the line view: the line before (small, faded), the line being edited
  *  (large), the text field right under it, and the line after. The eye moves a few pixels
  *  between the writing and the transcription, not across the screen. */
-export function StripScan({ src, lines, index, onGo, children, marks = true }: {
+export function StripScan({ src, lines, index, onGo, marks = true, onMarks, children }: {
   src: string; lines: Line[]; index: number; onGo: (i: number) => void; children: React.ReactNode;
-  /** The doubt marks on the line's scan ("marks on the scan" in the editor). */
-  marks?: boolean;
+  /** The doubt underlines under the line ("marks on the scan", the same choice as in the page view). */
+  marks?: boolean; onMarks?: (on: boolean) => void;
 }) {
   const img = useLoadedImage(src);
   const narrow = useNarrow();
@@ -129,10 +152,20 @@ export function StripScan({ src, lines, index, onGo, children, marks = true }: {
     <div className="border border-line bg-scan">
       {ctx(prev, index - 1, "שורה הקודמת")}
       <div className={`grid grid-cols-[36px_minmax(0,1fr)] items-center gap-2 px-3 pt-2 phone:grid-cols-[24px_minmax(0,1fr)] phone:px-1.5 ${prev ? "border-t border-line/60" : ""}`}>
-        <span className="num text-center text-[15px] font-bold text-accent">{index + 1}</span>
+        <span className="grid justify-items-center gap-1">
+          <span className="num text-center text-[15px] font-bold text-accent">{index + 1}</span>
+          {onMarks && (
+            <button type="button" onClick={() => onMarks(!marks)} aria-pressed={marks}
+                    title={marks ? "הסתר את סימוני הספק מתחת לשורה" : "הצג את סימוני הספק מתחת לשורה"}
+                    className="grid h-7 w-7 cursor-pointer place-items-center text-muted hover:text-ink phone:h-6 phone:w-6">
+              {marks ? <Eye size={16} strokeWidth={1.5} aria-hidden="true" /> : <EyeOff size={16} strokeWidth={1.5} aria-hidden="true" />}
+              <span className="sr-only">{marks ? "סימונים על הסריקה: מוצגים" : "סימונים על הסריקה: מוסתרים"}</span>
+            </button>
+          )}
+        </span>
         {/* The whole line is in view: a long line on a narrow screen is folded into rows. */}
         <span className="flex min-w-0 justify-start">
-          {cur && (img ? <LineCrop img={img} line={cur} marks={marks} maxHeight={narrow ? 64 : 96} minHeight={narrow ? 44 : 52} label={`שורה ${index + 1} בסריקה`} /> : <span className="block h-20" />)}
+          {cur && (img ? <LineCrop img={img} line={cur} maxHeight={narrow ? 64 : 96} minHeight={narrow ? 44 : 52} marks={marks} label={`שורה ${index + 1} בסריקה`} /> : <span className="block h-20" />)}
         </span>
       </div>
       <div className="px-3 pb-3 ps-[56px] pt-1 phone:px-2">{children}</div>

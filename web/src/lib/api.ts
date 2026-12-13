@@ -58,6 +58,15 @@ export const rereadLineBox = (slug: string, page: number, lineId: string, revisi
       : typeof shape[0] === "number" ? { revision, box: shape } : { revision, quad: shape }),
   });
 
+/** Lines made in the editor (a missing line added by hand, or the pieces of a split line), already
+ *  saved: the engine cuts each around its baseline as the line finder cuts, then reads them. A job;
+ *  its result is { status: "ok", revision, lines, uncut } or { status: "conflict", revision }. */
+export const cutAndReadLines = (slug: string, page: number, revision: number, lines: { id: string; baseline: [number, number][] }[]) =>
+  call<{ job_id: string }>(`v1/manuscripts/${slug}/pages/${page}/lines/cut-and-read`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ revision, lines }),
+  });
+
 /** Read the writing that runs sideways on a page (along a margin): a job. */
 export const readSideways = (slug: string, page: number) =>
   call<{ job_id: string }>(`v1/manuscripts/${slug}/pages/${page}/sideways`, { method: "POST" });
@@ -117,11 +126,51 @@ export const replaceInManuscript = (slug: string, body: {
 
 export const exportUrl = (slug: string, kind: "docx" | "txt") => `/api/engine/v1/manuscripts/${slug}/export.${kind}`;
 
-/** The owner's assistant (diagnosis only): a question about one page, answered as a job. */
-export type AssistantAction = { action: string; label: string; lines: number[]; why: string };
-export type AssistantReply = { answer?: string; actions?: AssistantAction[]; error?: string; usd?: number; month_usd?: number; cap_usd?: number };
-export const askAssistant = (slug: string, page: number, question: string) =>
+/** The owner's assistant: a question about one page, answered as a job. Its suggested actions
+ *  are run by the owner's press, with the editor's own tools. */
+export type AssistantAction = { action: string; label: string; lines: number[]; why: string; pages?: number[]; paragraphs?: number[] };
+export type AssistantReply = { answer?: string; actions?: AssistantAction[]; error?: string; usd?: number; month_usd?: number;
+  cap_usd?: number; conversation?: string };
+/** conversation: go on with an earlier conversation (null: a new one). */
+export const askAssistant = (slug: string, page: number, question: string, conversation: string | null = null) =>
   call<{ job_id: string }>(`v1/manuscripts/${slug}/pages/${page}/assistant`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }),
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, conversation }),
   });
+/** The owner's conversations with the assistant on one manuscript, newest first. */
+export type ConversationSummary = { id: string; updated: string; pages: number[]; first: string; last: string; turns: number };
+export type Conversation = { id: string; started: string; updated: string; turns: { at: string; page: number; q: string; reply: AssistantReply }[] };
+export const listConversations = (slug: string) =>
+  call<{ conversations: ConversationSummary[] }>(`v1/manuscripts/${slug}/assistant/conversations`);
+export const getConversation = (slug: string, id: string) =>
+  call<Conversation>(`v1/manuscripts/${slug}/assistant/conversations/${id}`);
 export const assistantUsage = () => call<{ month_usd: number; cap_usd: number }>("v1/assistant/usage");
+
+/** Fixing the placement of the transcription across the book (the assistant's fix_file). */
+export type FixPage = {
+  page: number; changed: number; kept_approved: number; kept: number; held_back_before: number; held_back_after: number;
+  examples: { line: number; before: string; after: string }[];
+};
+export type FixResult = { error?: string; stale?: number[]; dry_run?: boolean; pages?: FixPage[]; paragraphs?: number[];
+  revisions?: Record<string, number>; undo?: string };
+/** A job. dry_run: what would change (and each page's revision); applying needs those revisions. */
+export const fixTranscription = (slug: string, body: { pages: number[]; paragraphs: number[]; dry_run: boolean; revisions?: Record<string, number> }) =>
+  call<{ job_id: string }>(`v1/manuscripts/${slug}/transcription/fix`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+/** Undo a fix (a job): pages changed again since are left as they are. */
+export const undoFixTranscription = (slug: string, undo: string) =>
+  call<{ job_id: string }>(`v1/manuscripts/${slug}/transcription/fix/undo`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ undo }),
+  });
+
+// ---------------------------------------------------------------- the dictionary
+/** Words added to the dictionary are not marked as doubtful any more, on any page. */
+export type DictionaryWord = { w: string; at: string; by: string; slug?: string };
+export const addToDictionary = (word: string, slug?: string) =>
+  call<{ word: string; count: number }>("v1/dictionary", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ word, slug }),
+  });
+export const removeFromDictionary = (word: string) =>
+  call<{ word: string; count: number }>("v1/dictionary/remove", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ word }),
+  });

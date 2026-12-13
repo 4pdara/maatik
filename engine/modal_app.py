@@ -15,6 +15,7 @@ Storage: one Modal Volume, mounted at /data:
 
 import json
 import re
+import shutil
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -31,6 +32,10 @@ API_SECRET_NAME = "maatik-engine-api"
 DATA = Path("/data")
 SHARED = DATA / "models"  # the general model and the script-type models
 LEXICON = DATA / "lexicon" / "sefaria-forms.tsv.gz"  # word forms counted in Sefaria's Hebrew texts
+# More forms from open sources (maatik_engine/lexicon_sources.py, engine/scripts/build_extra_lexicon.py).
+EXTRA_LEXICONS = ["sefaria-more", "benyehuda", "wikisource"]
+# The words the person added to the dictionary ("הוסף למילון" in the editor): never marked.
+USER_WORDS = DATA / "lexicon" / "user-words.json"
 MODELS = Path("/models")
 ASSETS = Path("/assets")
 
@@ -116,7 +121,7 @@ gpu_train_image = (
 # The owner's assistant (maatik_engine/assistant.py): light, only what it needs.
 assistant_image = (
     modal.Image.debian_slim(python_version="3.12")
-    .uv_pip_install("anthropic==2.19.0", "pillow==12.0.0", "rapidfuzz==3.14.6")
+    .uv_pip_install("anthropic==2.19.0", "pillow==12.0.0", "rapidfuzz==3.14.6", "python-docx==1.2.0")
     .add_local_python_source("maatik_engine")
 )
 ASSISTANT_SECRET_NAME = "maatik-anthropic"  # ANTHROPIC_API_KEY, written by deploy-engine.yml
@@ -167,6 +172,30 @@ def _write_json(p: Path, data) -> None:
     tmp = p.with_suffix(p.suffix + ".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(p)
+
+
+def _user_words() -> dict[str, dict]:
+    """{form: {"at": ..., "by": ...}} of the words the person added to the dictionary."""
+    return {w["w"]: w for w in (_read_json(USER_WORDS, {}) or {}).get("words", [])}
+
+
+def _extra_lexicons() -> list[dict[str, int]]:
+    from maatik_engine import doubt
+
+    return [doubt.load_lexicon(p) for n in EXTRA_LEXICONS
+            if (p := LEXICON.with_name(f"extra-{n}.tsv.gz")).exists()]
+
+
+def _own_words(slug: str) -> dict[str, int]:
+    """The forms of a manuscript's approved lines (its names and spellings), counted."""
+    from collections import Counter
+
+    from maatik_engine import doubt
+    from maatik_engine.metrics import normalize as _norm
+
+    return dict(Counter(doubt.form(w) for f0 in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))
+                        for l in (_read_json(f0) or {}).get("lines", []) if l.get("status") == "approved"
+                        for w in _norm(l.get("text") or "").split(" ") if w))
 
 
 def _page_is_untouched(page: dict | None) -> bool:
@@ -442,6 +471,92 @@ def reread_line(slug: str, page: int, line_id: str, box: list, revision: int,
     return {"status": "ok", "revision": current["revision"], "line": current["lines"][idx]}
 
 
+# reread_cut_lines: a cut outline more than this many times the drawn one is not used (13.12.2026:
+# on 15 real hand-added lines the cut was 0.17-1.23 of the drawn area, and one was 14x).
+CUT_MAX_GROWTH = 2.5
+
+
+def _poly_area(pts: list) -> float:
+    if len(pts) < 3:
+        return 0.0
+    return abs(sum(pts[i][0] * pts[i - 1][1] - pts[i - 1][0] * pts[i][1] for i in range(len(pts)))) / 2
+
+
+@app.function(volumes={DATA.as_posix(): volume}, cpu=WORKER_CPU, memory=WORKER_MEMORY_MIB, timeout=900)
+def reread_cut_lines(slug: str, page: int, items: list, revision: int,
+                     started_by: str | None = None, dry_run: bool = False) -> dict:
+    """Lines the person made in the editor (a missing line added with two clicks, or the pieces
+    of a split line): each is cut around its baseline as the line finder cuts (all of them at
+    once, so they limit one another as the other lines limit them), then read with the
+    manuscript's current model in one Kraken run. Only these lines change. A line Kraken cannot
+    cut keeps its outline and is read inside it (listed in "uncut"). With dry_run nothing is
+    saved: the lines are returned as they would be (for read-only checks)."""
+    import tempfile
+
+    from maatik_engine import pagejson as pj
+    from maatik_engine.recognize import outlines_from_baselines, reread_lines
+
+    t0 = time.monotonic()
+    volume.reload()
+    path = _page_dir(slug) / f"{page:04d}.json"
+    current = _read_json(path)
+    if current is None:
+        raise FileNotFoundError("page not recognised yet")
+    if current["revision"] != revision:
+        return {"status": "conflict", "revision": current["revision"]}
+    at = {l["id"]: i for i, l in enumerate(current["lines"])}
+    ids = [it["id"] for it in items]
+    missing = [i for i in ids if i not in at]
+    if missing:
+        raise ValueError(f"no such line: {missing[0]}")
+    W, H = current["image"]["width"], current["image"]["height"]
+    image = _page_dir(slug) / current["image"]["file"]
+    want = set(ids)
+    baselines = [pj.reading_baseline(it["baseline"]) for it in items]
+    others = [l["baseline"] for l in current["lines"] if l["id"] not in want and len(l.get("baseline") or []) >= 2]
+    record = {"kind": "reread-cut-lines" + ("-dry" if dry_run else ""), "slug": slug, "page": page, "lines": len(ids),
+              "started_by": started_by, "started_at": datetime.now(timezone.utc).isoformat(),
+              "worker": {"cpu": WORKER_CPU, "memory_mib": WORKER_MEMORY_MIB}}
+    uncut: list[str] = []
+    try:
+        outlines = outlines_from_baselines(image, baselines, others)
+        for line_id, bl, outline in zip(ids, baselines, outlines):
+            idx = at[line_id]
+            try:
+                geo = pj.baseline_geometry(current["lines"][idx], bl, outline, W, H)
+            except ValueError:
+                uncut.append(line_id)
+                continue
+            # A cut far bigger than the outline the person drew (it ran into the lines around)
+            # is not trusted: the line keeps what was drawn and is read inside it.
+            drawn = _poly_area(current["lines"][idx].get("boundary") or [])
+            if drawn > 0 and _poly_area(geo.get("boundary") or []) > CUT_MAX_GROWTH * drawn:
+                uncut.append(line_id)
+                continue
+            current["lines"][idx] = dict(current["lines"][idx], **geo)
+        weights, model_version = _active_weights(slug)
+        record["model"] = model_version
+        with tempfile.TemporaryDirectory() as tmp:
+            words = reread_lines(current, ids, image, weights, Path(tmp), threads=int(WORKER_CPU))
+        for line_id in ids:
+            idx = at[line_id]
+            current["lines"][idx] = pj.apply_reread(current["lines"][idx], words[line_id], model_version)
+        if not dry_run:
+            current["revision"] += 1
+            _write_json(path, current)
+        record.update(status="ok", words=sum(len(w) for w in words.values()), uncut=len(uncut))
+    except Exception as e:  # noqa: BLE001
+        record.update(status="failed", error=str(e)[:2000])
+        raise
+    finally:
+        seconds = round(time.monotonic() - t0, 2)
+        record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds))
+        _log_run(slug, record)
+        volume.commit()
+    return {"status": "ok", "revision": current["revision"],
+            "lines": [current["lines"][at[i]] for i in ids], "uncut": uncut}
+
+
 @app.function(
     volumes={DATA.as_posix(): volume}, cpu=WORKER_CPU, memory=WORKER_MEMORY_MIB, timeout=3600
 )
@@ -554,17 +669,23 @@ def doubt_pages(slug: str, pages: list[int] | None = None, started_by: str | Non
     _start_run(slug, record)
     try:
         lm = doubt.LanguageModel(MODELS / "berel", threads=8)
-        lexicon = doubt.load_lexicon(LEXICON)
+        sefaria = doubt.load_lexicon(LEXICON)
         files = sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))
         # Readings to offer for the marked words (suggest.py): the lexicon, and the words of
-        # the manuscript's approved lines (its names and spellings).
-        from collections import Counter
-
+        # the manuscript's approved lines (its names and spellings) and of the dictionary.
         from maatik_engine import suggest
-        from maatik_engine.metrics import normalize as _norm
-        index = suggest.LexiconIndex(lexicon)
-        own = Counter(doubt.form(w) for f0 in files for l in (_read_json(f0) or {}).get("lines", [])
-                      if l.get("status") == "approved" for w in _norm(l.get("text") or "").split(" ") if w)
+        index = suggest.LexiconIndex(sefaria)
+        user = set(_user_words())
+        own = _own_words(slug)
+        # The lexicon features: Sefaria, the extra open sources and the manuscript's approved
+        # words. The dictionary's words are left out here: the editor does not mark them at all
+        # (get_page, known_words), and taking one out of the dictionary brings its marks back.
+        lexicon = doubt.Lexicon(sefaria, _extra_lexicons(), own)
+        own = {**own, **{w: own.get(w, 0) + 1 for w in user}}
+        # Two words read as one (joined.py): Sefaria's forms by their plain spelling (the
+        # thresholds in joined.JOINED were measured on it).
+        from maatik_engine import joined
+        splitter = joined.SplitIndex(sefaria, min_count=joined.JOINED["part_min_count"])
         if pages is not None:
             files = [f for f in files if int(f.stem) in set(pages)]
         done = []
@@ -580,7 +701,7 @@ def doubt_pages(slug: str, pages: list[int] | None = None, started_by: str | Non
                 alto = _write_alto(page, _page_dir(slug) / page["image"]["file"], Path(tmp) / f"{f.stem}.xml")
                 second = {lid: hyp for _, lid, _, hyp in read_lines(
                     MODELS / other / BASE_MODELS[other]["filename"], [alto], Path(tmp) / "out", threads=8)}
-            marks = doubt.page_doubt(page, lm, lexicon, second, index=index, own=dict(own))
+            marks = doubt.page_doubt(page, lm, lexicon, second, index=index, own=own, splitter=splitter)
             by_id = {l["id"]: l for l in page["lines"]}
             _write_json(f.with_suffix(".doubt.json"), {
                 "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "primary": primary,
@@ -590,7 +711,8 @@ def doubt_pages(slug: str, pages: list[int] | None = None, started_by: str | Non
             volume.commit()
             levels = [m["level"] for ms in marks.values() for m in ms]
             done.append({"page": int(f.stem), "words": len(levels), "high": levels.count("high"),
-                         "check": levels.count("check")})
+                         "check": levels.count("check"),
+                         "joined": sum(bool(m.get("joined")) for ms in marks.values() for m in ms)})
         record.update(status="ok", summary={"pages": done})
     except Exception as e:  # noqa: BLE001
         record.update(status="failed", error=str(e)[:2000])
@@ -600,6 +722,73 @@ def doubt_pages(slug: str, pages: list[int] | None = None, started_by: str | Non
         record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds, 8.0, 8192))
         _log_run(slug, record)
         volume.commit()
+    return record
+
+
+@app.function(volumes={DATA.as_posix(): volume}, cpu=2.0, memory=8192, timeout=3600)
+def rescore_doubt(slugs: list[str] | None = None, started_by: str | None = None) -> dict:
+    """Weigh the marks already made against today's lexicon (the extra open sources, the
+    manuscript's approved words, the dictionary), without the language model: the score is
+    linear in the lexicon features (doubt.lexicon_shift), so this is exact. Writes the
+    .doubt.json files that change. The dictionary's words are not counted here (see doubt_pages)."""
+    from maatik_engine import doubt
+    from maatik_engine.metrics import normalize as _norm
+
+    t0 = time.monotonic()
+    volume.reload()
+    record = {"kind": "rescore_doubt", "started_at": datetime.now(timezone.utc).isoformat(), "started_by": started_by}
+    sefaria = doubt.load_lexicon(LEXICON)
+    extras = _extra_lexicons()
+    names = slugs or sorted(p.name for p in (DATA / "manuscripts").iterdir() if (p / "pages").is_dir())
+    t = {"manuscripts": 0, "files": 0, "files_changed": 0, "marked_before": 0, "marked_after": 0, "high_before": 0, "high_after": 0}
+    for slug in names:
+        if not SLUG_RE.match(slug):
+            continue
+        t["manuscripts"] += 1
+        lexicon = doubt.Lexicon(sefaria, extras, _own_words(slug))
+        for f in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].doubt.json")):
+            d = _read_json(f)
+            pg = _read_json(f.with_name(f.name.replace(".doubt", "")))
+            if not d or not pg:
+                continue
+            t["files"] += 1
+            by_id = {l["id"]: l for l in pg["lines"]}
+            changed = False
+            for lid, v in d["lines"].items():
+                l = by_id.get(lid)
+                ms = v["marks"]
+                t["marked_before"] += sum(m["level"] is not None for m in ms)
+                t["high_before"] += sum(m["level"] == "high" for m in ms)
+                if l is not None and l.get("engine_text", "") == v["engine_text"]:
+                    words = [_norm(w["text"]) for w in doubt._engine_words(l)]
+                    if len(words) == len(ms):
+                        for w, m in zip(words, ms):
+                            fo = doubt.form(w)
+                            old_n = m.get("n", sefaria.get(fo, 0))
+                            new_n = lexicon.get(fo)
+                            if new_n != old_n or "n" not in m:
+                                m["s"] = round(doubt.lexicon_shift(m["s"], old_n, new_n), 3)
+                                m["n"] = new_n
+                                changed = True
+                # the thresholds may have moved too: every mark gets its level again
+                for m in ms:
+                    # a word marked only as two words read as one (joined) stays marked
+                    lv = doubt.level(m["s"]) or ("check" if m.get("joined") else None)
+                    if lv != m["level"]:
+                        m["level"] = lv
+                        changed = True
+                t["marked_after"] += sum(m["level"] is not None for m in ms)
+                t["high_after"] += sum(m["level"] == "high" for m in ms)
+            if changed:
+                d["rescored_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                _write_json(f, d)
+                t["files_changed"] += 1
+        volume.commit()
+    seconds = round(time.monotonic() - t0, 2)
+    record.update(status="ok", summary=t, seconds=seconds, estimated_usd=_estimate_usd(seconds, 2.0, 8192))
+    with (DATA / "lexicon" / "runs.jsonl").open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+    volume.commit()
     return record
 
 
@@ -847,11 +1036,161 @@ def e2e_synthetic(pages: int = 8, n_test: int = 2, epochs: int = 10) -> dict:
     return record
 
 
+def _transcription_state(slug: str):
+    """(file text, file name, paragraphs left out at upload, pages, marks) of the last
+    transcription brought in, or None when no file was uploaded."""
+    from maatik_engine import transcription as tr
+
+    files = [f for f in sorted((_ms_dir(slug) / "transcription").glob("*")) if f.is_file()]
+    if not files:
+        return None
+    text = tr.read_file(files[-1].read_bytes(), files[-1].name)
+    last = _read_json(_ms_dir(slug) / "reports" / "transcription.json", {}) or {}
+    skipped = frozenset((last.get("transcription") or {}).get("skipped") or [])
+    pages = [(int(f.stem), _read_json(f)) for f in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))]
+    marks = (_read_json(_ms_dir(slug) / "manuscript.json", {}) or {}).get("transcription_marks")
+    return text, files[-1].name.split("-", 2)[-1], skipped, [(n, p) for n, p in pages if p], marks
+
+
+def _file_for_assistant(slug: str, page: int) -> dict | None:
+    """What the whole transcription file says, for the assistant (assistant.file_context)."""
+    from maatik_engine import assistant as asst
+    from maatik_engine import transcription as tr
+
+    state = _transcription_state(slug)
+    if state is None:
+        return None
+    text, name, skipped, pages, _ = state
+    check = tr.file_check(pages, text, skipped)
+    main, _, _ = tr.clean(text, skipped)
+    raw = text.split("\n")
+    left_text = {}
+    for p in check["left_out"]:
+        if page in p["pages"] and p["paragraph"] < len(raw):
+            left_text[p["paragraph"]] = tr.clean(raw[p["paragraph"]])[0][:asst.LEFT_OUT_EXCERPT]
+    return {**check, "page": page, "name": name, "here": asst.file_text_here(check, main, page), "left_out_text": left_text}
+
+
+@app.function(volumes={DATA.as_posix(): volume}, cpu=1.0, memory=2048, timeout=900)
+def transcription_fix(slug: str, targets: list[int], include: list[int], dry_run: bool,
+                      revisions: dict, by: str | None = None) -> dict:
+    """Fix the placement of the transcription across the book (POST .../transcription/fix).
+    Paragraphs left out at upload are put back (they must be among the left-out ones), then the
+    file is split again over the pages listed (transcription.fix_pages: approved lines and lines
+    corrected by hand are kept). A dry run writes nothing and returns, per page, what would
+    change and the page's revision; applying needs those revisions (no page changed in
+    between), writes the pages, and keeps the new list of left-out paragraphs for later imports
+    and realigns. Errors come back as {"error": Hebrew message}."""
+    from maatik_engine import transcription as tr
+
+    volume.reload()
+    t0 = time.monotonic()
+    state = _transcription_state(slug)
+    if state is None:
+        return {"error": "לא הועלה קובץ תעתוק לכתב היד הזה."}
+    text, _, skipped, pages, marks = state
+    known = {n for n, _ in pages}
+    if any(n not in known for n in targets):
+        return {"error": "יש בבקשה עמוד שלא קיים או שעוד לא זוהה."}
+    if any(i not in skipped for i in include):
+        return {"error": "אפשר להחזיר רק פסקאות שהושמטו בהעלאה."}
+    pasted = [n for n in targets if (_ms_dir(slug) / "transcription" / "pages" / f"{n:04d}.txt").exists()]
+    if pasted:
+        return {"error": f"לעמודים {', '.join(map(str, pasted))} הודבק תעתוק משלהם. אפשר לשבץ אותם מחדש מהעמוד עצמו."}
+    by_number = dict(pages)
+    if not dry_run:
+        stale = [n for n in targets if revisions.get(str(n)) != by_number[n]["revision"]]
+        if stale:
+            return {"error": f"עמודים השתנו מאז התצוגה המקדימה ({', '.join(map(str, stale))}). הצג שוב מה ישתנה.",
+                    "stale": stale}
+    new_skip = frozenset(skipped) - set(include)
+    try:
+        report = tr.fix_pages(pages, text, targets, skip=new_skip, marks=marks)
+    except ValueError as e:
+        return {"error": str(e)}
+    out = {"dry_run": dry_run, "pages": report, "paragraphs": include, "skipped": sorted(new_skip),
+           "revisions": {str(n): by_number[n]["revision"] for n in targets}}
+    if not dry_run:
+        # The pages as they were, kept for "undo" (transcription_fix_undo).
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+        backup = _ms_dir(slug) / "backups" / f"fix-{stamp}"
+        backup.mkdir(parents=True, exist_ok=True)
+        changed = [r["page"] for r in report if r["changed"]]
+        for n in changed:
+            shutil.copyfile(_page_dir(slug) / f"{n:04d}.json", backup / f"{n:04d}.json")
+        for n in changed:
+            pg = by_number[n]
+            pg["revision"] += 1
+            _write_json(_page_dir(slug) / f"{n:04d}.json", pg)
+            out["revisions"][str(n)] = pg["revision"]
+        path = _ms_dir(slug) / "reports" / "transcription.json"
+        last = _read_json(path, {}) or {}
+        if include:
+            t = last.setdefault("transcription", {})
+            t["skipped"] = sorted(new_skip)
+            for p in t.get("paragraphs") or []:
+                if p.get("i") in include:
+                    p["skipped"] = False
+        last.setdefault("fixes", []).append({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                             "by": by, "paragraphs": include, "pages": targets, "backup": backup.name,
+                                             "skipped_before": sorted(skipped),
+                                             "after": {str(n): by_number[n]["revision"] for n in changed}})
+        _write_json(path, last)
+        out["undo"] = backup.name
+    seconds = round(time.monotonic() - t0, 1)
+    _log_run(slug, {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "kind": "transcription_fix",
+                    "by": by, "dry_run": dry_run, "pages": targets, "paragraphs": include,
+                    "changed": sum(r["changed"] for r in report), "seconds": seconds,
+                    "estimated_usd": _estimate_usd(seconds, 1.0, 2048)})
+    volume.commit()
+    return out
+
+
+@app.function(image=image, volumes={DATA.as_posix(): volume}, timeout=120)
+def transcription_fix_undo(slug: str, backup_name: str, by: str | None = None) -> dict:
+    """Undo a whole-file fix: the pages it changed go back to how they were, unless a page was
+    changed again since (that page is left as it is and named), and the list of left-out
+    paragraphs goes back too."""
+    volume.reload()
+    path = _ms_dir(slug) / "reports" / "transcription.json"
+    last = _read_json(path, {}) or {}
+    fix = next((f for f in reversed(last.get("fixes") or []) if f.get("backup") == backup_name), None)
+    backup = _ms_dir(slug) / "backups" / backup_name
+    if fix is None or fix.get("undone") or not backup.is_dir():
+        return {"error": "לא מצאתי את התיקון הזה, או שהוא כבר בוטל."}
+    restored, kept, revisions = [], [], {}
+    for n_s, rev in (fix.get("after") or {}).items():
+        n = int(n_s)
+        cur = _read_json(_page_dir(slug) / f"{n:04d}.json")
+        if cur is None or cur.get("revision") != rev:
+            kept.append(n)
+            continue
+        old = _read_json(backup / f"{n:04d}.json")
+        old["revision"] = rev + 1
+        _write_json(_page_dir(slug) / f"{n:04d}.json", old)
+        restored.append(n)
+        revisions[n_s] = rev + 1
+    if fix.get("paragraphs") and "skipped_before" in fix:
+        t = last.setdefault("transcription", {})
+        t["skipped"] = fix["skipped_before"]
+        for p in t.get("paragraphs") or []:
+            if p.get("i") in fix["paragraphs"]:
+                p["skipped"] = True
+    fix["undone"] = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "by": by,
+                     "restored": restored, "kept": kept}
+    _write_json(path, last)
+    volume.commit()
+    return {"restored": restored, "kept": kept, "revisions": revisions}
+
+
 @app.function(image=assistant_image, volumes={DATA.as_posix(): volume},
               secrets=[modal.Secret.from_name(ASSISTANT_SECRET_NAME)], cpu=0.5, memory=1024, timeout=300)
-def assistant_ask(slug: str, page: int, question: str, asked_by: str | None = None) -> dict:
-    """The owner's question about one page, answered by Claude (diagnosis only: nothing is
-    written to the page). Stops at the monthly cap; logs every request with its cost."""
+def assistant_ask(slug: str, page: int, question: str, asked_by: str | None = None,
+                  conversation: str | None = None) -> dict:
+    """The owner's question about one page, answered by Claude (Claude writes nothing to the
+    page; the editor runs a suggested action on the owner's press). Stops at the monthly cap;
+    logs every request with its cost. The question and answer are kept in a conversation
+    (assistant/<id>.json; a new one when `conversation` is None), whose last turns Claude gets."""
     import os
 
     from maatik_engine import assistant as asst
@@ -868,10 +1207,16 @@ def assistant_ask(slug: str, page: int, question: str, asked_by: str | None = No
         return {"error": "העמוד עוד לא זוהה."}
     m = _read_json(_ms_dir(slug) / "manuscript.json", {}) or {}
     m["has_transcription"] = any((_ms_dir(slug) / "transcription").glob("*"))
+    try:
+        file = _file_for_assistant(slug, page)
+    except Exception as e:  # noqa: BLE001 - the page alone is still worth an answer
+        print(f"assistant: file context failed: {e!r}")
+        file = None
     t0 = time.monotonic()
     error, reply, use = None, None, {}
     try:
-        reply, use = asst.ask(question, pg, _page_dir(slug) / pg["image"]["file"], m)
+        reply, use = asst.ask(question, pg, _page_dir(slug) / pg["image"]["file"], m, file,
+                              asst.load_conversation(_ms_dir(slug) / "assistant", conversation) if conversation else None)
     except asst.AssistantError as e:
         error, use = str(e), e.use
     row = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "kind": "assistant", "slug": slug,
@@ -882,8 +1227,11 @@ def assistant_ask(slug: str, page: int, question: str, asked_by: str | None = No
     with ASSISTANT_USAGE.open("a", encoding="utf-8") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
     _log_run(slug, row)
-    volume.commit()
     out = {"usd": row["usd"], "month_usd": round(spent + row["usd"], 4), "cap_usd": asst.CAP_USD}
+    if not error:
+        out["conversation"] = asst.save_turn(_ms_dir(slug) / "assistant", conversation, page, question,
+                                             {**reply, "usd": row["usd"]}, asked_by)
+    volume.commit()
     return {**out, "error": error} if error else {**out, **reply}
 
 
@@ -1470,6 +1818,45 @@ def api():
             volume.commit()
         return {**info, "page_json": pg}
 
+    @web.post("/v1/manuscripts/{slug}/transcription/fix")
+    async def fix_transcription(slug: str, request: Request):
+        """Fix the placement of the transcription across the book (the assistant's fix_file;
+        owner only). Body: {"pages": [n, ...], "paragraphs": [i, ...], "dry_run": true,
+        "revisions": {"n": revision}}. A job (transcription_fix): a dry run returns what would
+        change on each page; applying needs the revisions the dry run returned."""
+        check_slug(slug)
+        fresh(0)
+        who = require_admin(request, load_users())
+        body = await request.json()
+        dry_run = body.get("dry_run", True) is not False
+        try:
+            targets = sorted({int(n) for n in body.get("pages") or []})
+            include = sorted({int(i) for i in body.get("paragraphs") or []})
+            revisions = {str(int(k)): int(v) for k, v in (body.get("revisions") or {}).items()}
+        except (TypeError, ValueError, AttributeError):
+            raise HTTPException(status_code=422, detail="bad pages, paragraphs or revisions")
+        if not targets or len(targets) > 60:
+            raise HTTPException(status_code=422, detail="צריך לבחור בין עמוד אחד ל-60 עמודים.")
+        if not any((_ms_dir(slug) / "transcription").glob("*")):
+            raise HTTPException(status_code=404, detail="לא הועלה קובץ תעתוק לכתב היד הזה.")
+        call = transcription_fix.spawn(slug, targets, include, dry_run, revisions, who)
+        if not dry_run:
+            log(request, "transcription_fix", slug=slug, pages=targets, paragraphs=include)
+        return {"job_id": call.object_id}
+
+    @web.post("/v1/manuscripts/{slug}/transcription/fix/undo")
+    async def undo_fix_transcription(slug: str, request: Request):
+        """Undo a whole-file fix (owner only). Body: {"undo": "<name the fix returned>"}. A job."""
+        check_slug(slug)
+        fresh(0)
+        who = require_admin(request, load_users())
+        name = (await request.json()).get("undo")
+        if not isinstance(name, str) or not re.fullmatch(r"fix-\d{8}T\d{6}", name):
+            raise HTTPException(status_code=422, detail="bad undo name")
+        call = transcription_fix_undo.spawn(slug, name, who)
+        log(request, "transcription_fix_undo", slug=slug, undo=name)
+        return {"job_id": call.object_id}
+
     @web.post("/v1/manuscripts/{slug}/pages/{page}/transcription")
     async def paste_page_transcription(slug: str, page: int, request: Request):
         """The person pasted the transcription of this one page. Body: {"revision": n, "text": "..."}.
@@ -1651,6 +2038,13 @@ def api():
             require_admin(request, load_users())
         return {"job_id": build_lexicon.spawn(actor(request)).object_id}
 
+    @web.post("/v1/lexicon/rescore")
+    def start_rescore(request: Request):
+        """Weigh the marks already made against today's lexicon (rescore_doubt). Admin only."""
+        if actor(request):
+            require_admin(request, load_users())
+        return {"job_id": rescore_doubt.spawn(None, actor(request)).object_id}
+
     @web.get("/v1/lexicon")
     def lexicon_info():
         fresh()
@@ -1658,6 +2052,60 @@ def api():
         if meta is None:
             raise HTTPException(status_code=404, detail="no lexicon yet")
         return meta
+
+    @web.get("/v1/dictionary")
+    def get_dictionary():
+        """The words added to the dictionary, newest first, and the sources of the lexicon."""
+        fresh()
+        words = sorted(_user_words().values(), key=lambda w: w.get("at", ""), reverse=True)
+        sources = {"sefaria": _read_json(LEXICON.with_name("sefaria-forms.meta.json"))}
+        for n in EXTRA_LEXICONS:
+            m = _read_json(LEXICON.with_name(f"extra-{n}.meta.json"))
+            if m:
+                sources[n] = {k: m.get(k) for k in ("forms", "tokens", "built_at", "licence", "versions_used", "files", "pages")
+                              if m.get(k) is not None}
+        return {"words": words, "sources": sources}
+
+    @web.post("/v1/dictionary")
+    async def add_to_dictionary(request: Request):
+        """Add a word to the dictionary: it is not marked as doubtful any more, anywhere."""
+        from maatik_engine import doubt
+
+        name = actor(request)
+        if not name:
+            raise HTTPException(status_code=403, detail="צריך להתחבר")
+        body = await request.json()
+        f = doubt.valid_user_word(str(body.get("word", "")))
+        if not f:
+            raise HTTPException(status_code=422, detail="אפשר להוסיף למילון רק מילה עברית אחת")
+        fresh(0)
+        words = _user_words()
+        if f not in words:
+            words[f] = {"w": f, "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "by": name,
+                        **({"slug": body["slug"]} if SLUG_RE.match(str(body.get("slug", ""))) else {})}
+            USER_WORDS.parent.mkdir(parents=True, exist_ok=True)
+            _write_json(USER_WORDS, {"words": list(words.values())})
+            log(request, "dictionary_add", word=f)
+            volume.commit()
+        return {"word": f, "count": len(words)}
+
+    @web.post("/v1/dictionary/remove")
+    async def remove_from_dictionary(request: Request):
+        """Take a word out of the dictionary: it is marked again where the engine doubts it."""
+        from maatik_engine import doubt
+
+        name = actor(request)
+        if not name:
+            raise HTTPException(status_code=403, detail="צריך להתחבר")
+        body = await request.json()
+        f = doubt.valid_user_word(str(body.get("word", ""))) or str(body.get("word", ""))
+        fresh(0)
+        words = _user_words()
+        if words.pop(f, None) is not None:
+            _write_json(USER_WORDS, {"words": list(words.values())})
+            log(request, "dictionary_remove", word=f)
+            volume.commit()
+        return {"word": f, "count": len(words)}
 
     @web.get("/v1/manuscripts/{slug}/error-report")
     def get_error_report(slug: str):
@@ -1891,6 +2339,36 @@ def api():
         log(request, "reread_line", slug=slug, page=page)
         return {"job_id": call.object_id}
 
+    @web.post("/v1/manuscripts/{slug}/pages/{page}/lines/cut-and-read")
+    async def cut_and_read_lines(slug: str, page: int, request: Request):
+        """Lines made in the editor (added by hand, or pieces of a split line), already saved:
+        cut each around its baseline as the line finder cuts, then read them. Body:
+        {"revision": n, "lines": [{"id": "l_…", "baseline": [[x, y], …]}, …]}. Returns a job id;
+        the job's result is {"status": "ok", "revision", "lines", "uncut"} or
+        {"status": "conflict", "revision"}."""
+        check(slug, page)
+        body = await request.json()
+        items = body.get("lines")
+        num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+        if not (isinstance(items, list) and 1 <= len(items) <= 300):
+            raise HTTPException(status_code=422, detail="lines must be 1 to 300 lines")
+        clean, seen = [], set()
+        for it in items:
+            bl = it.get("baseline") if isinstance(it, dict) else None
+            lid = it.get("id") if isinstance(it, dict) else None
+            if not (isinstance(lid, str) and re.fullmatch(r"l_[0-9a-f]{12}", lid)) or lid in seen:
+                raise HTTPException(status_code=400, detail="bad line id")
+            if not (isinstance(bl, list) and 2 <= len(bl) <= 200
+                    and all(isinstance(p, list) and len(p) == 2 and all(num(v) for v in p) for p in bl)):
+                raise HTTPException(status_code=422, detail="baseline must be 2 to 200 [x, y] points")
+            seen.add(lid)
+            clean.append({"id": lid, "baseline": [[float(v) for v in p] for p in bl]})
+        if not isinstance(body.get("revision"), int):
+            raise HTTPException(status_code=422, detail="revision missing")
+        call = reread_cut_lines.spawn(slug, page, clean, body["revision"], actor(request))
+        log(request, "cut_and_read_lines", slug=slug, page=page, lines=len(clean))
+        return {"job_id": call.object_id}
+
     @web.post("/v1/manuscripts/{slug}/pages/delete")
     async def delete_pages(slug: str, request: Request):
         """Move several pages aside at once (admin only). Body: {"pages": [n, ...]}."""
@@ -1977,6 +2455,10 @@ def api():
             by_id = {l["id"]: l for l in pg["lines"]}
             pg["doubt"] = {lid: v["marks"] for lid, v in d["lines"].items()
                            if lid in by_id and by_id[lid].get("engine_text", "") == v["engine_text"]}
+        # The page's words that are in the dictionary: the editor does not mark them.
+        from maatik_engine import doubt as _doubt
+
+        pg["known_words"] = _doubt.known_forms(pg, set(_user_words()))
         return pg
 
     @web.put("/v1/manuscripts/{slug}/pages/{page}")
@@ -2325,9 +2807,35 @@ def api():
         spent = asst.month_spent(ASSISTANT_USAGE)
         if spent >= asst.CAP_USD:
             raise HTTPException(status_code=409, detail=f"העוזר הגיע לתקרה החודשית ({asst.CAP_USD:.0f}$).")
-        call = assistant_ask.spawn(slug, page, q, name)
+        conv = body.get("conversation") or None
+        if conv is not None and not (isinstance(conv, str) and asst.CONV_ID.fullmatch(conv)):
+            raise HTTPException(status_code=422, detail="bad conversation")
+        call = assistant_ask.spawn(slug, page, q, name, conv)
         log(request, "assistant", slug=slug, page=page)
         return {"job_id": call.object_id}
+
+    @web.get("/v1/manuscripts/{slug}/assistant/conversations")
+    def assistant_conversations(slug: str, request: Request):
+        """The owner's conversations with the assistant on this manuscript, newest first."""
+        from maatik_engine import assistant as asst
+
+        check_slug(slug)
+        fresh()
+        require_admin(request, load_users())
+        return {"conversations": asst.list_conversations(_ms_dir(slug) / "assistant")}
+
+    @web.get("/v1/manuscripts/{slug}/assistant/conversations/{conv_id}")
+    def assistant_conversation(slug: str, conv_id: str, request: Request):
+        """One conversation, with every question and answer."""
+        from maatik_engine import assistant as asst
+
+        check_slug(slug)
+        fresh()
+        require_admin(request, load_users())
+        conv = asst.load_conversation(_ms_dir(slug) / "assistant", conv_id)
+        if conv is None:
+            raise HTTPException(status_code=404, detail="השיחה לא נמצאה.")
+        return conv
 
     @web.get("/v1/assistant/usage")
     def assistant_usage(days: int = 30):

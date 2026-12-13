@@ -14,7 +14,7 @@ fn = modal.Function.from_name("maatik-engine", "train_line_finder")
 r = fn.remote(holdout, epochs, "claude-session")
 m = r.get("metrics") or {}
 keep = ("version", "trained_from", "holdout", "train_pages", "val_pages", "test_pages", "exit_code", "weights",
-        "train_seconds", "before", "after", "promoted", "seconds", "log_tail")
+        "signature_pages", "train_seconds", "before", "after", "promoted", "seconds", "log_tail")
 out = {k: m.get(k) for k in keep}
 out.update(status=r.get("status"), error=r.get("error"), run_seconds=r.get("seconds"), estimated_usd=r.get("estimated_usd"))
 print("LINEFINDER " + json.dumps(out, ensure_ascii=False))

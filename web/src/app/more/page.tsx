@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronLeft, Cpu, LogOut, UserRound, Users } from "lucide-react";
+import { BookOpen, ChevronLeft, Cpu, LogOut, UserRound, Users } from "lucide-react";
 import { SignInAgain } from "@/components/SignInAgain";
 import { TopBar } from "@/components/TopBar";
 import { currentUser } from "@/lib/auth-server";
@@ -30,6 +30,7 @@ export default async function More() {
         <nav className="grid border border-line bg-surface" aria-label="מסכים">
           {user.role === "admin" && row("/models", <Cpu {...ICON} />, "מודלים", "המודל הכללי ומודלי סוגי הכתב")}
           {user.role === "admin" && row("/users", <Users {...ICON} />, "משתמשים", "עובדים, תפקידים והזמנה בקישור")}
+          {row("/dictionary", <BookOpen {...ICON} />, "המילון", "מילים שהוספת, ומקורות המילון")}
           {row("/account", <UserRound {...ICON} />, "החשבון שלי", "שם תצוגה וסיסמה")}
         </nav>
         <form method="post" action="/api/logout" className="border border-line bg-surface">

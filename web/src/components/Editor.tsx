@@ -2,15 +2,15 @@
 
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ListChecks, ScanLine, Sparkles, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
+import { ListChecks, ScanLine, Sparkles, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, BookPlus, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { PAGE_OFF_LINES, PAGE_OFF_SHARE, suspectPlacement } from "@/lib/placement";
-import { EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
+import { addToDictionary, cutAndReadLines, EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, recognizePage, rereadLineBox, savePage, waitForJob, type AssistantAction } from "@/lib/api";
 import { hasTwoColumns, addArea, clampPoint, columnGaps, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { alignScanToRow, useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, PageSummary, Point, Region } from "@/lib/types";
 import { REGION_LABEL } from "@/lib/types";
-import { DoubtContext, MarkedText, firstDoubtSpan, wordMarks } from "./doubt";
+import { DoubtContext, MarkedText, firstDoubtSpan, formOf, markLabel, wordMarks, type DoubtMap } from "./doubt";
 import { ScanView, boxOf, quadFrom, quadOf, type Quad } from "./ScanView";
 import { StripScan, useNarrow } from "./StripView";
 import { createPortal } from "react-dom";
@@ -43,6 +43,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   slug: string; pageNo: number; manuscript: Manuscript; pages: PageSummary[]; user?: BarUser | null;
 }) {
   const [page, setPage] = useState<Page | null>(null);
+  // The words of the dictionary seen on this page (and those added here): never marked.
+  const [known, setKnown] = useState<Set<string>>(() => new Set());
+  const doubtMap: DoubtMap = useMemo(() => (page ? { marks: page.doubt, known } : undefined), [page?.doubt, known]); // eslint-disable-line react-hooks/exhaustive-deps
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("strip");
@@ -57,6 +60,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // The frames and doubt marks drawn on the scan (off: the writing is seen as it is).
   const [showMarks, setShowMarks] = useState(true);
   useEffect(() => { try { if (localStorage.getItem("maatik-show-marks") === "0") setShowMarks(false); } catch { /* no storage */ } }, []);
+  const changeMarks = (on: boolean) => { setShowMarks(on); try { localStorage.setItem("maatik-show-marks", on ? "1" : "0"); } catch { /* no storage */ } };
   /** The size of the line numbers on the scan (the person's choice, kept in the browser). */
   const [ordSize, setOrdSize] = useState<"s" | "m" | "l">("m");
   // How the scan is shown, for reading only. Recognition and training always use the scan itself.
@@ -77,7 +81,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const [placed, setPlaced] = useState<string[]>([]);
   /** After the lines were put in order on a manuscript with an uploaded transcription: offer
    *  to split the transcription over them again (it was split in the old order). */
-  const [realignAsk, setRealignAsk] = useState(false);
+  const [realignAsk, setRealignAsk] = useState<boolean | "added">(false);
   const [realignBusy, setRealignBusy] = useState(false);
   /** "Paste this page's transcription": the window, and what is typed in it. */
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -95,6 +99,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     kind: "line" | "frame"; bl?: Point[]; blStart?: Point[]; ends?: [Point | null, Point | null];
   } | null>(null);
   const [boxBusy, setBoxBusy] = useState(false);
+  /** Lines the engine is cutting to the writing and reading now (added by hand, or split). */
+  const [reading, setReading] = useState<string[]>([]);
   const [keysOpen, setKeysOpen] = useState(false);
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
   const [trainOpen, setTrainOpen] = useState(false);
@@ -108,6 +114,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef(false);
   const dirty = useRef(false);
+  /** While the engine cuts and reads lines it writes the page itself: saves wait until its
+   *  answer is in, so neither write overwrites the other. */
+  const holdSave = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const draftKey = `maatik-draft-${slug}-${pageNo}`;
 
@@ -156,6 +165,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         } catch { /* no storage */ }
         pageRef.current = p;
         setPage(p);
+        setKnown(new Set(p.known_words ?? []));
         const asked = new URLSearchParams(location.search).get("line");
         const first = p.lines.find((l) => l.id === asked)
           ?? p.lines.find((l) => l.status !== "approved" && !OUTSIDE_TEXT.includes(l.region))
@@ -173,7 +183,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // ---------------------------------------------------------------- save
   const doSave = useCallback(async () => {
     const p = pageRef.current;
-    if (!p || inFlight.current || !dirty.current) return;
+    if (!p || inFlight.current || !dirty.current || holdSave.current) return;
     inFlight.current = true;
     dirty.current = false;
     setSave({ kind: "saving" });
@@ -210,6 +220,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   async function flush(): Promise<boolean> {
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
     for (let i = 0; i < 100 && inFlight.current; i++) await new Promise((ok) => setTimeout(ok, 100));
+    for (let i = 0; i < 3000 && holdSave.current; i++) await new Promise((ok) => setTimeout(ok, 100));
     if (dirty.current) await doSave();
     return !dirty.current && !inFlight.current;
   }
@@ -220,6 +231,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     p.lines = sortLines(p.lines);
     pageRef.current = p;
     setPage(p);
+    setKnown(new Set(p.known_words ?? []));
     history.current = [];
     lastEdited.current = null;
     setSave({ kind: "saved" });
@@ -317,13 +329,36 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     if (idx < lines.length - 1) go(idx + 1);
     else toast.show("זו השורה האחרונה בעמוד.");
   }
+  /** "הוסף למילון": the word is correct, the dictionary did not know it. It is not marked any
+   *  more, on this page at once and on every page from now on; "בטל" takes it out again. */
+  async function addWord(word: string) {
+    const f = formOf(word);
+    if (!f) return;
+    setKnown((k) => new Set(k).add(f));
+    try {
+      await addToDictionary(f, slug);
+      toast.show(`"${f}" נוסף למילון ולא יסומן יותר. אפשר להוציא אותו בעמוד "המילון" (עוד).`, 6000);
+    } catch (e) {
+      setKnown((k) => { const n = new Set(k); n.delete(f); return n; });
+      toast.show(`"${f}" לא נוסף למילון: ${(e as Error).message}`);
+    }
+  }
+  /** Alt+4: the marked word under the cursor (or the line's only marked word) to the dictionary. */
+  function addWordAtCursor() {
+    if (!active) return;
+    const marks = wordMarks(active, doubtMap);
+    const at = field.current?.selectionStart ?? -1;
+    const m = marks.find((x) => at >= x.start && at <= x.end) ?? (marks.length === 1 ? marks[0] : null);
+    if (!m) { toast.show(marks.length ? "שים את הסמן על המילה המסומנת, ואז Alt+4." : "אין בשורה הזו מילה מסומנת."); return; }
+    void addWord(m.text);
+  }
   /** To the next line (after this one, wrapping) with a word the engine was unsure of,
    *  with that word selected, so typing replaces it. */
   function nextDoubt() {
     if (!lines.length) return;
     for (let k = 1; k <= lines.length; k++) {
       const l = lines[(idx + k + lines.length) % lines.length];
-      const span = OUTSIDE_TEXT.includes(l.region) ? null : firstDoubtSpan(l, page?.doubt);
+      const span = OUTSIDE_TEXT.includes(l.region) ? null : firstDoubtSpan(l, doubtMap);
       if (span) {
         setActiveId(l.id);
         lastEdited.current = null;
@@ -412,11 +447,77 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       baseline: fit(geo.baseline), boundary: fit(geo.boundary), text: "", words: [], engine_text: "",
       llm: null, source: "manual", status: "pending", model_version: null,
     };
-    change([...lines, line]);
+    // Put where its place on the page puts it: inside a window or a column, not just after
+    // the line that happened to be selected (Birdugo p10, 13.12.2026).
+    change(placedByColumns(lines, [...lines, line], [line.id]));
     setDrawing(null);
     setActiveId(line.id);
     focusField();
-    toast.show("נוספה שורה. הקלד את מה שכתוב בה ואשר.");
+    toast.show("נוספה שורה. המודל חותך אותה לפי הכתב וקורא אותה, וזה לוקח עד חצי דקה. אפשר להקליד בינתיים.", 8000);
+    void cutAndRead([{ id: line.id, fill: true }], "added");
+  }
+
+  /** Lines made here (a missing line added with two clicks, or the pieces of a split line):
+   *  saved first, then the engine cuts each to the writing around its baseline, as the line
+   *  finder cuts, and reads it. Text typed meanwhile stays; "fill" lines whose text was not
+   *  touched take what the engine read. */
+  async function cutAndRead(items: { id: string; fill: boolean }[], what: "added" | "split") {
+    if (!items.length) return;
+    const ids = items.map((i) => i.id);
+    setReading((r) => [...r, ...ids]);
+    const one = what === "added" ? "השורה החדשה" : items.length === 2 ? "שני החלקים" : "החלקים";
+    try {
+      if (!(await flush())) { toast.show(`לא הצלחתי לשמור את העמוד, ולכן המודל לא קרא את ${one}. נסה "התאם את גבולות השורה" ב"עוד פעולות".`, 8000); return; }
+      const p = pageRef.current!;
+      const asked = items.map((i) => ({ ...i, line: p.lines.find((l) => l.id === i.id) })).filter((i) => i.line);
+      if (!asked.length) return; // undone before it was saved
+      const sent = new Map(asked.map((i) => [i.id, i.line!.text]));
+      holdSave.current = true;
+      const { job_id } = await cutAndReadLines(slug, pageNo, p.revision, asked.map((i) => ({ id: i.id, baseline: i.line!.baseline })));
+      const r = await waitForJob<{ status: string; revision: number; lines?: Line[]; uncut?: string[] }>(job_id);
+      if (r.status === "conflict" || !r.lines) {
+        holdSave.current = false;
+        toast.show("העמוד השתנה בינתיים ממקום אחר. טוען אותו מחדש.", 6000);
+        await reload();
+        return;
+      }
+      const got = new Map(r.lines.map((l) => [l.id, l]));
+      const fill = new Map(asked.map((i) => [i.id, i.fill]));
+      const cur = pageRef.current!;
+      let differs = false;
+      const merged = cur.lines.map((l) => {
+        const n = got.get(l.id);
+        if (!n) return l;
+        const take = fill.get(l.id) && l.status !== "approved" && l.text === sent.get(l.id) && n.engine_text.trim() !== "";
+        const m = { ...l, baseline: n.baseline, boundary: n.boundary, words: n.words, engine_text: n.engine_text,
+                    model_version: n.model_version, text: take ? n.engine_text : l.text };
+        if (m.text !== n.text || m.status !== n.status || m.region !== n.region) differs = true;
+        return m;
+      });
+      const next = { ...cur, revision: r.revision, lines: merged };
+      pageRef.current = next;
+      setPage(next);
+      holdSave.current = false;
+      if (differs) dirty.current = true;
+      if (dirty.current) { setSave({ kind: "pending" }); scheduleSave(0); }
+      const uncut = (r.uncut ?? []).filter((i) => got.has(i)).length;
+      const read = r.lines.filter((l) => l.engine_text.trim()).length;
+      if (what === "added") {
+        const n = r.lines[0];
+        toast.show((uncut ? "לא הצלחתי לחתוך את השורה סביב הקו שסימנת, ולכן היא נקראה בתוך המסגרת שלה. " : "השורה נחתכה לפי הכתב. ")
+          + (n.engine_text.trim() ? `המודל קרא: ${n.engine_text}` : "המודל לא קרא בה מילים. בדוק ב\"התאם את גבולות השורה\" שהיא מסומנת על הכתב."), 9000);
+        if (manuscript.has_transcription) setRealignAsk("added");
+      } else {
+        toast.show(`${r.lines.length === 2 ? "שני החלקים" : `${r.lines.length} החלקים`} נחתכו לפי הכתב ונקראו מחדש`
+          + (read < r.lines.length ? ` (ב-${r.lines.length - read} המודל לא קרא מילים)` : "")
+          + (uncut ? `. ${uncut === 1 ? "חלק אחד לא נחתך ונקרא" : `${uncut} חלקים לא נחתכו ונקראו`} בתוך המסגרת שלו` : "") + ".", 8000);
+      }
+    } catch (e) {
+      toast.show(`המודל לא הצליח לחתוך ולקרוא את ${one}: ${(e as Error).message}. אפשר להקליד, או לנסות שוב ב"התאם את גבולות השורה".`, 9000);
+    } finally {
+      if (holdSave.current) { holdSave.current = false; if (dirty.current) scheduleSave(0); }
+      setReading((r) => r.filter((x) => !ids.includes(x)));
+    }
   }
 
   // ---------------------------------------------------------------- fixing the lines
@@ -479,6 +580,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     const next = placedByColumns(lines, [...lines.filter((l) => l.id !== active.id), right, left], [left.id]);
     change(next);
     setActiveId(right.id);
+    // Each piece is cut to its own writing and read again; a piece whose text was still what
+    // the engine read takes the new reading.
+    const untouched = active.status !== "approved" && active.text === active.engine_text;
+    void cutAndRead([{ id: right.id, fill: untouched }, { id: left.id, fill: untouched }], "split");
     focusField();
     const moved = next.find((l) => l.id === left.id)!.order !== next.find((l) => l.id === right.id)!.order + 1;
     toast.show(moved ? "השורה פוצלה לשתיים, והחלק השמאלי עבר לטור השמאלי. בדוק את הטקסט של כל חלק. Ctrl+Z מבטל."
@@ -518,6 +623,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   function splitAcrossGutter() {
     if (!page || !gapOf.size) return;
     const out: Line[] = [];
+    const pieces: { id: string; fill: boolean }[] = [];
     let n = 0;
     for (const l of lines) {
       const X = gapOf.get(l.id);
@@ -526,13 +632,17 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       const [rt, lt] = splitText(l, X);
       const base = { region: l.region, words: [], engine_text: "", llm: null, source: l.source, status: "pending" as const,
         model_version: l.model_version, derived_from: [l.id] };
-      out.push({ ...base, id: newLineId(), order: l.order, baseline: geo.right.baseline, boundary: geo.right.boundary, text: rt },
-               { ...base, id: newLineId(), order: l.order + 0.5, baseline: geo.left.baseline, boundary: geo.left.boundary, text: lt });
+      const r = { ...base, id: newLineId(), order: l.order, baseline: geo.right.baseline, boundary: geo.right.boundary, text: rt };
+      const lf = { ...base, id: newLineId(), order: l.order + 0.5, baseline: geo.left.baseline, boundary: geo.left.boundary, text: lt };
+      out.push(r, lf);
+      const untouched = l.status !== "approved" && l.text === l.engine_text;
+      pieces.push({ id: r.id, fill: untouched }, { id: lf.id, fill: untouched });
       n++;
     }
     if (!n) { toast.show("לא מצאתי שורות שחוצות את הרווח בין הטורים."); return; }
     change(columnOrder(out));
-    toast.show(`${n === 1 ? "שורה אחת פוצלה" : `${n} שורות פוצלו`} בין הטורים, והעמוד מסודר: הטור הימני ואחריו השמאלי. בדוק את הטקסט של החלקים. Ctrl+Z מבטל.`, 9000);
+    toast.show(`${n === 1 ? "שורה אחת פוצלה" : `${n} שורות פוצלו`} בין הטורים, והעמוד מסודר: הטור הימני ואחריו השמאלי. המודל חותך עכשיו כל חלק לפי הכתב וקורא אותו מחדש.`, 9000);
+    void cutAndRead(pieces, "split");
     if (manuscript.has_transcription) setRealignAsk(true);
   }
   /** The page in column order (right column, then left), keeping texts and approvals. */
@@ -766,6 +876,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     if (e.altKey && e.code === "Digit1") { e.preventDefault(); approve(); return; }
     if (e.altKey && e.code === "Digit2") { e.preventDefault(); leaveUnsure(); return; }
     if (e.altKey && e.code === "Digit3") { e.preventDefault(); nextDoubt(); return; }
+    if (e.altKey && e.code === "Digit4") { e.preventDefault(); addWordAtCursor(); return; }
     if (e.altKey && e.code === "KeyF") { e.preventDefault(); openSearch(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey && !inField) { e.preventDefault(); undo(); return; }
     if (e.key === "Enter" && inField && !e.isComposing) { e.preventDefault(); approve(); }
@@ -792,7 +903,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // ---------------------------------------------------------------- render
   const approved = lines.filter((l) => l.status === "approved").length;
   const pending = lines.filter((l) => l.status !== "approved" && !OUTSIDE_TEXT.includes(l.region));
-  const pendingDoubt = pending.filter((l) => wordMarks(l, page?.doubt).length > 0).length;
+  const pendingDoubt = pending.filter((l) => wordMarks(l, doubtMap).length > 0).length;
   useScrollSync(listBox, scanBox, lines, page?.image.width ?? 1, together && mode === "side");
   // "The page and the scan": the active line on the scan level with its row of text, once the
   // list has scrolled the row into view.
@@ -823,6 +934,68 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     return m;
   }, [gaps]);
   const across = useMemo(() => [...gapOf.keys()], [gapOf]);
+  /** An action the assistant suggested, run by the owner's press (the dialog asked first where
+   *  it changes lines at once). Tools that need a click on the scan start on the line named. */
+  const [queued, setQueued] = useState<{ a: AssistantAction; id: string } | null>(null);
+  function doAssistantAction(a: AssistantAction) {
+    const ids = a.lines.map((n) => lines[n - 1]?.id).filter((x): x is string => !!x);
+    switch (a.action) {
+      case "realign": setRealignAsk(true); return;
+      case "order_columns": orderByColumns(); return;
+      case "split_across": splitAcrossGutter(); return;
+      case "merge_windows": {
+        const mine = windows.filter((g) => g.some((id) => ids.includes(id)));
+        if (!windows.length) { toast.show("לא מצאתי בעמוד שורה שנחתכה בחלון."); return; }
+        mergeWindows(mine.length ? mine : windows);
+        return;
+      }
+      case "read_sideways": void readSidewaysNow(); return;
+      case "paste_page": setPasteOpen(true); return;
+      case "recognize_again": void recognizeAgain(); return;
+      case "order_lines": {
+        const at = ids.length ? lines.findIndex((l) => l.id === ids[0]) : 0;
+        startOrder(at > 0 ? lines[at - 1].id : null);
+        toast.show("לחץ על השורות לפי סדר הקריאה הנכון. Ctrl+Z מבטל.", 7000);
+        return;
+      }
+      case "delete_line": {
+        if (!ids.length) { toast.show("העוזר לא ציין איזו שורה למחוק."); return; }
+        const next = lines.filter((l) => !ids.includes(l.id));
+        change(next);
+        setActiveId(next[Math.min(lines.findIndex((l) => l.id === ids[0]), next.length - 1)]?.id ?? null);
+        toast.show(ids.length === 1 ? "השורה נמחקה. Ctrl+Z מחזיר אותה." : `${ids.length} שורות נמחקו. Ctrl+Z מחזיר אותן.`, 6000);
+        return;
+      }
+    }
+    if (!ids.length) { toast.show("העוזר לא ציין שורה לפעולה הזו."); return; }
+    pickLine(ids[0]);
+    setQueued({ a, id: ids[0] });
+  }
+  useEffect(() => {
+    if (!queued || active?.id !== queued.id) return;
+    const { a } = queued;
+    setQueued(null);
+    switch (a.action) {
+      case "merge": mergeNext(); break;
+      case "split": startTool("split"); toast.show("לחץ בסריקה, על השורה המסומנת, במקום שבו לפצל אותה.", 7000); break;
+      case "edit_box": case "reread_line": startBox(); break;
+      case "add_line": startDrawing(); break;
+      default: focusField();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queued, active?.id]);
+  async function recognizeAgain() {
+    try {
+      if (!(await flush())) { toast.show("לא הצלחתי לשמור קודם את השינויים בעמוד. נסה שוב."); return; }
+      toast.show("המנוע מזהה את העמוד מחדש… זה לוקח עד דקה.", 60000);
+      const { job_id } = await recognizePage(slug, pageNo);
+      await waitForJob(job_id);
+      await reload();
+      toast.show("הזיהוי הסתיים. אם כבר עבדת על העמוד, הוא נשאר כמו שהיה.", 7000);
+    } catch (e) {
+      toast.show(`הזיהוי נכשל: ${(e as Error).message}`, 7000);
+    }
+  }
   const activeWindow = windows.find((g) => g.includes(activeId ?? "")) ?? null;
   const windowHint = activeWindow && {
     numbers: activeWindow.map((id) => lines.findIndex((l) => l.id === id) + 1),
@@ -869,10 +1042,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     </>
   );
   const fieldProps = {
-    line: active!, index: idx, fieldRef: field, onText: editText,
+    line: active!, index: idx, fieldRef: field, onText: editText, reading: !!active && reading.includes(active.id),
   };
   const actionProps = {
-    scanMarks: { on: showMarks, toggle: () => { const v = !showMarks; setShowMarks(v); try { localStorage.setItem("maatik-show-marks", v ? "1" : "0"); } catch { /* no storage */ } } },
     line: active!, index: idx, total: lines.length,
     onApprove: approve, onUnsure: leaveUnsure, onPrev: () => go(idx - 1), onMissing: startDrawing, onDelete: remove,
     onRegion: setRegion, onUndo: undo, onMergeNext: mergeNext, onMergePick: () => startTool("merge"),
@@ -884,6 +1056,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     onSplit: () => startTool("split"), onBox: startBox, onOrder: () => startOrder(active?.id ?? null), windowHint,
     // Select the word now (not a frame later), so the first key typed already replaces it.
     onPickWord: (span: [number, number]) => { field.current?.focus({ preventScroll: true }); field.current?.setSelectionRange(span[0], span[1]); },
+    onAddWord: (word: string) => { void addWord(word); },
     // A suggestion taken: the word is replaced (Ctrl+Z brings it back), and the field keeps the focus.
     onReplaceWord: (span: [number, number], text: string) => {
       if (!active) return;
@@ -920,8 +1093,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       {realignAsk && !tool && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border border-accent bg-accent-tint px-3 py-2 text-[15px]" role="status">
           <span className="min-w-0 flex-[1_1_260px]">
-            {placed.length > 0 ? "הסדר נשמר. " : ""}התעתוק שהועלה שובץ בשורות לפי הסדר הקודם שלהן, ולכן כשמשנים את הסדר הטקסטים עוברים יחד עם השורות.
-            לשבץ אותו מחדש לפי הסדר של עכשיו? הטקסט בשורות העמוד הזה יוחלף (Ctrl+Z מחזיר).
+            {realignAsk === "added"
+              ? <>נוספה שורה, והתעתוק שהועלה שובץ בעמוד לפני שהיא הייתה, ולכן הטקסט שלה כנראה נמצא בשורות שמסביב. לשבץ אותו מחדש עכשיו? הטקסט בשורות העמוד הזה יוחלף (Ctrl+Z מחזיר).</>
+              : <>{placed.length > 0 ? "הסדר נשמר. " : ""}התעתוק שהועלה שובץ בשורות לפי הסדר הקודם שלהן, ולכן כשמשנים את הסדר הטקסטים עוברים יחד עם השורות.
+            לשבץ אותו מחדש לפי הסדר של עכשיו? הטקסט בשורות העמוד הזה יוחלף (Ctrl+Z מחזיר).</>}
           </span>
           <button className="btn btn-primary" onClick={realign} disabled={realignBusy}><ListOrdered {...ICON} /> {realignBusy ? "משבץ…" : "שבץ את התעתוק מחדש"}</button>
           <button className="link" onClick={() => setRealignAsk(false)} disabled={realignBusy}>לא צריך</button>
@@ -991,7 +1166,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   );
 
   return (
-    <DoubtContext.Provider value={page?.doubt}>
+    <DoubtContext.Provider value={doubtMap}>
     <div className={`flex min-h-dvh flex-col max-lg:overflow-x-clip ${mode === "side" ? "lg:h-dvh" : ""}`}>
       <TopBar crumbs={crumbs} user={user} back={`/m/${slug}`}
               title={active ? `שורה ${idx + 1} מתוך ${lines.length}` : `עמוד ${pageNo}`}
@@ -1059,7 +1234,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             {windowsBanner}
             {active ? (
               <>
-                <StripScan src={scanSrc} lines={lines} index={idx} onGo={go} marks={showMarks}>
+                <StripScan src={scanSrc} lines={lines} index={idx} onGo={go} marks={showMarks} onMarks={changeMarks}>
                   <LineField {...fieldProps} size={fsize} onSize={changeFsize} />
                 </StripScan>
                 <LineActions {...actionProps} fixedBar onNext={() => go(idx + 1)}
@@ -1110,7 +1285,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
               )}
               <label className="inline-flex cursor-pointer items-center gap-2 text-[15px]" title="המסגרות של השורות וסימוני הספק על הסריקה. כבוי: רואים את הכתב כמו שהוא, ורק השורה הנוכחית מסומנת בקו דק.">
                 <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={showMarks}
-                       onChange={(e) => { setShowMarks(e.target.checked); try { localStorage.setItem("maatik-show-marks", e.target.checked ? "1" : "0"); } catch { /* no storage */ } }} />
+                       onChange={(e) => changeMarks(e.target.checked)} />
                 סימונים על הסריקה
               </label>
               <label className="inline-flex cursor-pointer items-center gap-2 text-[15px] max-lg:hidden" title="גלילה בתעתוק מזיזה גם את הסריקה, ולהפך">
@@ -1155,10 +1330,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                   onClick: () => { setPicking(true); setPicked(new Set(likelyIds)); }, hint: "שורות מהתעתוק שנמצאות בין שתי שורות ודאיות" }] : []),
                 "sep",
                 ...(isAdmin ? [{ label: "שאל את העוזר על העמוד", icon: <Sparkles {...ICON} />, onClick: () => setAssistantOpen(true),
-                  hint: "Claude מסתכל על העמוד ומסביר מה הבעיה. לא משנה כלום." }, "sep" as const] : []),
-                { label: showMarks ? "הסתר את הסימונים מהסריקה" : "הצג את הסימונים בסריקה", icon: <Eye {...ICON} />,
-                  onClick: () => { const v = !showMarks; setShowMarks(v); try { localStorage.setItem("maatik-show-marks", v ? "1" : "0"); } catch { /* no storage */ } },
-                  hint: "המסגרות של השורות וסימוני הספק על הסריקה" },
+                  hint: "Claude מסתכל על העמוד ועל קובץ התעתוק, מסביר מה הבעיה ומציע פעולות שמבצעים בלחיצה." }, "sep" as const] : []),
                 { label: "סדר את השורות", icon: <ListOrdered {...ICON} />, onClick: () => startOrder(null), hint: "לוחצים על השורות לפי סדר הקריאה הנכון" },
                 ...(twoColumns || gutter !== null ? [{ label: "סדר לפי הטורים: ימין ואחריו שמאל", icon: <ListOrdered {...ICON} />, onClick: orderByColumns }] : []),
                 ...(across.length ? [{ label: `פצל את השורות שחוצות את הטורים (${across.length})`, icon: <Scissors {...ICON} />, onClick: splitAcrossGutter }] : []),
@@ -1230,7 +1402,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       )}
       {realignAsk && !tool && (
         <div className="order-bar" role="group" aria-label="שיבוץ התעתוק">
-          <span className="min-w-0 flex-[1_1_200px]">לשבץ את התעתוק מחדש לפי הסדר החדש?</span>
+          <span className="min-w-0 flex-[1_1_200px]">{realignAsk === "added" ? "נוספה שורה. לשבץ את התעתוק מחדש כדי שהטקסט שלה ייכנס במקומה?" : "לשבץ את התעתוק מחדש לפי הסדר החדש?"}</span>
           <button className="btn" onClick={() => setRealignAsk(false)} disabled={realignBusy}>לא צריך</button>
           <button className="btn btn-primary" onClick={realign} disabled={realignBusy}>{realignBusy ? "משבץ…" : "שבץ מחדש"}</button>
         </div>
@@ -1243,7 +1415,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       )}
 {assistantOpen && (
         <AssistantDialog slug={slug} pageNo={pageNo} onClose={() => setAssistantOpen(false)}
-                         onPickLine={(n) => { const l = lines[n - 1]; if (l) pickLine(l.id); }} />
+                         onPickLine={(n) => { const l = lines[n - 1]; if (l) pickLine(l.id); }}
+                         onDo={doAssistantAction} beforeFix={flush}
+                         afterFix={async (revs) => { if (String(pageNo) in revs) await reload(); }} />
       )}
             {pasteOpen && (
         <Modal title={`תעתוק לעמוד ${pageNo}`} wide onClose={() => { if (!pasteBusy) { setPasteOpen(false); focusField(); } }}>
@@ -1351,9 +1525,11 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef, 
  *  always in view; behind it, the same text with the words the engine was unsure of marked
  *  (while the line still reads as the engine read it). A line has no line breaks: Enter
  *  approves (see the keyboard handler) and pasted breaks become spaces. */
-export function LineField({ line, index, fieldRef, size, onText, onSize, legend = true }: {
+export function LineField({ line, index, fieldRef, size, onText, onSize, legend = true, reading = false }: {
   line: Line; index: number; fieldRef: React.RefObject<HTMLTextAreaElement | null>; size: number;
   onText: (t: string) => void; onSize?: (delta: number) => void;
+  /** The engine is cutting this line to the writing and reading it now. */
+  reading?: boolean;
   /** The small key to the doubt marks under the field (left out where space is short). */
   legend?: boolean;
 }) {
@@ -1386,6 +1562,7 @@ export function LineField({ line, index, fieldRef, size, onText, onSize, legend 
           התעתוק של שורה <span className="num">{index + 1}</span>
           {line.source === "manual" ? " · נוספה ידנית" : ""}
           {line.region !== "main" ? ` · ${REGION_LABEL[line.region]}` : ""}
+          {reading ? " · המודל קורא את השורה…" : ""}
         </label>
         {line.status === "approved" && <span className="chip chip-ok inline-flex items-center gap-1"><Check size={14} strokeWidth={2} aria-hidden="true" /> מאושרת</span>}
         <span className="flex-1" />
@@ -1418,10 +1595,8 @@ const keep = (e: React.MouseEvent) => e.preventDefault();
 /** Under the field: the words to look at, what the model read, and the actions. The primary
  *  action is always first; rare actions (merge, split, the line's box, its kind, delete) wait
  *  under "more actions". */
-export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, fixedBar = false, mobileExtra, dense = false, scanMarks }: {
+export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, onAddWord, fixedBar = false, mobileExtra, dense = false }: {
   line: Line; index: number; total: number;
-  /** The marks on the scan (line frames, doubt underlines): shown or not, and the switch. */
-  scanMarks?: { on: boolean; toggle: () => void };
   onApprove: () => void; onUnsure: () => void; onPrev: () => void;
   onMissing: () => void; onDelete: () => void; onRegion: (r: Region) => void; onUndo: () => void;
   onMergeNext: () => void; onMergePick: () => void; onSplit: () => void; onBox?: () => void; onOrder?: () => void;
@@ -1433,6 +1608,8 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
   onPickWord: (span: [number, number]) => void;
   /** Put a suggested reading in place of a marked word. */
   onReplaceWord?: (span: [number, number], text: string) => void;
+  /** The marked word is correct: into the dictionary, so it is not marked again. */
+  onAddWord?: (word: string) => void;
   /** On a phone: the actions in a bar fixed above the bottom bar (the line view). */
   fixedBar?: boolean; onNext?: () => void; mobileExtra?: React.ReactNode;
   /** Beside the whole scan ("the page and the scan"): little above the line's actions, so each
@@ -1463,14 +1640,14 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
         <div className="grid gap-2.5 border border-line bg-surface px-4 py-3">
           <p className="m-0">
             {marks.length === 1 ? "המנוע לא בטוח במילה אחת בשורה." : <>המנוע לא בטוח ב-<span className="num">{marks.length}</span> מילים בשורה.</>}
-            {" "}מה כתוב שם? <span className="eyebrow">לחיצה על המילה בוחרת אותה בשדה, וההקלדה מחליפה אותה{marks.some((m) => m.alt.length) ? ". לחיצה על הצעה שמה אותה במקום המילה (Ctrl+Z מחזיר)" : ""}.</span>
+            {" "}מה כתוב שם? <span className="eyebrow">לחיצה על המילה בוחרת אותה בשדה, וההקלדה מחליפה אותה{marks.some((m) => m.alt.length) ? ". לחיצה על הצעה שמה אותה במקום המילה (Ctrl+Z מחזיר)" : ""}{onAddWord ? '. מילה נכונה שסומנה: "הוסף למילון" (Alt+4)' : ""}.</span>
           </p>
           <div className={marks.some((m) => m.alt.length) ? "grid gap-2" : "flex flex-wrap gap-2"}>
             {marks.map((m, i) => (
               <div key={i} className="flex flex-wrap items-center gap-2">
                 <button type="button" className="btn min-h-11 gap-2.5 bg-paper px-3.5 hover:!border-accent" onClick={() => onPickWord([m.start, m.end])}>
                   <span className={`font-text text-[21px] ${m.level === "high" ? "doubt-high" : "doubt-word"}`}>{m.text}</span>
-                  <span className="text-[13px] text-muted">{m.level === "high" ? "כנראה שגוי" : "כדאי לבדוק"}</span>
+                  <span className="text-[13px] text-muted">{markLabel(m)}</span>
                 </button>
                 {/* Readings from the lexicon, to put in its place with one click (never by themselves). */}
                 {m.alt.length > 0 && onReplaceWord && (
@@ -1481,6 +1658,14 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
                               title={`החלף את "${m.text}" ב"${a}"`} onClick={() => onReplaceWord([m.start, m.end], a)}>{a}</button>
                     ))}
                   </span>
+                )}
+                {/* The word is right and only the dictionary did not know it. */}
+                {onAddWord && (
+                  <button type="button" className="btn btn-quiet min-h-10 gap-1.5 px-2.5 text-[14px] text-muted hover:text-ink"
+                          title={`"${m.text}" נכונה: להוסיף אותה למילון, כדי שלא תסומן יותר (Alt+4 על המילה)`}
+                          onClick={() => onAddWord(m.text)}>
+                    <BookPlus {...ICON} /> הוסף למילון
+                  </button>
                 )}
               </div>
             ))}
@@ -1510,8 +1695,6 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
             { label: span.end ? "בטל: התעתוק נגמר בשורה הזו" : "התעתוק נגמר בשורה הזו", icon: <FileText {...ICON} />, onClick: () => span.mark("end", !span.end), hint: "השורות שאחריה לא יקבלו טקסט מהתעתוק" },
           ] : []),
           "sep",
-          ...(scanMarks ? [{ label: scanMarks.on ? "הסתר את הסימונים מהסריקה" : "הצג את הסימונים בסריקה", icon: <Eye {...ICON} />, onClick: scanMarks.toggle,
-            hint: "סימוני הספק והמסגרות על הסריקה" }] : []),
           { label: "בטל את הפעולה האחרונה", icon: <Undo2 {...ICON} />, onClick: onUndo, hint: "Ctrl+Z" },
           "sep",
           { label: "מחק את השורה", icon: <Trash2 {...ICON} />, onClick: onDelete, danger: true },
@@ -1538,8 +1721,6 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
             { label: span.end ? "בטל: התעתוק נגמר בשורה הזו" : "התעתוק נגמר בשורה הזו", icon: <FileText {...ICON} />, onClick: () => span.mark("end", !span.end), hint: "השורות שאחריה לא יקבלו טקסט מהתעתוק" },
           ] : []),
           "sep",
-          ...(scanMarks ? [{ label: scanMarks.on ? "הסתר את הסימונים מהסריקה" : "הצג את הסימונים בסריקה", icon: <Eye {...ICON} />, onClick: scanMarks.toggle,
-            hint: "סימוני הספק והמסגרות על הסריקה" }] : []),
           { label: "בטל את הפעולה האחרונה", icon: <Undo2 {...ICON} />, onClick: onUndo, hint: "Ctrl+Z" },
           "sep",
           { label: "מחק את השורה", icon: <Trash2 {...ICON} />, onClick: onDelete, danger: true },
@@ -1820,6 +2001,7 @@ const KEYS: [string[][], string][] = [
   [[["Alt", "1"]], "אשר את השורה"],
   [[["Alt", "2"]], "קריאה מסופקת (השורה נשארת לא מאושרת)"],
   [[["Alt", "3"]], "למילה המסופקת הבאה"],
+  [[["Alt", "4"]], "המילה המסומנת שתחת הסמן נכונה: הוסף למילון"],
   [[["Alt", "F"]], "חיפוש והחלפה בכל כתב היד"],
   [[["Ctrl", "Z"]], "בטל את הפעולה האחרונה (מחוץ לשדה העריכה)"],
   [[["Esc"]], "בטל כלי פתוח (איחוד, פיצול, גבולות שורה, הוספת שורה, סידור השורות)"],

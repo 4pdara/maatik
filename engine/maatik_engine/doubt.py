@@ -60,6 +60,46 @@ def load_lexicon(path: Path) -> dict[str, int]:
     return out
 
 
+class Lexicon:
+    """The counts behind the lexicon features: Sefaria, plus the extra open sources
+    (lexicon_sources.py), the manuscript's own approved words and the words the person added
+    to the dictionary (each of those counts as USER_COUNT). Looks like a dict to page_doubt."""
+
+    USER_COUNT = 1000
+
+    def __init__(self, base: dict[str, int], extras: list[dict[str, int]] | None = None,
+                 own: dict[str, int] | None = None, user: set[str] | None = None):
+        self.base, self.extras, self.own, self.user = base, extras or [], own or {}, user or set()
+
+    def get(self, f: str, default: int = 0) -> int:
+        n = self.base.get(f, 0) + sum(e.get(f, 0) for e in self.extras) + self.own.get(f, 0)
+        n += self.USER_COUNT if f in self.user else 0
+        return n or default
+
+
+def known_forms(page: dict, user: set[str]) -> list[str]:
+    """The forms of a page's words that the person added to the dictionary (the editor does not
+    mark them)."""
+    if not user:
+        return []
+    out = set()
+    for l in page.get("lines", []):
+        for w in normalize(l.get("text") or "").split(" ") + [normalize(x.get("text", "")) for x in l.get("words", [])]:
+            f = form(_MARKS.sub("", w)) if w else ""
+            if f in user:
+                out.add(f)
+    return sorted(out)
+
+
+def valid_user_word(w: str) -> str | None:
+    """A word the person may add to the dictionary, as its lexicon form; None if it is not one
+    Hebrew word (letters and quote signs, at most 40 characters)."""
+    f = form(_MARKS.sub("", normalize(w or "")))
+    if not f or len(f) > 40 or " " in f or not _WORD.fullmatch(f.replace('"', "״").replace("'", "׳")):
+        return None
+    return f
+
+
 # ---------------------------------------------------------------- words of a line
 def word_align(hyp: list[str], ref: list[str]) -> list[str | None]:
     """For each word of hyp, the word of ref aligned with it (None if none)."""
@@ -96,6 +136,18 @@ def score(conf: float, lm: float, lm_min: float, lexicon_count: int, pieces: int
     x = [1 - conf, -lm, -lm_min, -math.log1p(lexicon_count), float(lexicon_count == 0), pieces, length]
     z = sum(c * (v - m) / s for c, v, m, s in zip(W["coef"], x, W["mean"], W["std"])) + W["intercept"]
     return z + (W["disagree"] if disagree else 0.0)
+
+
+def lexicon_shift(s: float, old: int, new: int) -> float:
+    """The score of a word when the lexicon count behind it changes from `old` to `new`, all
+    else the same: the score is linear in the two lexicon features, so this is exact. Used to
+    weigh a richer lexicon on marks already made, without the language model again."""
+    W = WEIGHTS
+    if old == new:
+        return s
+    d = math.log1p(old) - math.log1p(new)
+    return (s + W["coef"][3] * d / W["std"][3]
+            + W["coef"][4] * (float(new == 0) - float(old == 0)) / W["std"][4])
 
 
 def level(s: float) -> str | None:
@@ -198,11 +250,62 @@ def alternatives_for(lm: LanguageModel, words: list[str], i: int, word: str, pre
     return [w for w, _ in sg.rank(rows, lms, freq=0.0, dist=1.0) if w != word][:n]
 
 
+def joined_check(lm: LanguageModel, words: list[str], i: int, word: str, prev: str, nxt: str, splitter,
+                 lexicon: dict[str, int], own: dict[str, int] | None, marked: bool) -> dict | None:
+    """Was `word` two words read without the space between them (joined.py)? For a word not
+    marked otherwise: only whole words of the lexicon, the joined form rare in the lexicon and not
+    in the manuscript's approved lines, and the language model clearly for the two words; then
+    {"split": "first second", "mark": True}. For a word already marked: abbreviations and one
+    letter off allowed too, and the two words are offered first when the model clearly prefers them. The thresholds are
+    measured (engine/scripts/joined_experiment.py, JOINED)."""
+    from . import joined as J
+
+    T = J.JOINED
+    if own and own.get(word, 0) > 0:
+        return None
+    if marked:
+        rows = J.splits(word, splitter, near=True, limit=3)
+    else:
+        if lexicon.get(word, 0) > T["joined_max_count"]:
+            return None
+        rows = [r for r in J.splits(word, splitter, abbrev=False, limit=3) if r[1] >= T["part_min_count"]]
+    if not rows:
+        return None
+    sc = candidate_scores(lm, words, i, [word] + [r[0] for r in rows], prev, nxt)
+    best = max(range(1, len(sc)), key=lambda j: sc[j])
+    margin = sc[best] - sc[0]
+    if marked:
+        if margin < T["offer_margin"]:
+            return None
+        return {"split": rows[best - 1][0], "mark": True, "dist": rows[best - 1][2]}
+    if margin < T["mark_margin"]:
+        return None
+    return {"split": rows[best - 1][0], "mark": True, "dist": rows[best - 1][2]}
+
+
+def place_split(lm: LanguageModel, words: list[str], i: int, word: str, prev: str, nxt: str,
+                alt: list[str], j: dict, n: int = 3) -> list[str]:
+    """The readings to offer for a word already marked, with the two words of joined_check among
+    them: first when they fit at least as well as the best single word (the same ranking as
+    alternatives_for: the language model less one per letter changed), second otherwise."""
+    from .suggest import letter_distance
+
+    alt = [a for a in alt if a != j["split"]]
+    if not alt:
+        return [j["split"]]
+    sc = candidate_scores(lm, words, i, [alt[0], j["split"]], prev, nxt)
+    if sc[1] - j.get("dist", 0) >= sc[0] - letter_distance(alt[0], word):
+        return [j["split"]] + alt[:n - 1]
+    return [alt[0], j["split"]] + alt[1:n - 1]
+
+
 def page_doubt(page: dict, lm: LanguageModel, lexicon: dict[str, int],
                second: dict[str, str] | None = None, *, index=None, own: dict[str, int] | None = None,
-               alternatives: int = 3) -> dict[str, list[dict]]:
+               alternatives: int = 3, splitter=None) -> dict[str, list[dict]]:
     """{line id: [{"s": score, "level": "high"|"check"|None}, ...]} for the engine's words of
-    every engine line. `second`: {line id: what a second model read on that line}."""
+    every engine line. `second`: {line id: what a second model read on that line}. With
+    `splitter` (joined.SplitIndex): words read without the space between two words get
+    "joined": True, at least the level "check", and the two words first among "alt"."""
     lines = sorted(page["lines"], key=lambda l: l["order"])
     out: dict[str, list[dict]] = {}
     for k, l in enumerate(lines):
@@ -221,9 +324,17 @@ def page_doubt(page: dict, lm: LanguageModel, lexicon: dict[str, int],
             f = form(h)
             s = score(w["confidence"] if w.get("confidence") is not None else 1.0, m, mn,
                       lexicon.get(f, 0), pieces, len(f), bool(other) and other[i] != h)
-            mark = {"s": round(s, 3), "level": level(s)}
+            mark = {"s": round(s, 3), "level": level(s), "n": lexicon.get(f, 0)}
             if index is not None and mark["level"]:
                 mark["alt"] = alternatives_for(lm, hw, i, f, prev, nxt, index, own, alternatives)
+            if splitter is not None and len(f) >= 4:
+                j = joined_check(lm, hw, i, f, prev, nxt, splitter, lexicon, own, bool(mark["level"]))
+                if j:
+                    if not mark["level"]:
+                        # Marked only for this: "maybe a space is missing".
+                        mark.update(level="check", joined=True, alt=[j["split"]])
+                    else:
+                        mark["alt"] = place_split(lm, hw, i, f, prev, nxt, mark.get("alt", []), j, alternatives)
             marks.append(mark)
         out[l["id"]] = marks
     return out

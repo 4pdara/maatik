@@ -1,0 +1,38 @@
+name: inspect-signatures
+
+# The signatures a line-finder version finds on the test pages (engine/scripts/inspect_signatures.py).
+# Changes nothing. Run by hand.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "line-finder version, e.g. v5"
+        required: true
+      pictures:
+        description: "small pictures of each found signature in the log"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: |
+          ARGS=(--version "$VERSION")
+          if [ "${{ inputs.pictures }}" = "true" ]; then ARGS+=(--pictures); fi
+          modal run engine/scripts/inspect_signatures.py "${ARGS[@]}"

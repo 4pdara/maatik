@@ -8,6 +8,8 @@ name: deploy-engine
 
 on:
   push:
+    # Only main: a push to another branch deployed that branch's engine over main's (13.12.2026).
+    branches: [main]
     paths:
       - "engine/**"
       - "!engine/scripts/**"

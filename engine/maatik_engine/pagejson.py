@@ -286,11 +286,14 @@ def from_kraken_alto(alto_xml: str | bytes, image_file: str, model_version: str)
             "status": "pending",
             "model_version": model_version,
         })
+    # A signature the line finder found as a whole (a "signature" region, learned from marked
+    # signatures, segtrain.py): the lines found inside it become one signature line.
+    lines = join_signatures(lines, signature_areas(root), W, H, model_version)
     # A speck, a stain or the edge of the scan that the line finder took for a line: narrow and
     # with (almost) nothing read in it. It is kept, marked "decoration / not text", so it does
     # not get in the way of proofreading, the transcription or the reading order; the person
     # can turn it back into text.
-    mark_not_text(lines, float(page.get("WIDTH") or 0) or 1.0)
+    mark_not_text([l for l in lines if l["region"] != "signature"], float(page.get("WIDTH") or 0) or 1.0)
     # Kraken orders lines top to bottom, interleaving side-by-side columns.
     lines = reading_order(lines)
     return {
@@ -303,6 +306,91 @@ def from_kraken_alto(alto_xml: str | bytes, image_file: str, model_version: str)
         },
         "lines": lines,
     }
+
+
+def signature_areas(root) -> list[list[list[int]]]:
+    """The outlines of the regions Kraken's line finder marked "signature" in its ALTO (a
+    TextBlock whose TAGREFS name a tag with LABEL "signature")."""
+    labels = {t.get("ID"): (t.get("LABEL") or "") for t in root.iter(f"{_N}OtherTag")}
+    out = []
+    for tb in root.iter(f"{_N}TextBlock"):
+        if not any(labels.get(r) == "signature" for r in (tb.get("TAGREFS") or "").split()):
+            continue
+        poly = tb.find(f"./{_N}Shape/{_N}Polygon")
+        pts = _pairs(poly.get("POINTS", "")) if poly is not None else []
+        if len(pts) < 3 and tb.get("WIDTH") is not None:
+            x, y, w, h = (int(float(tb.get(k))) for k in ("HPOS", "VPOS", "WIDTH", "HEIGHT"))
+            pts = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
+        if len(pts) >= 3:
+            out.append(pts)
+    return out
+
+
+# A found line belongs to a signature when this share of its box is inside the signature's box;
+# a line mostly outside it (running text that only touches the signature) stays as it is.
+SIGNATURE_LINE_INSIDE = 0.6
+# Smaller than this share of the page (either way) is not a signature but a speck.
+SIGNATURE_MIN_SIZE = 0.012
+# Narrower than this share of the page width is not a signature. A signature is a name written
+# out: on the 80 marked signatures (ms-20261213-6ac2) the narrowest is 0.055 of the page wide,
+# and the real ones found on other letters are 0.062 and wider; what v5 found narrower than 0.05
+# on other manuscripts (13.12.2026, inspect-signatures) was specks, ink marks and the page edge.
+SIGNATURE_MIN_WIDTH = 0.05
+
+
+def _box(pts: list) -> tuple[float, float, float, float]:
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def share_inside(inner: tuple, outer: tuple) -> float:
+    """How much of box `inner` (x0, y0, x1, y1) lies inside box `outer`."""
+    w = min(inner[2], outer[2]) - max(inner[0], outer[0])
+    h = min(inner[3], outer[3]) - max(inner[1], outer[1])
+    area = max(inner[2] - inner[0], 1) * max(inner[3] - inner[1], 1)
+    return max(w, 0) * max(h, 0) / area
+
+
+def join_signatures(lines: list[dict], areas: list[list], width: int, height: int,
+                    model_version: str | None = None) -> list[dict]:
+    """One signature line for each signature area: its outline is the area, its baseline runs
+    across it at 80% of its height (left to right, as Kraken reads), and its text is what was
+    read in the lines found inside it (top to bottom, right to left), which it replaces. An
+    area with no line inside still gets a signature line, with no text: the signature is
+    shown, and the person types it."""
+    if not areas:
+        return lines
+    inside = (lambda pts: clamp_points(pts, width, height)) if width and height else (lambda pts: pts)
+    rest = list(lines)
+    out = []
+    for area in areas:
+        box = _box(area)
+        if width and height and ((box[2] - box[0]) < max(SIGNATURE_MIN_SIZE, SIGNATURE_MIN_WIDTH) * width
+                                 or (box[3] - box[1]) < SIGNATURE_MIN_SIZE * height):
+            continue
+        members = [l for l in rest if (l.get("boundary") or l.get("baseline"))
+                   and share_inside(_box(l.get("boundary") or l["baseline"]), box) >= SIGNATURE_LINE_INSIDE]
+        rest = [l for l in rest if l not in members]
+        members.sort(key=lambda l: (round(_box(l.get("boundary") or l["baseline"])[1] / 40),
+                                    -_box(l.get("boundary") or l["baseline"])[2]))
+        text = " ".join(t for t in (l.get("engine_text") or l.get("text") or "" for l in members) if t)
+        y = int(box[1] + 0.8 * (box[3] - box[1]))
+        out.append({
+            "id": new_line_id(),
+            "order": 0,
+            "region": "signature",
+            "baseline": inside([[int(box[0]) + 2, y], [int(box[2]) - 2, y]]),
+            "boundary": inside([list(p) for p in area]),
+            "text": text,
+            "words": [w for l in members for w in (l.get("words") or [])],
+            "engine_text": text,
+            "llm": None,
+            "source": "engine",
+            "status": "pending",
+            "model_version": model_version,
+        })
+    return rest + out if out else lines
 
 
 def mark_not_text(lines: list[dict], page_width: float) -> int:

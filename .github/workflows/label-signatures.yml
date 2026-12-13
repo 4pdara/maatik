@@ -1,0 +1,49 @@
+name: label-signatures
+
+# Writes marked signature boxes beside a manuscript's pages (engine/scripts/label_signatures.py),
+# for teaching the line finder to find signatures. Numbers only. Run by hand.
+
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: "manuscript"
+        required: true
+      permission:
+        description: "training permission the owner gave (public / owner), empty to leave it"
+        required: false
+        default: ""
+      by:
+        description: "who gave the permission"
+        required: false
+        default: ""
+      dry:
+        description: "only count, change nothing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+      SLUG: ${{ inputs.slug }}
+      PERMISSION: ${{ inputs.permission }}
+      BY: ${{ inputs.by }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: |
+          ARGS=(--slug "$SLUG")
+          if [ -n "$PERMISSION" ]; then ARGS+=(--permission "$PERMISSION" --by "$BY"); fi
+          if [ "${{ inputs.dry }}" = "true" ]; then ARGS+=(--dry); fi
+          modal run engine/scripts/label_signatures.py "${ARGS[@]}"

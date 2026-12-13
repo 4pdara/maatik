@@ -12,7 +12,8 @@ export function bbox(points: Point[]): Box {
 export const lineBox = (l: Line) => bbox(l.boundary.length ? l.boundary : l.baseline);
 
 /** Side of a line on a page with two columns: full width, right column or left column.
- *  Same rule as engine/maatik_engine/layout.py (column_order). */
+ *  (By width and side: full lines, and the rest by which half they stand in. The reading
+ *  order itself is columnOrder.) Same rule as engine columns.kinds. */
 export function columnKinds(lines: Line[]): Map<string, "full" | "R" | "L"> {
   const out = new Map<string, "full" | "R" | "L">();
   if (!lines.length) return out;
@@ -166,10 +167,12 @@ export function pagesOfScan<T extends Line>(lines: T[]): T[][] {
   return [right, lines.filter((l) => !right.includes(l))];
 }
 
-/** Reading order on a page with two columns: right column before left, each top to bottom;
- *  a full-width line closes the block above it. Specks ("decoration") go after the text, and
- *  lines with no place on the scan keep their place at the end. Same rule as
- *  engine/maatik_engine/layout.py (reading_order). Returns the lines with "order" renumbered. */
+/** Reading order of a page: each page of the scan (right page first), each by blockOrder.
+ *  Page numbers and catchwords go above or below their page's text by where they stand, notes
+ *  in the margin after their page's text. Specks ("decoration") go after the text, lines
+ *  written sideways after the text in the order they have, and lines with no place on the scan
+ *  keep their place at the end. Same rule as engine/maatik_engine/layout.py (reading_order,
+ *  column_order, block_order); keep the two in step. Returns the lines with "order" renumbered. */
 export function columnOrder(lines: Line[]): Line[] {
   const sorted = [...lines].sort((a, b) => a.order - b.order);
   const placed = sorted.filter((l) => l.baseline.length && (l.boundary.length || l.baseline.length));
@@ -182,22 +185,178 @@ export function columnOrder(lines: Line[]): Line[] {
   const side = placed.filter((l) => l.region !== "decoration" && sideways(l));
   const text = placed.filter((l) => l.region !== "decoration" && !sideways(l));
   const decor = placed.filter((l) => l.region === "decoration").sort((a, b) => top(a) - top(b));
-  const ordered: Line[] = [];
-  // A scan of two pages side by side: the right page, then the left, each in its own columns.
-  for (const half of pagesOfScan(text)) {
-    const kinds = columnKinds(half);
-    let block: Line[] = [];
-    const flush = () => {
-      ordered.push(...block.filter((l) => kinds.get(l.id) === "R").sort((a, b) => top(a) - top(b)));
-      ordered.push(...block.filter((l) => kinds.get(l.id) === "L").sort((a, b) => top(a) - top(b)));
-      block = [];
-    };
-    for (const l of [...half].sort((a, b) => top(a) - top(b))) {
-      if (kinds.get(l.id) === "full") { flush(); ordered.push(l); } else block.push(l);
-    }
-    flush();
+  return [...scanOrder(text), ...side, ...decor, ...rest].map((l, i) => ({ ...l, order: i }));
+}
+
+// Lines that are not running text: placed around the text, never used to find the columns.
+const ASIDE = new Set(["folio", "catchword", "margin"]);
+const xspan = (l: Line): [number, number] => { const b = lineBox(l); return [b.x, b.x + b.w]; };
+const midX = (l: Line) => { const [a, b] = xspan(l); return (a + b) / 2; };
+/** The height of a line: the middle of its baseline (the boundary if it has none). */
+const yOf = (l: Line) => { const p = l.baseline.length ? l.baseline : l.boundary; return p.length ? p.reduce((s, q) => s + q[1], 0) / p.length : 0; };
+/** The height of a line's baseline at x (its nearest end outside it): a slanted scan. */
+function yAt(l: Line, x: number): number {
+  const pts = [...(l.baseline.length ? l.baseline : l.boundary)].sort((a, b) => a[0] - b[0]);
+  if (!pts.length) return 0;
+  if (x <= pts[0][0]) return pts[0][1];
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
+    if (ax <= x && x <= bx) return ay + ((x - ax) / Math.max(bx - ax, 1)) * (by - ay);
   }
-  return [...ordered, ...side, ...decor, ...rest].map((l, i) => ({ ...l, order: i }));
+  return pts[pts.length - 1][1];
+}
+const byY = (a: Line, b: Line) => yOf(a) - yOf(b);
+
+/** Text lines of a scan: the right page, then the left (layout.column_order). */
+function scanOrder(lines: Line[]): Line[] {
+  const core = lines.filter((l) => !ASIDE.has(l.region));
+  if (!core.length) return [...lines].sort(byY);
+  const X = foldX(core);
+  const pages = X === null ? [lines] : [lines.filter((l) => midX(l) >= X), lines.filter((l) => midX(l) < X)];
+  const spacing = rowSpacing(core);
+  const out: Line[] = [];
+  for (const page of pages) {
+    const text = page.filter((l) => !ASIDE.has(l.region));
+    if (!text.length) { out.push(...[...page].sort(byY)); continue; }
+    const ys = text.map(yOf);
+    const half = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const furn = page.filter((l) => l.region === "folio" || l.region === "catchword");
+    out.push(...furn.filter((l) => yOf(l) < half).sort(byY), ...blockOrder(text, spacing),
+             ...page.filter((l) => l.region === "margin").sort(byY), ...furn.filter((l) => yOf(l) >= half).sort(byY));
+  }
+  return out;
+}
+
+/** The usual distance between one row of writing and the next: for each line, the nearest
+ *  line below it in the same place across (columns side by side do not count), the median. */
+function rowSpacing(lines: Line[]): number {
+  const spans = lines.map(xspan), ys = lines.map(yOf);
+  const steps: number[] = [];
+  lines.forEach((_, i) => {
+    const [a, b] = spans[i];
+    let best = Infinity;
+    lines.forEach((__, j) => {
+      const d = ys[j] - ys[i];
+      if (d > 8 && Math.min(b, spans[j][1]) - Math.max(a, spans[j][0]) > 0.3 * Math.min(b - a, spans[j][1] - spans[j][0])) best = Math.min(best, d);
+    });
+    if (best < Infinity) steps.push(best);
+  });
+  if (!steps.length) return 60;
+  steps.sort((p, q) => p - q);
+  return Math.max(steps[Math.floor(steps.length / 2)], 12);
+}
+
+/** How far a's writing is below b's where they meet: at the middle of the part they share
+ *  across, or, side by side, at their facing ends (a slanted scan lowers one end of a row). */
+function yDiff(a: Line, b: Line): number {
+  const [a0, a1] = xspan(a), [b0, b1] = xspan(b);
+  const lo = Math.max(a0, b0), hi = Math.min(a1, b1);
+  if (hi > lo) { const x = (lo + hi) / 2; return yAt(a, x) - yAt(b, x); }
+  if (a0 >= b1) return yAt(a, a0) - yAt(b, b1);
+  return yAt(a, a1) - yAt(b, b0);
+}
+function overlaps(a: Line, b: Line): boolean {
+  const [a0, a1] = xspan(a), [b0, b1] = xspan(b);
+  return Math.min(a1, b1) - Math.max(a0, b0) > 0.3 * Math.min(a1 - a0, b1 - b0);
+}
+
+/** Top to bottom by rows; pieces of one row (side by side, at the same height) right to left.
+ *  Heights are compared where two lines meet, so a slanted row stays one row. */
+function rowsOrder(lines: Line[], spacing: number): Line[] {
+  const cmp = (a: Line, b: Line) => { const d = overlaps(a, b) ? yDiff(a, b) : yOf(a) - yOf(b); return Math.sign(d); };
+  const rightFirst = (r: Line[]) => [...r].sort((p, q) => midX(q) - midX(p));
+  const out: Line[] = [];
+  let row: Line[] = [];
+  for (const l of [...lines].sort(byY).sort(cmp)) {
+    if (row.length) {
+      const near = row.reduce((m, q) => (Math.abs(midX(q) - midX(l)) < Math.abs(midX(m) - midX(l)) ? q : m));
+      if (row.some((q) => overlaps(l, q)) || Math.abs(yDiff(l, near)) > 0.45 * spacing) { out.push(...rightFirst(row)); row = []; }
+    }
+    row.push(l);
+  }
+  return [...out, ...rightFirst(row)];
+}
+
+/** How far past a gap a line must reach, on both sides, to run across it: a line of one
+ *  column that sticks out a little into the gap does not. */
+function reach(spans: [number, number][]): number {
+  const lo = Math.min(...spans.map((s) => s[0])), hi = Math.max(...spans.map((s) => s[1]));
+  const widths = spans.map(([a, b]) => b - a).sort((p, q) => p - q);
+  return Math.max(0.01 * (hi - lo), 0.08 * widths[Math.floor(widths.length / 2)]);
+}
+
+/** The x of a gap between columns (or between a column and a window beside it): where pieces
+ *  side by side on one row leave a gap at the same x on three rows or more, or on two rows next
+ *  to each other when both edges of the gap line up and every piece beside it is a real
+ *  column's width (a window of two lines beside the text). Of all such gaps, the one fewest
+ *  lines run across, then the one most rows show. null for one column. Same as layout.find_gutter. */
+function findGutter(lines: Line[], spacing: number): number | null {
+  if (lines.length < 6) return null;
+  const spans = lines.map(xspan), ys = lines.map(yOf);
+  const lo = Math.min(...spans.map((s) => s[0])), hi = Math.max(...spans.map((s) => s[1]));
+  const W = Math.max(hi - lo, 1);
+  const gaps: [number, number, number, number][] = [];  // left end, right end, height, narrower piece
+  const order = lines.map((_, i) => i).sort((i, j) => ys[i] - ys[j]);
+  for (let n = 0; n < order.length; n++) {
+    const i = order[n];
+    for (const j of order.slice(n + 1)) {
+      if (ys[j] - ys[i] > 0.45 * spacing) break;
+      let [a1, b1] = spans[i], [a2, b2] = spans[j];
+      if (a1 > a2) [a1, b1, a2, b2] = [a2, b2, a1, b1];
+      if (a2 - b1 < -0.01 * W) continue;
+      if (lines.some((_, k) => k !== i && k !== j && Math.abs(ys[k] - ys[i]) <= 0.45 * spacing && spans[k][0] < a2 && spans[k][1] > b1)) continue;
+      gaps.push([b1, a2, (ys[i] + ys[j]) / 2, Math.min(b1 - a1, b2 - a2)]);
+    }
+  }
+  if (gaps.length < 2) return null;
+  const tol = reach(spans);
+  let best: { key: [number, number]; x: number } | null = null;
+  for (const [g0, g1] of gaps) {
+    const x = (g0 + g1) / 2;
+    let rows = new Set(gaps.filter((g) => g[0] - 0.01 * W <= x && x <= g[1] + 0.01 * W).map((g) => Math.round(g[2] / (0.5 * spacing))));
+    if (rows.size < 3) {
+      const at = gaps.filter((g) => g[0] - 0.04 * W <= x && x <= g[1] + 0.04 * W);
+      rows = new Set(at.map((g) => Math.round(g[2] / (0.5 * spacing))));
+      if (rows.size !== 2 || at.length !== 2) continue;
+      const [r0, r1] = [...rows].sort((p, q) => p - q);
+      if (!(r1 - r0 <= 3 && at.every((g) => g[3] >= 0.15 * W)
+            && Math.abs(at[0][0] - at[1][0]) <= 0.04 * W && Math.abs(at[0][1] - at[1][1]) <= 0.04 * W)) continue;
+    }
+    const cross = spans.filter(([a, b]) => a < x - tol && b > x + tol).length;
+    const key: [number, number] = [cross, -rows.size];
+    if (!best || key[0] < best.key[0] || (key[0] === best.key[0] && key[1] < best.key[1])) best = { key, x };
+  }
+  return best ? best.x : null;
+}
+
+/** Reading order of the text lines of one page, right to left and top to bottom. Where the page
+ *  has a gap between columns, the lines that run across it cut the page into bands; in each band
+ *  the part right of the gap is read before the part left of it, each part ordered the same way
+ *  again (a window inside a column). A narrow strip of notes on the right is read after the
+ *  text beside it. With no gap: rows top to bottom, pieces of a row right to left.
+ *  Same rule as layout.block_order. */
+function blockOrder(lines: Line[], spacing: number, depth = 0): Line[] {
+  const X = depth < 8 ? findGutter(lines, spacing) : null;
+  if (X === null) return rowsOrder(lines, spacing);
+  const tol = reach(lines.map(xspan));
+  const across = lines.filter((l) => xspan(l)[0] < X - tol && xspan(l)[1] > X + tol).sort(byY);
+  const bands: Line[][] = across.map(() => []).concat([[]]);
+  for (const l of lines) {
+    if (across.includes(l)) continue;
+    const cx = midX(l);
+    bands[across.filter((a) => yAt(a, cx) < yOf(l)).length].push(l);
+  }
+  const width = (ls: Line[]) => Math.max(...ls.map((l) => xspan(l)[1])) - Math.min(...ls.map((l) => xspan(l)[0]));
+  const out: Line[] = [];
+  bands.forEach((band, k) => {
+    const right = band.filter((l) => midX(l) >= X), left = band.filter((l) => midX(l) < X);
+    const parts = right.length && left.length && width(right) < 0.35 * width(left) ? [left, right] : [right, left];
+    for (const part of parts) {
+      if (part.length) out.push(...(part.length < lines.length ? blockOrder(part, spacing, depth + 1) : rowsOrder(part, spacing)));
+    }
+    if (k < across.length) out.push(across[k]);
+  });
+  return out;
 }
 
 /** Whether the lines are already in column order (same sequence of ids). */
