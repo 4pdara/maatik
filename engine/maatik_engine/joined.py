@@ -45,13 +45,18 @@ class SplitIndex:
     def __init__(self, counts: dict[str, int], *, min_count: int = 20, near: bool = True):
         self.min_count = min_count
         best: dict[str, tuple[int, str]] = {}
+        words: dict[str, tuple[int, str]] = {}
         for w, c in counts.items():
             if c < min_count or letters(w) < 2:
                 continue
             k = plain(w)
             if k not in best or c > best[k][0]:
                 best[k] = (c, w)
+            if letters(w) == len(w) and (k not in words or c > words[k][0]):
+                words[k] = (c, w)
         self.forms = {k: (w, c) for k, (c, w) in best.items()}
+        # Whole words only (no abbreviations, no quote signs): for marking a word unasked.
+        self.words = {k: (w, c) for k, (c, w) in words.items()}
         self.counts = counts
         self.deletes: dict[str, list[str]] | None = None
         if near:
@@ -61,8 +66,8 @@ class SplitIndex:
                     for i in range(len(k)):
                         self.deletes[k[:i] + k[i + 1:]].append(k)
 
-    def exact(self, part: str) -> tuple[str, int] | None:
-        return self.forms.get(plain(part))
+    def exact(self, part: str, abbrev: bool = True) -> tuple[str, int] | None:
+        return (self.forms if abbrev else self.words).get(plain(part))
 
     def near(self, part: str) -> tuple[str, int, float] | None:
         """The most common form one letter from `part` (a look-alike letter counting half), for
@@ -89,11 +94,14 @@ class SplitIndex:
         return best
 
 
-def splits(word: str, index: SplitIndex, *, near: bool = False, limit: int = 3) -> list[tuple[str, int, float]]:
+def splits(word: str, index: SplitIndex, *, near: bool = False, abbrev: bool = True,
+           limit: int = 3) -> list[tuple[str, int, float]]:
     """("first second", the smaller count of the two, letters changed) for the ways to cut
     `word` into two forms of the lexicon, the commonest first. Each part has at least two
     letters. near=True: each part may also be one letter from a form (abbreviations included),
-    one part only."""
+    one part only. abbrev=False: whole words only, the word itself without quote signs."""
+    if not abbrev and any(c in "\"'" for c in word):
+        return []
     w = "".join(c for c in word if c in LETTERS or c in "\"'")
     out: dict[str, tuple[int, float]] = {}
     pos = [i for i, c in enumerate(w) if c in LETTERS]
@@ -101,11 +109,11 @@ def splits(word: str, index: SplitIndex, *, near: bool = False, limit: int = 3) 
         a, b = w[:pos[cut]], w[pos[cut]:]
         if letters(a) < 2 or letters(b) < 2:
             continue
-        ea, eb = index.exact(with_final(a)), index.exact(b)
+        ea, eb = index.exact(with_final(a), abbrev), index.exact(b, abbrev)
         found = []
         if ea and eb:
             found.append((ea[0], eb[0], min(ea[1], eb[1]), 0.0))
-        elif near:
+        elif near and abbrev:
             na = ea and (ea[0], ea[1], 0.0) or index.near(with_final(a))
             nb = eb and (eb[0], eb[1], 0.0) or index.near(b)
             if na and nb and na[2] + nb[2] <= 1.0:
