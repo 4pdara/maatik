@@ -55,3 +55,26 @@ def test_usage_report(tmp_path):
     assert r["months"][0] == {"month": "2026-12", "requests": 2, "usd": 0.12}
     assert r["months"][2] == {"month": "2026-10", "requests": 1, "usd": 1.0}
     assert r["recent"][0]["slug"] == "b" and r["recent"][0]["failed"]
+
+
+def test_conversations_are_kept_listed_and_go_back_to_claude(tmp_path):
+    from datetime import datetime, timezone
+
+    from maatik_engine import assistant as asst
+
+    t0 = datetime(2026, 12, 13, 10, 0, tzinfo=timezone.utc)
+    cid = asst.save_turn(tmp_path, None, 26, "למה השיבוץ לא נכון?", {"answer": "פסקה הושמטה.", "actions": []}, "uri", t0)
+    assert asst.CONV_ID.fullmatch(cid)
+    t1 = t0.replace(minute=5)
+    assert asst.save_turn(tmp_path, cid, 25, "ומה בעמוד 25?", {"answer": "אותו דבר.", "actions": [], "usd": 0.05}, "uri", t1) == cid
+    other = asst.save_turn(tmp_path, "c-20991231T000000-abcdef", 3, "שאלה", {"error": "נכשל"}, "uri", t0)
+    assert other != cid  # an unknown id starts a new conversation
+    convs = asst.list_conversations(tmp_path)
+    assert [c["id"] for c in convs] == [cid, other]
+    assert convs[0]["pages"] == [25, 26] and convs[0]["turns"] == 2 and convs[0]["first"] == "למה השיבוץ לא נכון?"
+    conv = asst.load_conversation(tmp_path, cid)
+    msgs = asst.history_messages(conv)
+    assert [m["role"] for m in msgs] == ["user", "assistant", "user", "assistant"]
+    assert "page 26" in msgs[0]["content"] and "פסקה הושמטה" in msgs[1]["content"]
+    assert asst.history_messages(asst.load_conversation(tmp_path, other)) == []  # failed turns are not sent
+    assert asst.load_conversation(tmp_path, "../x") is None

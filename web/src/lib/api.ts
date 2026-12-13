@@ -129,11 +129,20 @@ export const exportUrl = (slug: string, kind: "docx" | "txt") => `/api/engine/v1
 /** The owner's assistant: a question about one page, answered as a job. Its suggested actions
  *  are run by the owner's press, with the editor's own tools. */
 export type AssistantAction = { action: string; label: string; lines: number[]; why: string; pages?: number[]; paragraphs?: number[] };
-export type AssistantReply = { answer?: string; actions?: AssistantAction[]; error?: string; usd?: number; month_usd?: number; cap_usd?: number };
-export const askAssistant = (slug: string, page: number, question: string) =>
+export type AssistantReply = { answer?: string; actions?: AssistantAction[]; error?: string; usd?: number; month_usd?: number;
+  cap_usd?: number; conversation?: string };
+/** conversation: go on with an earlier conversation (null: a new one). */
+export const askAssistant = (slug: string, page: number, question: string, conversation: string | null = null) =>
   call<{ job_id: string }>(`v1/manuscripts/${slug}/pages/${page}/assistant`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }),
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, conversation }),
   });
+/** The owner's conversations with the assistant on one manuscript, newest first. */
+export type ConversationSummary = { id: string; updated: string; pages: number[]; first: string; last: string; turns: number };
+export type Conversation = { id: string; started: string; updated: string; turns: { at: string; page: number; q: string; reply: AssistantReply }[] };
+export const listConversations = (slug: string) =>
+  call<{ conversations: ConversationSummary[] }>(`v1/manuscripts/${slug}/assistant/conversations`);
+export const getConversation = (slug: string, id: string) =>
+  call<Conversation>(`v1/manuscripts/${slug}/assistant/conversations/${id}`);
 export const assistantUsage = () => call<{ month_usd: number; cap_usd: number }>("v1/assistant/usage");
 
 /** Fixing the placement of the transcription across the book (the assistant's fix_file). */

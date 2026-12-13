@@ -1066,9 +1066,12 @@ def transcription_fix_undo(slug: str, backup_name: str, by: str | None = None) -
 
 @app.function(image=assistant_image, volumes={DATA.as_posix(): volume},
               secrets=[modal.Secret.from_name(ASSISTANT_SECRET_NAME)], cpu=0.5, memory=1024, timeout=300)
-def assistant_ask(slug: str, page: int, question: str, asked_by: str | None = None) -> dict:
-    """The owner's question about one page, answered by Claude (diagnosis only: nothing is
-    written to the page). Stops at the monthly cap; logs every request with its cost."""
+def assistant_ask(slug: str, page: int, question: str, asked_by: str | None = None,
+                  conversation: str | None = None) -> dict:
+    """The owner's question about one page, answered by Claude (Claude writes nothing to the
+    page; the editor runs a suggested action on the owner's press). Stops at the monthly cap;
+    logs every request with its cost. The question and answer are kept in a conversation
+    (assistant/<id>.json; a new one when `conversation` is None), whose last turns Claude gets."""
     import os
 
     from maatik_engine import assistant as asst
@@ -1093,7 +1096,8 @@ def assistant_ask(slug: str, page: int, question: str, asked_by: str | None = No
     t0 = time.monotonic()
     error, reply, use = None, None, {}
     try:
-        reply, use = asst.ask(question, pg, _page_dir(slug) / pg["image"]["file"], m, file)
+        reply, use = asst.ask(question, pg, _page_dir(slug) / pg["image"]["file"], m, file,
+                              asst.load_conversation(_ms_dir(slug) / "assistant", conversation) if conversation else None)
     except asst.AssistantError as e:
         error, use = str(e), e.use
     row = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "kind": "assistant", "slug": slug,
@@ -1104,8 +1108,11 @@ def assistant_ask(slug: str, page: int, question: str, asked_by: str | None = No
     with ASSISTANT_USAGE.open("a", encoding="utf-8") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
     _log_run(slug, row)
-    volume.commit()
     out = {"usd": row["usd"], "month_usd": round(spent + row["usd"], 4), "cap_usd": asst.CAP_USD}
+    if not error:
+        out["conversation"] = asst.save_turn(_ms_dir(slug) / "assistant", conversation, page, question,
+                                             {**reply, "usd": row["usd"]}, asked_by)
+    volume.commit()
     return {**out, "error": error} if error else {**out, **reply}
 
 
@@ -2616,9 +2623,35 @@ def api():
         spent = asst.month_spent(ASSISTANT_USAGE)
         if spent >= asst.CAP_USD:
             raise HTTPException(status_code=409, detail=f"העוזר הגיע לתקרה החודשית ({asst.CAP_USD:.0f}$).")
-        call = assistant_ask.spawn(slug, page, q, name)
+        conv = body.get("conversation") or None
+        if conv is not None and not (isinstance(conv, str) and asst.CONV_ID.fullmatch(conv)):
+            raise HTTPException(status_code=422, detail="bad conversation")
+        call = assistant_ask.spawn(slug, page, q, name, conv)
         log(request, "assistant", slug=slug, page=page)
         return {"job_id": call.object_id}
+
+    @web.get("/v1/manuscripts/{slug}/assistant/conversations")
+    def assistant_conversations(slug: str, request: Request):
+        """The owner's conversations with the assistant on this manuscript, newest first."""
+        from maatik_engine import assistant as asst
+
+        check_slug(slug)
+        fresh()
+        require_admin(request, load_users())
+        return {"conversations": asst.list_conversations(_ms_dir(slug) / "assistant")}
+
+    @web.get("/v1/manuscripts/{slug}/assistant/conversations/{conv_id}")
+    def assistant_conversation(slug: str, conv_id: str, request: Request):
+        """One conversation, with every question and answer."""
+        from maatik_engine import assistant as asst
+
+        check_slug(slug)
+        fresh()
+        require_admin(request, load_users())
+        conv = asst.load_conversation(_ms_dir(slug) / "assistant", conv_id)
+        if conv is None:
+            raise HTTPException(status_code=404, detail="השיחה לא נמצאה.")
+        return conv
 
     @web.get("/v1/assistant/usage")
     def assistant_usage(days: int = 30):

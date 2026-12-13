@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { History, Plus, Sparkles } from "lucide-react";
 import {
-  askAssistant, assistantUsage, fixTranscription, undoFixTranscription, waitForJob,
-  type AssistantAction, type AssistantReply, type FixResult,
+  askAssistant, assistantUsage, fixTranscription, getConversation, listConversations, undoFixTranscription, waitForJob,
+  type AssistantAction, type AssistantReply, type ConversationSummary, type FixResult,
 } from "@/lib/api";
 import { Modal } from "./Modal";
 
@@ -14,7 +14,10 @@ const QUICK = [
   "האם השורות בעמוד מזוהות ומסודרות נכון?",
 ];
 
-type Turn = { q: string; reply: AssistantReply };
+/** page: the page the question was about (a conversation can go over several pages). */
+type Turn = { q: string; reply: AssistantReply; page: number };
+
+const WHEN = new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Actions that change lines at once: the dialog asks first (each also has Ctrl+Z). */
 function confirmText(a: AssistantAction): string | null {
@@ -46,24 +49,59 @@ export function AssistantDialog({ slug, pageNo, onClose, onPickLine, onDo, befor
   const [turns, setTurns] = useState<Turn[]>([]);
   const [usage, setUsage] = useState<{ month_usd: number; cap_usd: number } | null>(null);
   const [fixing, setFixing] = useState(false);
+  // The conversation the questions go to (null: a new one starts with the next question).
+  const [conv, setConv] = useState<string | null>(null);
+  const [past, setPast] = useState<ConversationSummary[] | null>(null);
+  const [pastOpen, setPastOpen] = useState(false);
+  const [pastError, setPastError] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     assistantUsage().then(setUsage).catch(() => {});
+    listConversations(slug).then((r) => setPast(r.conversations)).catch(() => setPast([]));
     field.current?.focus();
-  }, []);
+  }, [slug]);
+
+  async function openConversation(id: string) {
+    setPastError(null);
+    try {
+      const c = await getConversation(slug, id);
+      setTurns(c.turns.map((t) => ({ q: t.q, reply: t.reply, page: t.page })));
+      setConv(c.id);
+      setPastOpen(false);
+      field.current?.focus();
+    } catch (e) {
+      setPastError(`השיחה לא נפתחה: ${(e as Error).message}`);
+    }
+  }
+  function newConversation() {
+    setTurns([]);
+    setConv(null);
+    setPastOpen(false);
+    field.current?.focus();
+  }
 
   async function send(text: string) {
     const question = text.trim();
     if (!question || busy) return;
     setBusy(true);
     try {
-      const { job_id } = await askAssistant(slug, pageNo, question);
+      const { job_id } = await askAssistant(slug, pageNo, question, conv);
       const reply = await waitForJob<AssistantReply>(job_id, 3 * 60_000);
-      setTurns((t) => [...t, { q: question, reply }]);
+      setTurns((t) => [...t, { q: question, reply, page: pageNo }]);
+      if (reply.conversation) {
+        const id = reply.conversation;
+        setConv(id);
+        setPast((ps) => {
+          const was = ps?.find((p) => p.id === id);
+          const me: ConversationSummary = { id, updated: new Date().toISOString(), pages: [...new Set([...(was?.pages ?? []), pageNo])].sort((a, b) => a - b),
+            first: was?.first ?? question, last: question, turns: (was?.turns ?? 0) + 1 };
+          return [me, ...(ps ?? []).filter((p) => p.id !== id)];
+        });
+      }
       if (reply.month_usd !== undefined && reply.cap_usd !== undefined) setUsage({ month_usd: reply.month_usd, cap_usd: reply.cap_usd });
       if (!reply.error) setQ("");
     } catch (e) {
-      setTurns((t) => [...t, { q: question, reply: { error: (e as Error).message } }]);
+      setTurns((t) => [...t, { q: question, reply: { error: (e as Error).message }, page: pageNo }]);
     } finally {
       setBusy(false);
     }
@@ -76,9 +114,43 @@ export function AssistantDialog({ slug, pageNo, onClose, onPickLine, onDo, befor
         העוזר מסתכל על הסריקה, על השורות של העמוד ועל כל קובץ התעתוק. ליד כל פעולה שהוא מציע יש כפתור שמבצע אותה.
         פעולה שמשנה כמה שורות שואלת קודם, ואפשר לבטל אותה. שורות שאישרת לא משתנות בתיקון של כל הקובץ.
       </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="btn phone:min-h-12 phone:flex-1" aria-expanded={pastOpen} disabled={busy}
+                onClick={() => setPastOpen((o) => !o)}>
+          <History size={18} strokeWidth={1.6} /> שיחות קודמות{past && past.length > 0 ? <span className="num"> ({past.length})</span> : ""}
+        </button>
+        {(turns.length > 0 || conv) && (
+          <button type="button" className="btn phone:min-h-12 phone:flex-1" disabled={busy} onClick={newConversation}>
+            <Plus size={18} strokeWidth={1.6} /> שיחה חדשה
+          </button>
+        )}
+      </div>
+      {pastOpen && (
+        <section className="grid gap-2 border border-line bg-surface px-3 py-2" aria-label="שיחות קודמות">
+          {pastError && <p className="m-0 text-danger" role="alert">{pastError}</p>}
+          {past === null ? <p className="m-0 text-muted">טוען…</p>
+            : past.length === 0 ? <p className="m-0 text-muted">עוד אין שיחות קודמות בכתב היד הזה.</p> : (
+            <ul className="m-0 grid list-none gap-1 p-0">
+              {past.map((c) => (
+                <li key={c.id}>
+                  <button type="button" className={`grid w-full gap-0.5 border border-transparent px-2 py-2 text-start hover:border-line ${c.id === conv ? "bg-accent-tint" : ""}`}
+                          aria-current={c.id === conv ? "true" : undefined} onClick={() => openConversation(c.id)}>
+                    <span className="line-clamp-2 font-medium">{c.first}</span>
+                    <span className="text-[14px] text-muted">
+                      <span className="num">{WHEN.format(new Date(c.updated))}</span>
+                      {" · "}{c.pages.length === 1 ? "עמוד" : "עמודים"} <span className="num">{c.pages.join(", ")}</span>
+                      {" · "}<span className="num">{c.turns}</span> {c.turns === 1 ? "שאלה" : "שאלות"}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       {turns.map((t, i) => (
         <section key={i} className="grid gap-2 border-t border-line pt-3">
-          <p className="m-0 font-medium">{t.q}</p>
+          <p className="m-0 font-medium">{t.q}{t.page !== pageNo && <span className="eyebrow ms-2">(על עמוד <span className="num">{t.page}</span>)</span>}</p>
           {t.reply.error ? (
             <p className="m-0 border border-danger bg-paper px-3 py-2 text-danger" role="alert">{t.reply.error}</p>
           ) : (
@@ -86,7 +158,12 @@ export function AssistantDialog({ slug, pageNo, onClose, onPickLine, onDo, befor
               <p className="m-0 whitespace-pre-line leading-7">{t.reply.answer}</p>
               {(t.reply.actions ?? []).length > 0 && (
                 <ul className="m-0 grid list-none gap-2 p-0">
-                  {t.reply.actions!.map((a, k) => (
+                  {t.reply.actions!.map((a, k) => t.page !== pageNo && a.action !== "fix_file" ? (
+                    <li key={k} className="border border-line bg-surface px-3 py-2 text-[15px]">
+                      <b>{a.label}</b>{a.lines.length > 0 && <> · {a.lines.length === 1 ? "שורה" : "שורות"} <span className="num">{a.lines.join(", ")}</span></>}
+                      <span className="block text-muted">בעמוד <span className="num">{t.page}</span>. כדי לבצע, פתח את העמוד ההוא ואת השיחה הזו.</span>
+                    </li>
+                  ) : (
                     <ActionItem key={k} slug={slug} a={a} onPickLine={(n) => { onPickLine(n); onClose(); }}
                                 onDo={() => { onClose(); onDo(a); }}
                                 beforeFix={beforeFix} afterFix={afterFix} setFixing={setFixing} />
@@ -105,7 +182,7 @@ export function AssistantDialog({ slug, pageNo, onClose, onPickLine, onDo, befor
           ))}
         </div>
         <label className="grid gap-1">
-          <span className="text-[15px]">שאלה משלך</span>
+          <span className="text-[15px]">{turns.length > 0 ? "המשך את השיחה" : "שאלה משלך"}</span>
           <textarea ref={field} className="field min-h-[84px] resize-y" maxLength={1000} value={q} disabled={busy || capped}
                     onChange={(e) => setQ(e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(q); }}

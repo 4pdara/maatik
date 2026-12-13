@@ -22,6 +22,7 @@ secret ANTHROPIC_API_KEY); it is never logged.
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -263,8 +264,84 @@ class AssistantError(RuntimeError):
         self.use = use or {}
 
 
-def ask(question: str, page: dict, image: Path, manuscript: dict | None = None, file: dict | None = None) -> tuple[dict, dict]:
-    """(reply, usage) from Claude. Raises AssistantError with a Hebrew message on failure."""
+# Conversations (13.12.2026, the owner asked): each manuscript keeps its conversations with the
+# assistant (assistant/<id>.json), so the owner can open one again and go on. Claude gets the
+# last HISTORY_TURNS turns as text (the scan and the page are sent fresh with each question).
+HISTORY_TURNS = 6
+CONV_ID = re.compile(r"c-\d{8}T\d{6}-[0-9a-f]{6}")
+
+
+def new_conversation_id(now: datetime | None = None) -> str:
+    import secrets
+
+    now = now or datetime.now(timezone.utc)
+    return f"c-{now.strftime('%Y%m%dT%H%M%S')}-{secrets.token_hex(3)}"
+
+
+def load_conversation(root: Path, conv_id: str) -> dict | None:
+    if not CONV_ID.fullmatch(conv_id or ""):
+        return None
+    try:
+        return json.loads((root / f"{conv_id}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def save_turn(root: Path, conv_id: str | None, page: int, question: str, reply: dict, by: str | None,
+              now: datetime | None = None) -> str:
+    """Add a question and its answer to a conversation (a new one when conv_id is None or
+    unknown). Returns the conversation's id."""
+    now = now or datetime.now(timezone.utc)
+    conv = load_conversation(root, conv_id) if conv_id else None
+    if conv is None:
+        conv_id = new_conversation_id(now)
+        conv = {"id": conv_id, "started": now.isoformat(timespec="seconds"), "by": by, "turns": []}
+    keep = {k: reply[k] for k in ("answer", "actions", "error", "usd") if k in reply}
+    conv["turns"].append({"at": now.isoformat(timespec="seconds"), "page": page, "q": question, "reply": keep})
+    conv["updated"] = now.isoformat(timespec="seconds")
+    root.mkdir(parents=True, exist_ok=True)
+    tmp = root / f".{conv_id}.json.tmp"
+    tmp.write_text(json.dumps(conv, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(root / f"{conv_id}.json")
+    return conv_id
+
+
+def list_conversations(root: Path, limit: int = 50) -> list[dict]:
+    """Newest first: id, when, the pages asked about, the first question and how many turns."""
+    out = []
+    for f in root.glob("c-*.json") if root.exists() else []:
+        try:
+            c = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        turns = c.get("turns") or []
+        if not turns:
+            continue
+        pages = sorted({t.get("page") for t in turns if isinstance(t.get("page"), int)})
+        out.append({"id": c.get("id", f.stem), "updated": c.get("updated") or turns[-1].get("at"),
+                    "pages": pages, "first": turns[0].get("q", ""), "last": turns[-1].get("q", ""),
+                    "turns": len(turns)})
+    out.sort(key=lambda c: c["updated"] or "", reverse=True)
+    return out[:limit]
+
+
+def history_messages(conv: dict | None, turns: int = HISTORY_TURNS) -> list[dict]:
+    """The earlier turns of a conversation as messages (text only), oldest first."""
+    msgs: list[dict] = []
+    for t in ((conv or {}).get("turns") or [])[-turns:]:
+        r = t.get("reply") or {}
+        if r.get("error") or not r.get("answer"):
+            continue
+        msgs.append({"role": "user", "content": f"(An earlier question, about page {t.get('page')})\n{t.get('q', '')}"})
+        msgs.append({"role": "assistant", "content": json.dumps({"answer": r.get("answer", ""), "actions": r.get("actions", [])},
+                                                                ensure_ascii=False)})
+    return msgs
+
+
+def ask(question: str, page: dict, image: Path, manuscript: dict | None = None, file: dict | None = None,
+        history: dict | None = None) -> tuple[dict, dict]:
+    """(reply, usage) from Claude. Raises AssistantError with a Hebrew message on failure.
+    history: an earlier conversation to go on with (its last turns go before the question)."""
     import base64
 
     import anthropic
@@ -281,7 +358,7 @@ def ask(question: str, page: dict, image: Path, manuscript: dict | None = None, 
             model=MODEL, max_tokens=MAX_TOKENS, system=system,
             output_config={"effort": EFFORT, "format": {"type": "json_schema", "schema": SCHEMA}},
             betas=["server-side-fallback-2026-07-01"], fallbacks="default",
-            messages=[{"role": "user", "content": content}])
+            messages=[*history_messages(history), {"role": "user", "content": content}])
     except anthropic.AuthenticationError as e:
         raise AssistantError("המפתח של Claude לא תקין.") from e
     except anthropic.RateLimitError as e:
