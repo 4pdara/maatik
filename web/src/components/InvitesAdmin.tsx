@@ -60,19 +60,19 @@ export function InvitesAdmin({ initial }: { initial: Invite[] }) {
       <form onSubmit={create} className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1">
           <span className="text-[15px]">תפקיד</span>
-          <select name="role" defaultValue="editor" className="border border-line bg-surface px-2 py-2">
+          <select name="role" defaultValue="editor" className="select">
             <option value="editor">מגיה</option><option value="admin">מנהל</option>
           </select>
         </label>
         <label className="grid gap-1">
           <span className="text-[15px]">בתוקף</span>
-          <select name="days" defaultValue="7" className="border border-line bg-surface px-2 py-2">
+          <select name="days" defaultValue="7" className="select">
             <option value="1">יום אחד</option><option value="7">שבוע</option><option value="30">30 יום</option>
           </select>
         </label>
         <label className="grid min-w-[200px] flex-1 gap-1">
           <span className="text-[15px]">למי (תזכורת לעצמך, לא חובה)</span>
-          <input name="note" maxLength={60} className="border border-line bg-surface px-2 py-2" />
+          <input name="note" maxLength={60} className="field" />
         </label>
         <button className="btn btn-primary" disabled={busy}><Link2 {...ICON} /> {busy ? "יוצר…" : "צור קישור הזמנה"}</button>
       </form>

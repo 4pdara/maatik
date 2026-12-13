@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { Modal } from "./Modal";
@@ -28,7 +28,9 @@ async function post(body: object): Promise<Plan> {
 
 /** "Improve all the models" on the list of manuscripts: each manuscript with enough new approved
  *  lines gets its own "improve the model", all at once. First a list with what it would cost. */
-export function TrainAll() {
+export function TrainAll({ startOpen = false }: {
+  /** Opened from the phone's ⋮ menu (a link to /?train=1). */
+  startOpen?: boolean } = {}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -50,6 +52,8 @@ export function TrainAll() {
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (startOpen) void show(); }, [startOpen]);
   const name = (r: Row) => r.name ?? r.slug;
   return (
     <>

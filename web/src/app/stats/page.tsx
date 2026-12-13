@@ -68,8 +68,8 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
         )}
 
         {rows.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="num w-full min-w-[900px] border-collapse text-[17px]">
+          <div className="overflow-x-auto phone:overflow-visible">
+            <table className="vtable num w-full min-w-[900px] border-collapse text-[17px] phone:min-w-0">
               <thead>
                 <tr className="text-[15px] text-muted">
                   {["משתמש", "זמן עבודה", "ימים", "שורות שאושרו", "מתוכן תוקנו", "נוספו", "נמחקו", "עמודים", "עמודים שצולמו", "שורות לשעה", "אימונים", "פעיל לאחרונה"].map((h) => (
@@ -80,21 +80,21 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.user} className="align-top">
-                    <td className="border-b border-line p-2">
+                    <td data-k="משתמש" className="border-b border-line p-2">
                       <div className="font-medium">{r.display_name}</div>
                       <div className="eyebrow"><bdi>{r.user}</bdi></div>
                     </td>
-                    <td className="border-b border-line p-2">{hm(r.active_minutes)}</td>
-                    <td className="border-b border-line p-2">{r.days}</td>
-                    <td className="border-b border-line p-2">{r.lines_approved}</td>
-                    <td className="border-b border-line p-2">{r.lines_corrected}</td>
-                    <td className="border-b border-line p-2">{r.lines_added}</td>
-                    <td className="border-b border-line p-2">{r.lines_deleted}</td>
-                    <td className="border-b border-line p-2">{r.pages}</td>
-                    <td className="border-b border-line p-2">{r.pages_uploaded ?? 0}</td>
-                    <td className="border-b border-line p-2">{r.approved_per_hour ?? "—"}</td>
-                    <td className="border-b border-line p-2">{r.trainings_started}</td>
-                    <td className="border-b border-line p-2 text-[15px]">{when(r.last_seen)}</td>
+                    <td data-k="זמן עבודה" className="border-b border-line p-2">{hm(r.active_minutes)}</td>
+                    <td data-k="ימים" className="border-b border-line p-2">{r.days}</td>
+                    <td data-k="שורות שאושרו" className="border-b border-line p-2">{r.lines_approved}</td>
+                    <td data-k="מתוכן תוקנו" className="border-b border-line p-2">{r.lines_corrected}</td>
+                    <td data-k="נוספו" className="border-b border-line p-2">{r.lines_added}</td>
+                    <td data-k="נמחקו" className="border-b border-line p-2">{r.lines_deleted}</td>
+                    <td data-k="עמודים" className="border-b border-line p-2">{r.pages}</td>
+                    <td data-k="עמודים שצולמו" className="border-b border-line p-2">{r.pages_uploaded ?? 0}</td>
+                    <td data-k="שורות לשעה" className="border-b border-line p-2">{r.approved_per_hour ?? "—"}</td>
+                    <td data-k="אימונים" className="border-b border-line p-2">{r.trainings_started}</td>
+                    <td data-k="פעיל לאחרונה" className="border-b border-line p-2 text-[15px]">{when(r.last_seen)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -156,9 +156,9 @@ export function PageGrid({ slug, pages, isAdmin, numbering = 0 }: { slug: string
           </button>
         ))}
         {isAdmin && poor.length > 0 && chosen.length === 0 && (
-          <button type="button" className="btn min-h-9 px-3 text-[15px]" onClick={() => setPicked(new Set(poor.map((p) => p.page)))}
+          <button type="button" className="pillchip" onClick={() => setPicked(new Set(poor.map((p) => p.page)))}
                   title="עמודים שבהם המנוע מצא רק רסיסי שורות, או לא מצא שורות. אחרי הבחירה: זהה מחדש.">
-            בחר את העמודים שהשורות בהם לא זוהו טוב <span className="num text-muted">{poor.length}</span>
+            בחר את העמודים שלא זוהו טוב <span className="c num">{poor.length}</span>
           </button>
         )}
         {isAdmin && shown.length > 1 && chosen.length === 0 && (
@@ -179,7 +179,7 @@ export function PageGrid({ slug, pages, isAdmin, numbering = 0 }: { slug: string
       {shown.length === 0 && <p className="alert text-muted">אין עמודים במצב הזה.</p>}
       {shown.length > 0 && (
       <div className="border border-line bg-surface">
-        <div className="grid grid-cols-[32px_52px_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.6fr)_88px] items-center gap-4 border-b border-line px-4 py-2 text-[13px] text-muted max-md:hidden" aria-hidden="true">
+        <div className="grid grid-cols-[32px_52px_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.6fr)_88px] items-center gap-4 border-b border-line px-4 py-2 text-[15px] text-muted max-md:hidden" aria-hidden="true">
           <span /><span>סריקה</span><span>עמוד</span><span>מצב</span><span>שורות מאושרות</span><span />
         </div>
         <ul className="m-0 list-none p-0">

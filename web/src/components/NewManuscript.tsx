@@ -6,8 +6,10 @@ import { Plus } from "lucide-react";
 import { SCRIPT_TYPES } from "@/lib/labels";
 
 /** "New manuscript": a name and its script type, then straight to photographing its pages. */
-export function NewManuscript({ sharedCount = 0 }: { sharedCount?: number }) {
-  const [open, setOpen] = useState(false);
+export function NewManuscript({ sharedCount = 0, startOpen = false }: { sharedCount?: number;
+  /** Opened from the phone's ⋮ menu (a link to /?new=1): the form shows at once. */
+  startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
@@ -46,7 +48,7 @@ export function NewManuscript({ sharedCount = 0 }: { sharedCount?: number }) {
       <label className="grid gap-1"><span>מקור (לא חובה): ספרייה, מספר כתב יד, בעלים</span><input name="source" maxLength={500} className="field text-[17px]" /></label>
       <label className="grid gap-1">
         <span>סוג הכתב</span>
-        <select name="script_type" defaultValue="" className="min-h-12 border border-line-strong bg-white px-3">
+        <select name="script_type" defaultValue="" className="select">
           <option value="">לא נקבע</option>
           {Object.entries(SCRIPT_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>

@@ -62,7 +62,7 @@ export function UsersAdmin({ initial, me }: { initial: AdminUser[]; me: string }
                 <td className="border-b border-line p-2 phone:border-0 phone:p-0 phone:font-medium">{u.display_name}{u.username === me ? " (אתה)" : ""}</td>
                 <td className="border-b border-line p-2 phone:border-0 phone:p-0 phone:text-[15px] phone:text-muted"><bdi>{u.username}</bdi></td>
                 <td className="border-b border-line p-2 phone:border-0 phone:p-0">
-                  <select className="min-h-11 border border-line bg-surface px-2 text-[15px]" value={u.role} disabled={u.username === me}
+                  <select className="select" value={u.role} disabled={u.username === me}
                           aria-label={`תפקיד של ${u.display_name}`}
                           onChange={(e) => update(u.username, { role: e.target.value }, "התפקיד עודכן.")}>
                     <option value="editor">{ROLE.editor}</option>
@@ -73,9 +73,9 @@ export function UsersAdmin({ initial, me }: { initial: AdminUser[]; me: string }
                 <td className="num border-b border-line p-2 text-[15px] phone:border-0 phone:p-0 phone:text-muted"><span className="desk:hidden">נוצר </span>{new Date(u.created_at).toLocaleDateString("he-IL")}</td>
                 <td className="border-b border-line p-2 phone:col-span-2 phone:border-0 phone:p-0 phone:pt-1">
                   <div className="flex flex-wrap gap-3">
-                    <button className="link" onClick={() => setResetFor(resetFor === u.username ? null : u.username)}>סיסמה חדשה</button>
+                    <button className="btn btn-quiet" onClick={() => setResetFor(resetFor === u.username ? null : u.username)}>סיסמה חדשה</button>
                     {u.username !== me && (
-                      <button className={u.disabled ? "link" : "link text-danger"}
+                      <button className={u.disabled ? "btn btn-quiet" : "btn btn-quiet text-danger"}
                               onClick={() => update(u.username, { disabled: !u.disabled }, u.disabled ? "המשתמש שוחרר." : "המשתמש נחסם ולא יוכל להיכנס.")}>
                         {u.disabled ? "שחרר" : "חסום"}
                       </button>
@@ -111,7 +111,7 @@ export function UsersAdmin({ initial, me }: { initial: AdminUser[]; me: string }
           <input name="password" type="text" required minLength={10} autoComplete="off" dir="ltr" className="field text-[19px]" />
         </label>
         <label className="grid gap-1"><span>תפקיד</span>
-          <select name="role" defaultValue="editor" className="w-full min-w-0 max-w-full border border-line bg-paper px-2 py-1">
+          <select name="role" defaultValue="editor" className="select w-full min-w-0 max-w-full">
             <option value="editor">מגיה: מגיה ומאמן</option>
             <option value="admin">מנהל: גם מנהל משתמשים ורואה את הסטטיסטיקה של כולם</option>
           </select>

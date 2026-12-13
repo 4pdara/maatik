@@ -110,7 +110,7 @@ export function QuickTranscribe({ isAdmin }: { isAdmin: boolean }) {
         <div className="flex flex-wrap gap-4">
           <label className="grid min-w-[200px] flex-1 gap-1">
             <span>סוג הכתב</span>
-            <select name="script_type" defaultValue="" className="border border-line bg-surface px-2 py-2">
+            <select name="script_type" defaultValue="" className="select">
               <option value="">לא ידוע</option>
               {Object.entries(SCRIPT_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
@@ -118,7 +118,7 @@ export function QuickTranscribe({ isAdmin }: { isAdmin: boolean }) {
           {isAdmin && (
             <label className="grid min-w-[260px] flex-[2] gap-1">
               <span>מותר ללמד ממנו את המודל הכללי?</span>
-              <select name="permission" defaultValue="none" className="border border-line bg-surface px-2 py-2">
+              <select name="permission" defaultValue="none" className="select">
                 {Object.entries(PERMISSIONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </label>

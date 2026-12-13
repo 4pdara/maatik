@@ -85,13 +85,13 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
 
         <section className="grid grid-cols-3 gap-3 phone:gap-2" aria-label="סיכום">
           <div className="grid content-start gap-1 border border-line bg-surface px-4 py-3.5 phone:px-2.5 phone:py-2.5">
-            <span className="eyebrow phone:text-[12px] phone:leading-4">שורות מאושרות</span>
-            <span className="num font-text text-[30px] leading-9 phone:text-[22px] phone:leading-7">{approved} <span className="font-ui text-[15px] text-muted phone:text-[12px]">מתוך {total}</span></span>
+            <span className="eyebrow phone:text-[14px] phone:leading-5">שורות מאושרות</span>
+            <span className="num font-text text-[30px] leading-9 phone:text-[22px] phone:leading-7">{approved} <span className="font-ui text-[15px] text-muted phone:text-[14px]">מתוך {total}</span></span>
             <span className="bar bar-ok mt-1" aria-hidden="true"><span style={{ width: `${Math.round(share * 100)}%` }} /></span>
             <span className="eyebrow phone:hidden num">{proofread} מתוך {pages.filter((p) => p.recognized).length} עמודים הוגהו עד הסוף</span>
           </div>
           <div className="grid content-start gap-1 border border-line bg-surface px-4 py-3.5 phone:px-2.5 phone:py-2.5">
-            <span className="eyebrow phone:text-[12px] phone:leading-4">שגיאות באותיות<span className="phone:hidden">, בעמודי הבדיקה</span></span>
+            <span className="eyebrow phone:text-[14px] phone:leading-5">שגיאות באותיות<span className="phone:hidden">, בעמודי הבדיקה</span></span>
             {active?.after ? (
               <>
                 <span className="num font-text text-[30px] leading-9 phone:text-[22px] phone:leading-7">{pct(active.after.cer)}</span>
@@ -110,7 +110,7 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
             <a className="link w-fit text-[15px] phone:hidden" href={`/m/${slug}/errors`}>איפה המודל טועה, אות אחרי אות</a>
           </div>
           <div className="grid content-start gap-1 border border-line bg-surface px-4 py-3.5 phone:px-2.5 phone:py-2.5">
-            <span className="eyebrow phone:text-[12px] phone:leading-4">סימון ספק</span>
+            <span className="eyebrow phone:text-[14px] phone:leading-5">סימון ספק</span>
             {doubtStats && doubtStats.wrong > 0 ? (
               <>
                 <span className="num font-text text-[30px] leading-9 phone:text-[22px] phone:leading-7">{Math.round((100 * doubtStats.wrong_marked) / doubtStats.wrong)}%</span>

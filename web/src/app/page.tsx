@@ -50,8 +50,8 @@ function modelLabel(r: Row): string {
   return "מודל הבסיס";
 }
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
-  const { deleted } = await searchParams;
+export default async function Home({ searchParams }: { searchParams: Promise<{ deleted?: string; new?: string; train?: string }> }) {
+  const { deleted, new: openNew, train: openTrain } = await searchParams;
   const user = await currentUser();
   if (!user) return <SignInAgain />;
   const saved = (await cookies()).get(MS_VIEW_COOKIE)?.value;
@@ -67,15 +67,20 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
   const prog = await Promise.all(rows.map((r) => progress(r.slug)));
   return (
     <>
-      <TopBar user={user} />
+      {/* On a phone the screen's actions are under ⋮ (DESIGN.md); each opens its form here. */}
+      <TopBar user={user} menu={<>
+        <Link href="/?new=1" className="btn">כתב יד חדש</Link>
+        {user.role === "admin" && <Link href="/?train=1" className="btn">שפר את כל המודלים</Link>}
+        <Link href="/quick" className="btn">תעתוק מהיר</Link>
+      </>} />
       <FreshOnReturn id="home" />
       <main className="gutter max-w-[1180px] py-8 phone:py-5">
         <ContinueCard />
         <div className="mb-6 flex flex-wrap items-center gap-4">
           <h1 className="title m-0 flex-1">כתבי היד</h1>
           <Link href="/quick" className="btn phone:hidden">תעתוק מהיר</Link>
-          {user.role === "admin" && <TrainAll />}
-          <NewManuscript />
+          {user.role === "admin" && <span className={openTrain ? "" : "phone:hidden"}><TrainAll startOpen={openTrain === "1"} /></span>}
+          <span className={openNew ? "phone:w-full" : "phone:hidden"}><NewManuscript startOpen={openNew === "1"} /></span>
         </div>
         {deleted && (
           <p className="mb-4 border border-line bg-surface px-4 py-3" role="status">
@@ -92,7 +97,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
         )}
         {rows.length > 0 && (
           <div className="mb-2.5 flex items-center gap-3">
-            <span className="flex-1 text-[13px] font-semibold text-muted">כל כתבי היד · <span className="num">{rows.length}</span></span>
+            <span className="eyebrow flex-1 font-semibold">כל כתבי היד · <span className="num">{rows.length}</span></span>
             <MsViewSwitch initial={view} listId="mslist" />
           </div>
         )}
@@ -115,9 +120,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
                     <Link href={`/m/${r.slug}`} className="mscard-link font-text font-medium text-ink no-underline">{r.name ?? r.slug}</Link>
                     <ManuscriptMenu slug={r.slug} name={r.name ?? r.slug} pages={r.pages} isAdmin={user.role === "admin"} />
                   </div>
-                  <span className="mscard-meta eyebrow num text-[13.5px]">{r.pages === 1 ? "עמוד אחד" : `${r.pages} עמודים`} · {modelLabel(r)}</span>
+                  <span className="mscard-meta eyebrow num">{r.pages === 1 ? "עמוד אחד" : `${r.pages} עמודים`} · {modelLabel(r)}</span>
                   {p && p.offPages.length > 0 && (
-                    <Link href={`/m/${r.slug}`} className="mscard-alert relative z-[1] text-[13.5px] font-medium text-danger no-underline"
+                    <Link href={`/m/${r.slug}`} className="mscard-alert relative z-[1] text-[15px] font-medium text-danger no-underline"
                           title="בעמודים האלה כמה שורות קיבלו טקסט של שורה אחרת: השיבוץ של התעתוק כנראה זז">
                       שיבוץ התעתוק חשוד {p.offPages.length === 1 ? `בעמוד ${p.offPages[0]}` : `ב-${p.offPages.length} עמודים`}
                     </Link>
@@ -125,7 +130,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
                   {p && p.lines > 0 && (
                     <span className="mscard-bar bar bar-ok" aria-hidden="true"><span style={{ width: `${share}%` }} /></span>
                   )}
-                  <span className="mscard-foot text-[13px] text-muted">
+                  <span className="mscard-foot text-[15px] text-muted">
                     <span className="num">{p && p.lines > 0 ? `${p.approved} / ${p.lines} שורות` : ""}</span>
                     <span className={st.cls}>{st.text}</span>
                   </span>
