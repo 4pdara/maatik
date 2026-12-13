@@ -54,6 +54,8 @@ def run(manuscript: str, word: str, only_file: bool = False) -> dict:
     volume.reload()
     lexicon = doubt.load_lexicon(DATA / "lexicon" / "sefaria-forms.tsv.gz")
     splitter = J.SplitIndex(lexicon, min_count=J.JOINED["part_min_count"])
+    from maatik_engine import suggest
+    index = suggest.LexiconIndex(lexicon)
     lm = doubt.LanguageModel(MODELS / "berel", threads=int(CPU))
 
     def own_of(ms_dir: Path) -> Counter:
@@ -162,9 +164,12 @@ def run(manuscript: str, word: str, only_file: bool = False) -> dict:
                 marked = bool(marks and marks[i].get("level"))
                 j = doubt.joined_check(lm, hw, i, f, prev, nxt, splitter, lexicon, own, marked)
                 if j:
+                    now = "joined"
+                    if marked:
+                        alt = doubt.alternatives_for(lm, hw, i, f, prev, nxt, index, own, 3)
+                        now = "first" if doubt.place_split(lm, hw, i, f, prev, nxt, alt, j)[0] == j["split"] else "second"
                     found.append({"page": pg, "line": n, "word": f, "split": j["split"],
-                                  "was": (marks[i].get("level") if marks else "nomarks"),
-                                  "now": "joined" if not marked else ("first" if j["mark"] else "last")})
+                                  "was": (marks[i].get("level") if marks else "nomarks"), "now": now})
     secs = time.time() - t0
     usd = round(secs * (CPU * USD_PER_CORE_SEC + MEMORY_MIB / 1024 * USD_PER_GIB_SEC), 4)
     runs = DATA / "checks" / "runs.jsonl"

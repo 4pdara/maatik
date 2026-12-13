@@ -46,3 +46,14 @@ def test_page_doubt_marks_a_joined_word_and_offers_the_two_words(monkeypatch):
     # In the manuscript's approved lines as one word: left alone.
     marks = doubt.page_doubt(page, FakeLM(), LEX, None, splitter=idx, own={"ארבעמאות": 2})
     assert "joined" not in marks["a"][1]
+
+
+def test_place_split_first_only_when_it_fits_as_well_as_the_best_word(monkeypatch):
+    from maatik_engine import doubt
+
+    j = {"split": "כי סובר", "mark": True, "dist": 1}
+    monkeypatch.setattr(doubt, "candidate_scores", lambda lm, words, i, cands, prev, nxt: [-2.0, -6.0])
+    assert doubt.place_split(None, ["כיסובר"], 0, "כיסובר", "", "", ["כיסוי", "כיסוף"], j) == ["כיסוי", "כי סובר", "כיסוף"]
+    monkeypatch.setattr(doubt, "candidate_scores", lambda lm, words, i, cands, prev, nxt: [-6.0, -2.0])
+    assert doubt.place_split(None, ["כיסובר"], 0, "כיסובר", "", "", ["כיסוי", "כיסוף"], j) == ["כי סובר", "כיסוי", "כיסוף"]
+    assert doubt.place_split(None, ["כיסובר"], 0, "כיסובר", "", "", [], j) == ["כי סובר"]

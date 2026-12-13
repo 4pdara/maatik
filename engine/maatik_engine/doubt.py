@@ -277,10 +277,26 @@ def joined_check(lm: LanguageModel, words: list[str], i: int, word: str, prev: s
     if marked:
         if margin < T["offer_margin"]:
             return None
-        return {"split": rows[best - 1][0], "mark": True}
+        return {"split": rows[best - 1][0], "mark": True, "dist": rows[best - 1][2]}
     if margin < T["mark_margin"]:
         return None
-    return {"split": rows[best - 1][0], "mark": True}
+    return {"split": rows[best - 1][0], "mark": True, "dist": rows[best - 1][2]}
+
+
+def place_split(lm: LanguageModel, words: list[str], i: int, word: str, prev: str, nxt: str,
+                alt: list[str], j: dict, n: int = 3) -> list[str]:
+    """The readings to offer for a word already marked, with the two words of joined_check among
+    them: first when they fit at least as well as the best single word (the same ranking as
+    alternatives_for: the language model less one per letter changed), second otherwise."""
+    from .suggest import letter_distance
+
+    alt = [a for a in alt if a != j["split"]]
+    if not alt:
+        return [j["split"]]
+    sc = candidate_scores(lm, words, i, [alt[0], j["split"]], prev, nxt)
+    if sc[1] - j.get("dist", 0) >= sc[0] - letter_distance(alt[0], word):
+        return [j["split"]] + alt[:n - 1]
+    return [alt[0], j["split"]] + alt[1:n - 1]
 
 
 def page_doubt(page: dict, lm: LanguageModel, lexicon: dict[str, int],
@@ -314,12 +330,11 @@ def page_doubt(page: dict, lm: LanguageModel, lexicon: dict[str, int],
             if splitter is not None and len(f) >= 4:
                 j = joined_check(lm, hw, i, f, prev, nxt, splitter, lexicon, own, bool(mark["level"]))
                 if j:
-                    alt = [a for a in mark.get("alt", []) if a != j["split"]]
                     if not mark["level"]:
                         # Marked only for this: "maybe a space is missing".
                         mark.update(level="check", joined=True, alt=[j["split"]])
                     else:
-                        mark["alt"] = [j["split"]] + alt[:alternatives - 1]
+                        mark["alt"] = place_split(lm, hw, i, f, prev, nxt, mark.get("alt", []), j, alternatives)
             marks.append(mark)
         out[l["id"]] = marks
     return out
