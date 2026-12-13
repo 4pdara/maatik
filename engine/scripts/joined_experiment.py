@@ -102,13 +102,14 @@ def run() -> dict:
                         other_cases.append(case)
 
     # Which can be cut at all (no model yet): exact two forms, or one letter off.
-    def cuts(c, near):
-        return J.splits(c["h"], index, near=near, limit=3)
+    def cuts(c, near, abbrev=True):
+        return J.splits(c["h"], index, near=near, abbrev=abbrev, limit=3)
 
     stats = Counter()
     for c in joined_cases:
         c["exact"] = cuts(c, False)
         c["near"] = c["exact"] or cuts(c, True)
+        c["words_cut"] = cuts(c, False, False)
         stats["joined"] += 1
         stats["joined_only_space"] += J.plain(c["h"]) == J.plain(c["t"].replace(" ", ""))
         stats["joined_exact_cut"] += bool(c["exact"])
@@ -120,10 +121,12 @@ def run() -> dict:
     right_cut = []
     for c in right_cases:
         c["exact"] = cuts(c, False)
+        c["words_cut"] = cuts(c, False, False)
         stats["right"] += 1
         if c["exact"]:
             stats["right_exact_cut"] += 1
             right_cut.append(c)
+        stats["right_words_cut"] += bool(c["words_cut"])
     rng = random.Random(7)
     sample_right = rng.sample(right_cut, min(MAX_RIGHT, len(right_cut)))
     sample_joined = joined_cases[:MAX_JOINED]
@@ -144,8 +147,10 @@ def run() -> dict:
     for c in sample_joined:
         c["w_exact"] = weigh(c, "exact")
         c["w_near"] = weigh(c, "near") if not c["exact"] else c["w_exact"]
+        c["w_words"] = weigh(c, "words_cut")
     for c in sample_right:
         c["w_exact"] = weigh(c, "exact")
+        c["w_words"] = weigh(c, "words_cut")
     t_lm = time.time() - t1
 
     # Per threshold: margin >= T, and the smaller count of the two parts >= C.
@@ -177,6 +182,17 @@ def run() -> dict:
                   "lex": lexicon.get(c["h"], 0)} for c in sample_joined[:60]]
     ex_false = sorted(({"h": c["h"], "w": c["w_exact"]} for c in sample_right if c["w_exact"] and c["w_exact"]["margin"] >= 2.0),
                       key=lambda x: -x["w"]["margin"])[:50]
+    def row(c, truth):
+        w = c.get("w_words")
+        return [c["level"], lexicon.get(c["h"], 0), len(c["h"]),
+                w and w["margin"], w and w["count"], w and (J.plain(w["best"]) == J.plain(c["t"]) if truth else None),
+                c["w_exact"] and c["w_exact"]["margin"]]
+    rows_joined = [row(c, True) for c in sample_joined]
+    rows_right = [row(c, False) for c in sample_right]
+    ex_words_false = sorted(({"h": c["h"], "w": c["w_words"], "lex": lexicon.get(c["h"], 0)} for c in sample_right
+                             if c["w_words"] and c["w_words"]["margin"] >= 2.0), key=lambda x: -x["w"]["margin"])[:60]
+    ex_words_joined = [{"h": c["h"], "t": c["t"], "level": c["level"], "w": c["w_words"], "lex": lexicon.get(c["h"], 0)}
+                       for c in sample_joined if c["w_words"]][:80]
     secs = time.time() - t0
     usd = round(secs * (CPU * USD_PER_CORE_SEC + MEMORY_MIB / 1024 * USD_PER_GIB_SEC), 4)
     runs = DATA / "checks" / "runs.jsonl"
@@ -193,7 +209,8 @@ def run() -> dict:
             "one_word_read_as_two": split_by_engine, "stats": dict(stats), "near_for_flagged": dict(near_flagged),
             "right_cut_total": len(right_cut), "sample_right": len(sample_right), "sample_joined": len(sample_joined),
             "margins_joined_q": q(margins_joined), "margins_right_q": q(margins_right), "table": table,
-            "examples_joined": ex_joined, "examples_false": ex_false,
+            "examples_joined": ex_joined, "examples_false": ex_false, "rows_joined": rows_joined, "rows_right": rows_right,
+            "examples_words_false": ex_words_false, "examples_words_joined": ex_words_joined,
             "seconds": round(secs, 1), "load_seconds": round(t_load, 1), "lm_seconds": round(t_lm, 1), "usd_estimate": usd}
 
 
