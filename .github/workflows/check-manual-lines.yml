@@ -23,5 +23,5 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install modal==1.6.4
+      - run: pip install modal==1.6.4 shapely==2.1.2
       - run: modal run engine/scripts/check_manual_lines.py
