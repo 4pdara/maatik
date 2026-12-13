@@ -234,6 +234,9 @@ def candidate_scores(lm: LanguageModel, words: list[str], i: int, cands: list[st
     return [sum(s) / len(s) if s else -99.0 for s in out]
 
 
+GUESSES = 6  # BEREL's own guesses added to a marked word's candidates (alternatives_for)
+
+
 def fill_guesses(lm: LanguageModel, words: list[str], i: int, prev: str, nxt: str, k: int = 300) -> list[str]:
     """BEREL's own guesses for word `i`: the whole word masked as one token, with the line and
     the lines around, its `k` likeliest tokens that are whole words of letters."""
@@ -263,12 +266,18 @@ def alternatives_for(lm: LanguageModel, words: list[str], i: int, word: str, pre
 
     rows = sg.candidates(word, index, own, limit=12)
     if guesses and lm is not None:
-        have = {r[0] for r in rows}
+        # BEREL's likeliest guesses near the reading, at most GUESSES of them: every candidate
+        # costs a pass of the model per piece, and all the guesses near the reading made the
+        # marking of a manuscript take an hour instead of a minute (13.12.2026).
+        have, added = {r[0] for r in rows}, 0
         for g in fill_guesses(lm, words, i, prev, nxt):
+            if added >= GUESSES:
+                break
             d = sg.letter_distance(word, g)
             if g not in have and d <= 2.0:
                 rows.append((g, index.counts.get(g, 0), d))
                 have.add(g)
+                added += 1
     if len(rows) < 2:
         return []
     lms = candidate_scores(lm, words, i, [w for w, _, _ in rows], prev, nxt)
