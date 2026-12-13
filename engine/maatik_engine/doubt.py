@@ -204,8 +204,7 @@ def joined_check(lm: LanguageModel, words: list[str], i: int, word: str, prev: s
     marked otherwise: only whole words of the lexicon, the joined form rare in the lexicon and not
     in the manuscript's approved lines, and the language model clearly for the two words; then
     {"split": "first second", "mark": True}. For a word already marked: abbreviations and one
-    letter off allowed too, and the two words are offered when the model likes them at least as
-    well as the joined word, first when the model clearly prefers them ({"split": ..., "mark": ...}). The thresholds are
+    letter off allowed too, and the two words are offered first when the model clearly prefers them. The thresholds are
     measured (engine/scripts/joined_experiment.py, JOINED)."""
     from . import joined as J
 
@@ -226,7 +225,7 @@ def joined_check(lm: LanguageModel, words: list[str], i: int, word: str, prev: s
     if marked:
         if margin < T["offer_margin"]:
             return None
-        return {"split": rows[best - 1][0], "mark": margin >= T["mark_margin"]}
+        return {"split": rows[best - 1][0], "mark": True}
     if margin < T["mark_margin"]:
         return None
     return {"split": rows[best - 1][0], "mark": True}
@@ -267,10 +266,8 @@ def page_doubt(page: dict, lm: LanguageModel, lexicon: dict[str, int],
                     if not mark["level"]:
                         # Marked only for this: "maybe a space is missing".
                         mark.update(level="check", joined=True, alt=[j["split"]])
-                    elif j["mark"]:
-                        mark["alt"] = [j["split"]] + alt[:alternatives - 1]
                     else:
-                        mark["alt"] = alt[:alternatives - 1] + [j["split"]]
+                        mark["alt"] = [j["split"]] + alt[:alternatives - 1]
             marks.append(mark)
         out[l["id"]] = marks
     return out

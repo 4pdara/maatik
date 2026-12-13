@@ -22,15 +22,31 @@ from collections import defaultdict
 JOINED = {
     "part_min_count": 20,     # each of the two words at least this common in the lexicon
     "joined_max_count": 50,   # a joined form more common than this is left alone, unless marked
-    "mark_margin": 4.0,       # the model's preference for the two words, to mark the word / offer them first
-    "offer_margin": 2.0,      # for a word marked anyway: to offer the two words (last)
+    "mark_margin": 4.0,       # the model's preference for the two words, to mark the word
+    "offer_margin": 4.0,      # for a word marked anyway: to offer the two words (first)
 }
 
-# Two-letter words that stand alone; for a word not marked otherwise, a two-letter part must be
-# one of these (otherwise "ובשברים" is offered as "וב שברים": prefixes are two-letter forms too).
+# Two-letter words that stand alone; a two-letter part must be one of these (otherwise "ובשברים"
+# is offered as "וב שברים": prefixes are two-letter forms too). LEFT_NOT: not as the first word,
+# they are mostly two prefixes ("להירבה" is not "לה ירבה").
 SHORT_WORDS = {"של", "על", "כי", "לא", "כל", "מה", "אל", "זה", "הם", "הן", "גם", "אם", "כן", "יש", "לו",
                "לה", "בו", "בה", "רע", "די", "כד", "לי", "עד", "אך", "את", "או", "מי", "זו", "לך", "בי",
-               "פה", "שם", "אז", "נא", "מן", "דע", "חי", "בן", "בת", "אב", "אח", "יד", "דם", "עם", "רב", "טוב"}
+               "פה", "שם", "אז", "נא", "מן", "דע", "חי", "בן", "בת", "אב", "אח", "יד", "דם", "עם", "רב"}
+LEFT_NOT = {"לה", "בה", "לך", "לי", "בי", "בו", "לו", "מה"}
+
+
+def abbreviation(w: str) -> bool:
+    return any(c in "\"'" for c in w)
+
+
+def good_part(w: str, first: bool) -> bool:
+    """A part a split may have: a whole word (two letters only for the short words), or an
+    abbreviation of three letters or more with gershayim (לפ"ק, not ע"ש or וכ')."""
+    if abbreviation(w):
+        return '"' in w and letters(w) >= 3
+    if letters(w) == 2:
+        return w in SHORT_WORDS and not (first and w in LEFT_NOT)
+    return True
 
 FINAL = {"כ": "ך", "מ": "ם", "נ": "ן", "פ": "ף", "צ": "ץ"}
 MEDIAL = {v: k for k, v in FINAL.items()}
@@ -125,7 +141,9 @@ def splits(word: str, index: SplitIndex, *, near: bool = False, abbrev: bool = T
         a, b = w[:pos[cut]], w[pos[cut]:]
         if letters(a) < 2 or letters(b) < 2:
             continue
-        if not abbrev and any(letters(p) == 2 and with_final(p) not in SHORT_WORDS for p in (a, b)):
+        if letters(a) == 2 and (with_final(a) not in SHORT_WORDS or with_final(a) in LEFT_NOT):
+            continue
+        if letters(b) == 2 and b not in SHORT_WORDS:
             continue
         ea, eb = index.exact(with_final(a), abbrev), index.exact(b, abbrev)
         found = []
@@ -137,6 +155,8 @@ def splits(word: str, index: SplitIndex, *, near: bool = False, abbrev: bool = T
             if na and nb and na[2] + nb[2] <= 1.0:
                 found.append((na[0], nb[0], min(na[1], nb[1]), na[2] + nb[2]))
         for x, y, c, d in found:
+            if not (good_part(x, True) and good_part(y, False)):
+                continue
             text = f"{x} {y}"
             if text not in out or (d, -c) < (out[text][1], -out[text][0]):
                 out[text] = (c, d)
