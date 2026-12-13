@@ -419,7 +419,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       baseline: fit(geo.baseline), boundary: fit(geo.boundary), text: "", words: [], engine_text: "",
       llm: null, source: "manual", status: "pending", model_version: null,
     };
-    change([...lines, line]);
+    // Put where its place on the page puts it: inside a window or a column, not just after
+    // the line that happened to be selected (Birdugo p10, 13.12.2026).
+    change(placedByColumns(lines, [...lines, line], [line.id]));
     setDrawing(null);
     setActiveId(line.id);
     focusField();

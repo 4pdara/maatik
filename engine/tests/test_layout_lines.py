@@ -10,10 +10,11 @@ def _line(lid, x0, x1, y, order):
 def test_reading_order_puts_right_column_first_and_renumbers():
     # Top to bottom (Kraken's order) interleaves the two columns.
     lines = [_line("full1", 100, 900, 100, 0), _line("R1", 520, 900, 200, 1), _line("L1", 100, 480, 205, 2),
-             _line("R2", 520, 900, 240, 3), _line("L2", 100, 480, 245, 4), _line("full2", 100, 900, 340, 5)]
+             _line("R2", 520, 900, 240, 3), _line("L2", 100, 480, 245, 4), _line("R3", 520, 900, 280, 5),
+             _line("L3", 100, 480, 285, 6), _line("full2", 100, 900, 340, 7)]
     out = reading_order(lines)
-    assert [l["id"] for l in out] == ["full1", "R1", "R2", "L1", "L2", "full2"]
-    assert [l["order"] for l in out] == list(range(6))
+    assert [l["id"] for l in out] == ["full1", "R1", "R2", "R3", "L1", "L2", "L3", "full2"]
+    assert [l["order"] for l in out] == list(range(8))
 
 
 def _manual(**kw):

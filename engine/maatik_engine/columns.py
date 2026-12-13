@@ -21,7 +21,8 @@ def _box(l: dict) -> tuple[float, float, float, float]:
 
 
 def kinds(lines: list[dict]) -> dict[str, str]:
-    """full / R / L for each line, as layout.column_order decides."""
+    """full / R / L for each line by width and side (the rule layout.column_order used before
+    13.12.2026; still how a gap between columns and lines across it are found here)."""
     if not lines:
         return {}
     boxes = {l["id"]: _box(l) for l in lines}
