@@ -772,7 +772,8 @@ def rescore_doubt(slugs: list[str] | None = None, started_by: str | None = None)
                                 changed = True
                 # the thresholds may have moved too: every mark gets its level again
                 for m in ms:
-                    lv = doubt.level(m["s"])
+                    # a word marked only as two words read as one (joined) stays marked
+                    lv = doubt.level(m["s"]) or ("check" if m.get("joined") else None)
                     if lv != m["level"]:
                         m["level"] = lv
                         changed = True
