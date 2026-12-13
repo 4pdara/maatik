@@ -4,16 +4,17 @@ name: lexicon-extra
 # (engine/scripts/build_extra_lexicon.py; adds files, a few cents). measure: read-only, false
 # alarms of the doubt marks with and without them (engine/scripts/lexicon_experiment.py). rescore:
 # the deployed engine gives the stored doubt marks of every manuscript the new counts and thresholds.
+# smoke: read-only calls to the live dictionary API (nothing is written).
 
 on:
   workflow_dispatch:
     inputs:
       step:
-        description: build, measure or rescore
+        description: build, measure, rescore or smoke
         required: true
         default: measure
         type: choice
-        options: [build, measure, rescore]
+        options: [build, measure, rescore, smoke]
       only:
         description: "build: sources, comma separated (empty: all)"
         required: false
@@ -46,4 +47,25 @@ jobs:
           import json, modal
           r = modal.Function.from_name("maatik-engine", "rescore_doubt").remote(started_by="lexicon-extra workflow")
           print(json.dumps(r, ensure_ascii=False, indent=1))
+          PY
+      - if: inputs.step == 'smoke'
+        run: |
+          pip install requests==2.32.5
+          python - <<'PY'
+          import os, modal, requests
+          from maatik_engine.auth import derive_api_token
+          base = modal.Function.from_name("maatik-engine", "api").get_web_url().rstrip("/")
+          h = {"Authorization": "Bearer " + derive_api_token(os.environ["MODAL_TOKEN_SECRET"]), "x-maatik-user": "maatikcheck"}
+          r = requests.get(base + "/v1/dictionary", headers=h, timeout=120); r.raise_for_status(); d = r.json()
+          print("GET /v1/dictionary:", r.status_code, "words:", len(d["words"]), "sources:", {k: (v or {}).get("forms") for k, v in d["sources"].items()})
+          r = requests.post(base + "/v1/dictionary", headers=h, json={"word": "שתי מילים"}, timeout=60)
+          print("POST two words:", r.status_code, r.json().get("detail")); assert r.status_code == 422
+          r = requests.post(base + "/v1/dictionary", headers={"Authorization": h["Authorization"]}, json={"word": "שלום"}, timeout=60)
+          print("POST without a user:", r.status_code); assert r.status_code == 403
+          ms = requests.get(base + "/v1/manuscripts", headers=h, timeout=120).json()
+          ms = ms if isinstance(ms, list) else ms.get("manuscripts", [])
+          slug = next(m["slug"] for m in ms if m.get("pages"))
+          p = requests.get(f"{base}/v1/manuscripts/{slug}/pages/1", headers=h, timeout=120); p.raise_for_status(); p = p.json()
+          print("page 1 of one manuscript: known_words" , "present" if "known_words" in p else "MISSING", len(p.get("known_words", [])))
+          assert "known_words" in p
           PY
