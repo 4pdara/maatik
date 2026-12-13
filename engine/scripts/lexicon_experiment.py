@@ -65,7 +65,11 @@ def run() -> dict:
                     fo = doubt.form(h)
                     rows.append((ms.name[-4:], mk["s"], t == h, fo, own.get(fo, 0)))
 
-    def variant(use_own: bool, extras: list[str], min_extra: int = 1) -> dict:
+    def variant(use_own: bool, extras: list[str], min_extra: int = 1, k: float = 0.0, quote_k: float = 0.0) -> dict:
+        """k: a heavier weight on how common the word is (score minus k * log of its count);
+        quote_k: the same, only for words with a quote sign (abbreviations)."""
+        import math
+
         r = Counter()
         for _, s, ok, fo, own in rows:
             old = sef.get(fo, 0)
@@ -73,7 +77,10 @@ def run() -> dict:
             for e in extras:
                 c = extra[e].get(fo, 0)
                 new += c if c >= min_extra else 0
-            lv = doubt.level(doubt.lexicon_shift(s, old, new))
+            s2 = doubt.lexicon_shift(s, old, new) - k * math.log1p(new)
+            if quote_k and ('"' in fo or "'" in fo):
+                s2 -= quote_k * math.log1p(new)
+            lv = doubt.level(s2)
             key = "correct" if ok else "wrong"
             r[key] += 1
             r[f"{key}_marked"] += lv is not None
@@ -90,6 +97,20 @@ def run() -> dict:
     V["+all extras +own"] = variant(True, list(extra))
     V["+all extras(>=2) +own"] = variant(True, list(extra), 2)
     V["+all extras(>=3) +own"] = variant(True, list(extra), 3)
+    for k in (0.05, 0.1, 0.15, 0.2, 0.3, 0.5):
+        V[f"+all extras +own, k={k}"] = variant(True, list(extra), 1, k)
+    for qk in (0.1, 0.2, 0.3, 0.5):
+        V[f"+all extras +own, quote_k={qk}"] = variant(True, list(extra), 1, 0.0, qk)
+    # Today's marks by kind of word: (quote sign?, Sefaria count bucket) -> correct/wrong, marked.
+    import math
+    tab = Counter()
+    for _, s, ok, fo, _ in rows:
+        c = sef.get(fo, 0)
+        b = "0" if c == 0 else "1-9" if c < 10 else "10-999" if c < 1000 else "1000-99999" if c < 100000 else "100000+"
+        q = "quote" if ('"' in fo or "'" in fo) else "plain"
+        lv = doubt.level(s)
+        tab[f"{q} {b} {'correct' if ok else 'wrong'} {'marked' if lv else 'clear'}"] += 1
+    out["by_kind_today"] = dict(sorted(tab.items()))
     # Why today's false alarms are marked: not in the lexicon at all, or in it (the other signals).
     fa = [(s, fo) for _, s, ok, fo, _ in rows if ok and doubt.level(s)]
     out["false_alarms_today"] = {"total": len(fa), "not_in_sefaria": sum(sef.get(fo, 0) == 0 for _, fo in fa),
