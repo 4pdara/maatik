@@ -1,0 +1,32 @@
+name: apply-reading-order
+
+# Put existing pages in the current reading order; pages where approved lines would move are
+# only listed (engine/scripts/apply_reading_order.py).
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        type: boolean
+        default: true
+      slug:
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/apply_reading_order.py ${{ inputs.dry_run && '--dry-run' || '' }} ${{ inputs.slug && format('--slug {0}', inputs.slug) || '' }}
