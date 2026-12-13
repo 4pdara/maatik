@@ -28,6 +28,8 @@ export interface Line {
   /** From the transcription, not sure on its own but between two lines whose split is sure:
    *  "likely right", for a quick look and approval together. */
   likely?: boolean;
+  /** Corrections made by the AI review (or taken from it by the owner), with the words they replaced. */
+  ai_fixes?: { from: string; to: string; kind: string; at: string; by: string }[];
   /** The split of the transcription gave this line text very far from what the engine read
    *  (another line's text), so it was held back: the line shows what the engine read. */
   unplaced?: boolean;

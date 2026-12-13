@@ -23,7 +23,7 @@ from pathlib import Path
 KINDS = ("login", "active", "save", "train_start", "recognize_all", "upload", "create_manuscript", "transcription_import",
          "page_delete", "page_restore", "reread_line", "invite_create", "invite_used", "manuscript_delete",
          "transcription_realign", "transcription_page", "pages_renumber", "transcription_mark", "read_sideways",
-         "assistant")
+         "assistant", "ai_review", "ai_review_decide")
 
 
 def save_diff(old_lines: list[dict], new_lines: list[dict]) -> dict:

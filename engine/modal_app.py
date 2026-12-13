@@ -1235,6 +1235,83 @@ def assistant_ask(slug: str, page: int, question: str, asked_by: str | None = No
     return {**out, "error": error} if error else {**out, **reply}
 
 
+def _review_dir(slug: str) -> Path:
+    return _ms_dir(slug) / "reviews"
+
+
+@app.function(image=assistant_image, volumes={DATA.as_posix(): volume},
+              secrets=[modal.Secret.from_name(ASSISTANT_SECRET_NAME)], cpu=1.0, memory=2048, timeout=600)
+def review_page(slug: str, page: int, asked_by: str | None = None) -> dict:
+    """AI review of one page (maatik_engine/review.py): Claude checks every line against the
+    scan; corrections that only move a space or add quote marks are applied to lines not yet
+    approved, every other one is offered. The review is kept in reviews/NNNN.json. Counts in
+    the assistant's monthly cap and usage log."""
+    import copy
+    import os
+
+    from maatik_engine import assistant as asst
+    from maatik_engine import review as rv
+
+    volume.reload()
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        return {"error": "לא הוגדר מפתח של Claude למנוע."}
+    spent = asst.month_spent(ASSISTANT_USAGE)
+    if spent >= asst.CAP_USD:
+        return {"error": f"הגעת לתקרה החודשית של Claude ({asst.CAP_USD:.0f}$). אפשר להמשיך בתחילת החודש הבא.",
+                "month_usd": spent, "cap_usd": asst.CAP_USD}
+    path = _page_dir(slug) / f"{page:04d}.json"
+    pg = _read_json(path)
+    if pg is None:
+        return {"error": "העמוד עוד לא זוהה."}
+    t0 = time.monotonic()
+    error, review = None, None
+    try:
+        review, _ = rv.run(copy.deepcopy(pg), _page_dir(slug) / pg["image"]["file"], asked_by)
+    except Exception as e:  # noqa: BLE001 - a Hebrew message for the owner
+        error = str(e) if isinstance(e, RuntimeError) else f"הבדיקה נכשלה: {type(e).__name__}"
+    usd = (review or {}).get("usd", 0.0)
+    row = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "kind": "review", "slug": slug, "page": page,
+           "by": asked_by, "seconds": round(time.monotonic() - t0, 1), "usd": usd,
+           "input_tokens": (review or {}).get("input_tokens"), "output_tokens": (review or {}).get("output_tokens"),
+           "model": rv.MODEL, "error": error}
+    ASSISTANT_USAGE.parent.mkdir(parents=True, exist_ok=True)
+    with ASSISTANT_USAGE.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    _log_run(slug, row)
+    if error:
+        volume.commit()
+        return {"error": error, "usd": usd, "month_usd": round(spent + usd, 4), "cap_usd": asst.CAP_USD}
+    # Apply the mechanical corrections to the page as it is now (the editor may have saved
+    # while Claude was reading): a correction whose words are gone is only offered.
+    volume.reload()
+    cur = _read_json(path) or pg
+    by_id = {l["id"]: l for l in cur["lines"]}
+    changed = False
+    for it in review["items"]:
+        if it["status"] != "applied":
+            continue
+        l = by_id.get(it["line_id"])
+        new = rv.replace_once(l.get("text") or "", it["from"], it["to"]) if l and l.get("status") != "approved" else None
+        if new is None:
+            it["status"] = "suggested"
+            continue
+        l["text"] = new
+        l.setdefault("ai_fixes", []).append({"from": it["from"], "to": it["to"], "kind": it["kind"], "at": review["at"], "by": "ai"})
+        changed = True
+    if changed:
+        cur["revision"] += 1
+        _write_json(path, cur)
+    review["revision"] = cur["revision"]
+    d = _review_dir(slug)
+    d.mkdir(parents=True, exist_ok=True)
+    old = d / f"{page:04d}.json"
+    if old.exists():
+        old.rename(d / f"{page:04d}-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S')}.json")
+    _write_json(old, review)
+    volume.commit()
+    return {"review": review, "usd": usd, "month_usd": round(spent + usd, 4), "cap_usd": asst.CAP_USD}
+
+
 @app.function(
     volumes={DATA.as_posix(): volume},
     secrets=[modal.Secret.from_name(API_SECRET_NAME, required_keys=["MAATIK_API_TOKEN"])],
@@ -2836,6 +2913,63 @@ def api():
         if conv is None:
             raise HTTPException(status_code=404, detail="השיחה לא נמצאה.")
         return conv
+
+    @web.post("/v1/manuscripts/{slug}/pages/{page}/review")
+    def start_review(slug: str, page: int, request: Request):
+        """AI review of this page (owner only). A job: {review, usd, month_usd, cap_usd} or {error}."""
+        from maatik_engine import assistant as asst
+
+        check(slug, page)
+        fresh(0)
+        name = require_admin(request, load_users())
+        if not (_page_dir(slug) / f"{page:04d}.json").exists():
+            raise HTTPException(status_code=404, detail="העמוד עוד לא זוהה.")
+        if asst.month_spent(ASSISTANT_USAGE) >= asst.CAP_USD:
+            raise HTTPException(status_code=409, detail=f"הגעת לתקרה החודשית של Claude ({asst.CAP_USD:.0f}$).")
+        call = review_page.spawn(slug, page, name)
+        log(request, "ai_review", slug=slug, page=page)
+        return {"job_id": call.object_id}
+
+    @web.get("/v1/manuscripts/{slug}/pages/{page}/review")
+    def get_review(slug: str, page: int):
+        """The last AI review of this page, or 404."""
+        check(slug, page)
+        fresh()
+        rv_ = _read_json(_review_dir(slug) / f"{page:04d}.json")
+        if rv_ is None:
+            raise HTTPException(status_code=404, detail="no review yet")
+        return rv_
+
+    @web.post("/v1/manuscripts/{slug}/pages/{page}/review/decide")
+    async def decide_review(slug: str, page: int, request: Request):
+        """The owner's choices on the last review. Body: {"revision": n, "accept": [ids],
+        "reject": [ids]}. Returns {page_json, review, result}."""
+        from maatik_engine import review as rv
+
+        check(slug, page)
+        fresh(0)
+        name = require_admin(request, load_users())
+        body = await request.json()
+        path = _page_dir(slug) / f"{page:04d}.json"
+        pg = _read_json(path)
+        rev_path = _review_dir(slug) / f"{page:04d}.json"
+        review = _read_json(rev_path)
+        if pg is None or review is None:
+            raise HTTPException(status_code=404, detail="no page or no review")
+        if body.get("revision") != pg["revision"]:
+            raise HTTPException(status_code=409, detail={"message": "page changed since you loaded it", "revision": pg["revision"]})
+        accept = [str(x) for x in body.get("accept") or []]
+        reject = [str(x) for x in body.get("reject") or []]
+        result = rv.decide(review, pg, accept, reject, name)
+        if result["accepted"] or result["undone"]:
+            pg["revision"] += 1
+            _write_json(path, pg)
+        review["revision"] = pg["revision"]
+        _write_json(rev_path, review)
+        log(request, "ai_review_decide", slug=slug, page=page, accepted=result["accepted"], undone=result["undone"],
+            rejected=result["rejected"])
+        volume.commit()
+        return {"page_json": pg, "review": review, "result": result}
 
     @web.get("/v1/assistant/usage")
     def assistant_usage(days: int = 30):

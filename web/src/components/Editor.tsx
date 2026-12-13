@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ListChecks, ScanLine, Sparkles, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, BookPlus, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
+import { ListChecks, ScanLine, ScanSearch, Sparkles, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, BookPlus, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { PAGE_OFF_LINES, PAGE_OFF_SHARE, suspectPlacement } from "@/lib/placement";
 import { addToDictionary, cutAndReadLines, EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, recognizePage, rereadLineBox, savePage, waitForJob, type AssistantAction } from "@/lib/api";
 import { hasTwoColumns, addArea, clampPoint, columnGaps, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
@@ -18,6 +18,7 @@ import { LAST_KEY } from "./MobileNav";
 import { Sheet } from "./MobileMenu";
 import { Modal } from "./Modal";
 import { AssistantDialog } from "./Assistant";
+import { ReviewDialog } from "./ReviewDialog";
 import { SearchDialog } from "./SearchDialog";
 import { TopBar, type BarUser } from "./TopBar";
 import { TrainButton } from "./TrainButton";
@@ -594,6 +595,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
    *  engine reads the area turned and adds margin lines (nothing else on the page changes). */
   const [sidewaysBusy, setSidewaysBusy] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const isAdmin = user?.role === "admin";
   async function readSidewaysNow() {
     if (sidewaysBusy) return;
@@ -1329,6 +1331,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 ...(likelyIds.length ? [{ label: `בחר את השורות ש"כנראה נכונות" (${likelyIds.length})`, icon: <ListChecks {...ICON} />,
                   onClick: () => { setPicking(true); setPicked(new Set(likelyIds)); }, hint: "שורות מהתעתוק שנמצאות בין שתי שורות ודאיות" }] : []),
                 "sep",
+                ...(isAdmin ? [{ label: "בדיקת AI לעמוד: טבלת תיקונים", icon: <ScanSearch {...ICON} />, onClick: () => setReviewOpen(true),
+                  hint: "Claude בודק כל שורה מול הסריקה; תיקונים ברורים נכנסים, השאר הצעות לאישור" }] : []),
                 ...(isAdmin ? [{ label: "שאל את העוזר על העמוד", icon: <Sparkles {...ICON} />, onClick: () => setAssistantOpen(true),
                   hint: "Claude מסתכל על העמוד ועל קובץ התעתוק, מסביר מה הבעיה ומציע פעולות שמבצעים בלחיצה." }, "sep" as const] : []),
                 { label: "סדר את השורות", icon: <ListOrdered {...ICON} />, onClick: () => startOrder(null), hint: "לוחצים על השורות לפי סדר הקריאה הנכון" },
@@ -1412,6 +1416,11 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                       beforeReplace={flush}
                       afterReplace={async (revs) => { if (String(pageNo) in revs) await reload(); }}
                       onPickHere={(id) => { setSearchOpen(null); setActiveId(id); lastEdited.current = null; focusField(); }} />
+      )}
+{reviewOpen && (
+        <ReviewDialog slug={slug} pageNo={pageNo} lines={lines} onClose={() => setReviewOpen(false)}
+                      beforeRun={flush} afterChange={reload}
+                      onPickLine={(n) => { const l = lines[n - 1]; if (l) pickLine(l.id); }} />
       )}
 {assistantOpen && (
         <AssistantDialog slug={slug} pageNo={pageNo} onClose={() => setAssistantOpen(false)}

@@ -174,3 +174,21 @@ export const removeFromDictionary = (word: string) =>
   call<{ word: string; count: number }>("v1/dictionary/remove", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ word }),
   });
+
+/** AI review of a page (engine/maatik_engine/review.py). */
+export type ReviewItem = {
+  id: string; line_id: string; line_no: number | null; from: string; to: string; kind: string; kind_label: string;
+  why: string; mechanical: boolean; status: "applied" | "suggested" | "accepted" | "rejected"; approved_line: boolean;
+};
+export type Review = {
+  at: string; by: string | null; model: string; bands: number; errors: string[]; usd: number; revision: number;
+  items: ReviewItem[]; lines: { line_no: number; id: string; text: string; engine_text: string; status: string }[];
+};
+export const startReview = (slug: string, page: number) =>
+  call<{ job_id: string }>(`v1/manuscripts/${slug}/pages/${page}/review`, { method: "POST" });
+export const getReview = (slug: string, page: number) => call<Review>(`v1/manuscripts/${slug}/pages/${page}/review`);
+export const decideReview = (slug: string, page: number, revision: number, accept: string[], reject: string[]) =>
+  call<{ page_json: Page; review: Review; result: { accepted: number; undone: number; rejected: number; missing: string[] } }>(
+    `v1/manuscripts/${slug}/pages/${page}/review/decide`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision, accept, reject }),
+    });
