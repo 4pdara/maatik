@@ -1,0 +1,36 @@
+name: export-layout
+
+# Read-only: every manuscript's page JSONs (scans only if asked), printed to the log, for work
+# on the reading order of the lines (the owner's decision, 09.12.2026: the manuscripts are in
+# the public domain). engine/scripts/export_layout.py.
+
+on:
+  workflow_dispatch:
+    inputs:
+      slugs:
+        description: "manuscript slugs, comma-separated (empty: all)"
+        default: ""
+      thumbs:
+        description: "long side of every page's scan, 0 for none"
+        default: "0"
+      pages:
+        description: "pages whose scan to include (long side 1600), slug:page comma-separated"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/export_layout.py --slugs "${{ inputs.slugs }}" --thumbs "${{ inputs.thumbs }}" --pages "${{ inputs.pages }}"
