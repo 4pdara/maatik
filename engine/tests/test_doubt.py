@@ -36,7 +36,9 @@ def test_page_doubt_marks_the_garbled_word_and_skips_hand_drawn_lines():
     ]}
     marks = doubt.page_doubt(page, FakeLM(), {"יום": 90_000}, {"a": "יום הכפורים"})
     assert set(marks) == {"a"}
-    assert marks["a"][0]["level"] is None and marks["a"][1]["level"] == "high"
+    # marked; red or yellow follows the weights fitted on the approved lines (doubt_weights.py)
+    assert marks["a"][0]["level"] is None and marks["a"][1]["level"] in ("high", "check")
+    assert marks["a"][1]["s"] > marks["a"][0]["s"] + 3
 
 
 def test_lexicon_shift_is_exact():
