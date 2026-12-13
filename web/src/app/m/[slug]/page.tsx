@@ -119,11 +119,14 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
                 </span>
               </>
             ) : (
+              <>
+              <span className="num font-text text-[30px] leading-9 text-muted phone:text-[22px] phone:leading-7">—</span>
               <span className="eyebrow phone:hidden num">
                 {doubtStats && doubtStats.pages_with_marks > 0
                   ? `סומנו ${doubtStats.pages_with_marks} מתוך ${pages.filter((p) => p.recognized).length} עמודים. עוד אין שורות מאושרות למדוד בהן.`
                   : "עוד לא סומנו מילים מסופקות בכתב היד הזה."}
               </span>
+              </>
             )}
             <span className="phone:hidden"><DoubtRun slug={slug} pages={pages.filter((p) => p.recognized).length} /></span>
           </div>
