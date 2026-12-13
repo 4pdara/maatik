@@ -15,6 +15,7 @@ Storage: one Modal Volume, mounted at /data:
 
 import json
 import re
+import shutil
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -991,23 +992,32 @@ def transcription_fix(slug: str, targets: list[int], include: list[int], dry_run
     out = {"dry_run": dry_run, "pages": report, "paragraphs": include, "skipped": sorted(new_skip),
            "revisions": {str(n): by_number[n]["revision"] for n in targets}}
     if not dry_run:
-        for r in report:
-            if r["changed"]:
-                pg = by_number[r["page"]]
-                pg["revision"] += 1
-                _write_json(_page_dir(slug) / f"{r['page']:04d}.json", pg)
-                out["revisions"][str(r["page"])] = pg["revision"]
+        # The pages as they were, kept for "undo" (transcription_fix_undo).
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+        backup = _ms_dir(slug) / "backups" / f"fix-{stamp}"
+        backup.mkdir(parents=True, exist_ok=True)
+        changed = [r["page"] for r in report if r["changed"]]
+        for n in changed:
+            shutil.copyfile(_page_dir(slug) / f"{n:04d}.json", backup / f"{n:04d}.json")
+        for n in changed:
+            pg = by_number[n]
+            pg["revision"] += 1
+            _write_json(_page_dir(slug) / f"{n:04d}.json", pg)
+            out["revisions"][str(n)] = pg["revision"]
+        path = _ms_dir(slug) / "reports" / "transcription.json"
+        last = _read_json(path, {}) or {}
         if include:
-            path = _ms_dir(slug) / "reports" / "transcription.json"
-            last = _read_json(path, {}) or {}
             t = last.setdefault("transcription", {})
             t["skipped"] = sorted(new_skip)
             for p in t.get("paragraphs") or []:
                 if p.get("i") in include:
                     p["skipped"] = False
-            last.setdefault("fixes", []).append({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                                                 "by": by, "paragraphs": include, "pages": targets})
-            _write_json(path, last)
+        last.setdefault("fixes", []).append({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                             "by": by, "paragraphs": include, "pages": targets, "backup": backup.name,
+                                             "skipped_before": sorted(skipped),
+                                             "after": {str(n): by_number[n]["revision"] for n in changed}})
+        _write_json(path, last)
+        out["undo"] = backup.name
     seconds = round(time.monotonic() - t0, 1)
     _log_run(slug, {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "kind": "transcription_fix",
                     "by": by, "dry_run": dry_run, "pages": targets, "paragraphs": include,
@@ -1015,6 +1025,43 @@ def transcription_fix(slug: str, targets: list[int], include: list[int], dry_run
                     "estimated_usd": _estimate_usd(seconds, 1.0, 2048)})
     volume.commit()
     return out
+
+
+@app.function(image=image, volumes={DATA.as_posix(): volume}, timeout=120)
+def transcription_fix_undo(slug: str, backup_name: str, by: str | None = None) -> dict:
+    """Undo a whole-file fix: the pages it changed go back to how they were, unless a page was
+    changed again since (that page is left as it is and named), and the list of left-out
+    paragraphs goes back too."""
+    volume.reload()
+    path = _ms_dir(slug) / "reports" / "transcription.json"
+    last = _read_json(path, {}) or {}
+    fix = next((f for f in reversed(last.get("fixes") or []) if f.get("backup") == backup_name), None)
+    backup = _ms_dir(slug) / "backups" / backup_name
+    if fix is None or fix.get("undone") or not backup.is_dir():
+        return {"error": "לא מצאתי את התיקון הזה, או שהוא כבר בוטל."}
+    restored, kept, revisions = [], [], {}
+    for n_s, rev in (fix.get("after") or {}).items():
+        n = int(n_s)
+        cur = _read_json(_page_dir(slug) / f"{n:04d}.json")
+        if cur is None or cur.get("revision") != rev:
+            kept.append(n)
+            continue
+        old = _read_json(backup / f"{n:04d}.json")
+        old["revision"] = rev + 1
+        _write_json(_page_dir(slug) / f"{n:04d}.json", old)
+        restored.append(n)
+        revisions[n_s] = rev + 1
+    if fix.get("paragraphs") and "skipped_before" in fix:
+        t = last.setdefault("transcription", {})
+        t["skipped"] = fix["skipped_before"]
+        for p in t.get("paragraphs") or []:
+            if p.get("i") in fix["paragraphs"]:
+                p["skipped"] = True
+    fix["undone"] = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "by": by,
+                     "restored": restored, "kept": kept}
+    _write_json(path, last)
+    volume.commit()
+    return {"restored": restored, "kept": kept, "revisions": revisions}
 
 
 @app.function(image=assistant_image, volumes={DATA.as_posix(): volume},
@@ -1669,6 +1716,19 @@ def api():
         call = transcription_fix.spawn(slug, targets, include, dry_run, revisions, who)
         if not dry_run:
             log(request, "transcription_fix", slug=slug, pages=targets, paragraphs=include)
+        return {"job_id": call.object_id}
+
+    @web.post("/v1/manuscripts/{slug}/transcription/fix/undo")
+    async def undo_fix_transcription(slug: str, request: Request):
+        """Undo a whole-file fix (owner only). Body: {"undo": "<name the fix returned>"}. A job."""
+        check_slug(slug)
+        fresh(0)
+        who = require_admin(request, load_users())
+        name = (await request.json()).get("undo")
+        if not isinstance(name, str) or not re.fullmatch(r"fix-\d{8}T\d{6}", name):
+            raise HTTPException(status_code=422, detail="bad undo name")
+        call = transcription_fix_undo.spawn(slug, name, who)
+        log(request, "transcription_fix_undo", slug=slug, undo=name)
         return {"job_id": call.object_id}
 
     @web.post("/v1/manuscripts/{slug}/pages/{page}/transcription")

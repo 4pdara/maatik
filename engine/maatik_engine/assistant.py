@@ -2,14 +2,17 @@
 Step 2 (13.12.2026, the owner asked for it): it also sees the whole transcription file (where
 this page's text is, paragraphs left out at upload that are on the scans, pages whose placement
 is off) and may suggest fixing the placement across the book (fix_file); the editor shows what
-would change and the owner applies it.
+would change and the owner applies it. The same day the owner asked that the assistant can do
+whatever he can do in the editor: every suggested action has a "do it" button in the editor,
+which runs the editor's own tool (with its own confirm and Ctrl+Z, or an undo for fix_file).
+Claude itself still writes nothing; the owner presses.
 
 The owner asks a question about one page, in Hebrew. Claude gets the scan (made smaller), the
 page's lines as the engine stores them (in reading order: status, marks, place on the scan,
 text and what the engine read), and what the engine's own checks find (transcription placement,
 a fold between two pages, columns, lines across them). It answers in simple Hebrew and may
-suggest actions, only from the editor's own tools (ACTIONS). It changes nothing: no page is
-written, and the suggested actions are only shown.
+suggest actions, only from the editor's own tools (ACTIONS). It writes nothing itself: the
+suggested actions are shown with a button, and only the owner's press runs them.
 
 Spending: every request is logged with its cost (usage.jsonl); requests stop at the monthly cap
 (CAP_USD, the owner's choice). The key comes from the Modal secret maatik-anthropic (the GitHub
@@ -65,7 +68,8 @@ What the marks mean:
 
 Rules:
 - Answer in simple Hebrew only, short and concrete: what is wrong, on which lines (by number), and why.
-- You change nothing. You may suggest actions, only from this list (use the key): {actions}
+- You change nothing yourself. You may suggest actions, only from this list (use the key): {actions}
+- Each action you suggest is shown with a button that does it in the editor, on the lines you list (for split, edit_box, add_line, order_lines and check_by_hand the owner then marks or types on the scan; delete_line deletes exactly the lines you list, after he confirms). So list the exact lines, in the order to do them, and suggest only what you are sure helps; when two actions are needed, give them in the order to do them.
 - Never suggest rewriting the author's words, fixing spelling or grammar, or expanding abbreviations.
 - If you cannot tell from what you see, say so; do not guess. Say what to check instead.
 - fix_file fixes the placement of the transcription across the book: it puts back paragraphs left out at upload (give their numbers in "paragraphs", only from the list of left-out paragraphs) and splits the file again over the pages you list in "pages" (every page that needs it, this one too if so). Approved lines and lines corrected by hand are kept. Suggest it when lines got another line's text or none because text of the file was left out, or because the file's order and the pages' order differ; compare the scan, the lines and the file's text to tell. The owner sees what would change before anything is applied. For other actions leave "pages" and "paragraphs" empty.

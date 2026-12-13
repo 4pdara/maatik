@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ListChecks, ScanLine, Sparkles, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { PAGE_OFF_LINES, PAGE_OFF_SHARE, suspectPlacement } from "@/lib/placement";
-import { cutAndReadLines, EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
+import { cutAndReadLines, EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, recognizePage, rereadLineBox, savePage, waitForJob, type AssistantAction } from "@/lib/api";
 import { hasTwoColumns, addArea, clampPoint, columnGaps, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { alignScanToRow, useScrollSync } from "@/lib/scroll-sync";
@@ -903,6 +903,68 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     return m;
   }, [gaps]);
   const across = useMemo(() => [...gapOf.keys()], [gapOf]);
+  /** An action the assistant suggested, run by the owner's press (the dialog asked first where
+   *  it changes lines at once). Tools that need a click on the scan start on the line named. */
+  const [queued, setQueued] = useState<{ a: AssistantAction; id: string } | null>(null);
+  function doAssistantAction(a: AssistantAction) {
+    const ids = a.lines.map((n) => lines[n - 1]?.id).filter((x): x is string => !!x);
+    switch (a.action) {
+      case "realign": setRealignAsk(true); return;
+      case "order_columns": orderByColumns(); return;
+      case "split_across": splitAcrossGutter(); return;
+      case "merge_windows": {
+        const mine = windows.filter((g) => g.some((id) => ids.includes(id)));
+        if (!windows.length) { toast.show("לא מצאתי בעמוד שורה שנחתכה בחלון."); return; }
+        mergeWindows(mine.length ? mine : windows);
+        return;
+      }
+      case "read_sideways": void readSidewaysNow(); return;
+      case "paste_page": setPasteOpen(true); return;
+      case "recognize_again": void recognizeAgain(); return;
+      case "order_lines": {
+        const at = ids.length ? lines.findIndex((l) => l.id === ids[0]) : 0;
+        startOrder(at > 0 ? lines[at - 1].id : null);
+        toast.show("לחץ על השורות לפי סדר הקריאה הנכון. Ctrl+Z מבטל.", 7000);
+        return;
+      }
+      case "delete_line": {
+        if (!ids.length) { toast.show("העוזר לא ציין איזו שורה למחוק."); return; }
+        const next = lines.filter((l) => !ids.includes(l.id));
+        change(next);
+        setActiveId(next[Math.min(lines.findIndex((l) => l.id === ids[0]), next.length - 1)]?.id ?? null);
+        toast.show(ids.length === 1 ? "השורה נמחקה. Ctrl+Z מחזיר אותה." : `${ids.length} שורות נמחקו. Ctrl+Z מחזיר אותן.`, 6000);
+        return;
+      }
+    }
+    if (!ids.length) { toast.show("העוזר לא ציין שורה לפעולה הזו."); return; }
+    pickLine(ids[0]);
+    setQueued({ a, id: ids[0] });
+  }
+  useEffect(() => {
+    if (!queued || active?.id !== queued.id) return;
+    const { a } = queued;
+    setQueued(null);
+    switch (a.action) {
+      case "merge": mergeNext(); break;
+      case "split": startTool("split"); toast.show("לחץ בסריקה, על השורה המסומנת, במקום שבו לפצל אותה.", 7000); break;
+      case "edit_box": case "reread_line": startBox(); break;
+      case "add_line": startDrawing(); break;
+      default: focusField();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queued, active?.id]);
+  async function recognizeAgain() {
+    try {
+      if (!(await flush())) { toast.show("לא הצלחתי לשמור קודם את השינויים בעמוד. נסה שוב."); return; }
+      toast.show("המנוע מזהה את העמוד מחדש… זה לוקח עד דקה.", 60000);
+      const { job_id } = await recognizePage(slug, pageNo);
+      await waitForJob(job_id);
+      await reload();
+      toast.show("הזיהוי הסתיים. אם כבר עבדת על העמוד, הוא נשאר כמו שהיה.", 7000);
+    } catch (e) {
+      toast.show(`הזיהוי נכשל: ${(e as Error).message}`, 7000);
+    }
+  }
   const activeWindow = windows.find((g) => g.includes(activeId ?? "")) ?? null;
   const windowHint = activeWindow && {
     numbers: activeWindow.map((id) => lines.findIndex((l) => l.id === id) + 1),
@@ -1236,7 +1298,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                   onClick: () => { setPicking(true); setPicked(new Set(likelyIds)); }, hint: "שורות מהתעתוק שנמצאות בין שתי שורות ודאיות" }] : []),
                 "sep",
                 ...(isAdmin ? [{ label: "שאל את העוזר על העמוד", icon: <Sparkles {...ICON} />, onClick: () => setAssistantOpen(true),
-                  hint: "Claude מסתכל על העמוד ומסביר מה הבעיה. לא משנה כלום." }, "sep" as const] : []),
+                  hint: "Claude מסתכל על העמוד ועל קובץ התעתוק, מסביר מה הבעיה ומציע פעולות שמבצעים בלחיצה." }, "sep" as const] : []),
                 { label: "סדר את השורות", icon: <ListOrdered {...ICON} />, onClick: () => startOrder(null), hint: "לוחצים על השורות לפי סדר הקריאה הנכון" },
                 ...(twoColumns || gutter !== null ? [{ label: "סדר לפי הטורים: ימין ואחריו שמאל", icon: <ListOrdered {...ICON} />, onClick: orderByColumns }] : []),
                 ...(across.length ? [{ label: `פצל את השורות שחוצות את הטורים (${across.length})`, icon: <Scissors {...ICON} />, onClick: splitAcrossGutter }] : []),
@@ -1321,7 +1383,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       )}
 {assistantOpen && (
         <AssistantDialog slug={slug} pageNo={pageNo} onClose={() => setAssistantOpen(false)}
-                         onPickLine={(n) => { const l = lines[n - 1]; if (l) pickLine(l.id); }} />
+                         onPickLine={(n) => { const l = lines[n - 1]; if (l) pickLine(l.id); }}
+                         onDo={doAssistantAction} beforeFix={flush}
+                         afterFix={async (revs) => { if (String(pageNo) in revs) await reload(); }} />
       )}
             {pasteOpen && (
         <Modal title={`תעתוק לעמוד ${pageNo}`} wide onClose={() => { if (!pasteBusy) { setPasteOpen(false); focusField(); } }}>

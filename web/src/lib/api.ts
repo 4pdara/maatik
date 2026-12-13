@@ -126,11 +126,30 @@ export const replaceInManuscript = (slug: string, body: {
 
 export const exportUrl = (slug: string, kind: "docx" | "txt") => `/api/engine/v1/manuscripts/${slug}/export.${kind}`;
 
-/** The owner's assistant (diagnosis only): a question about one page, answered as a job. */
-export type AssistantAction = { action: string; label: string; lines: number[]; why: string };
+/** The owner's assistant: a question about one page, answered as a job. Its suggested actions
+ *  are run by the owner's press, with the editor's own tools. */
+export type AssistantAction = { action: string; label: string; lines: number[]; why: string; pages?: number[]; paragraphs?: number[] };
 export type AssistantReply = { answer?: string; actions?: AssistantAction[]; error?: string; usd?: number; month_usd?: number; cap_usd?: number };
 export const askAssistant = (slug: string, page: number, question: string) =>
   call<{ job_id: string }>(`v1/manuscripts/${slug}/pages/${page}/assistant`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }),
   });
 export const assistantUsage = () => call<{ month_usd: number; cap_usd: number }>("v1/assistant/usage");
+
+/** Fixing the placement of the transcription across the book (the assistant's fix_file). */
+export type FixPage = {
+  page: number; changed: number; kept_approved: number; kept: number; held_back_before: number; held_back_after: number;
+  examples: { line: number; before: string; after: string }[];
+};
+export type FixResult = { error?: string; stale?: number[]; dry_run?: boolean; pages?: FixPage[]; paragraphs?: number[];
+  revisions?: Record<string, number>; undo?: string };
+/** A job. dry_run: what would change (and each page's revision); applying needs those revisions. */
+export const fixTranscription = (slug: string, body: { pages: number[]; paragraphs: number[]; dry_run: boolean; revisions?: Record<string, number> }) =>
+  call<{ job_id: string }>(`v1/manuscripts/${slug}/transcription/fix`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+/** Undo a fix (a job): pages changed again since are left as they are. */
+export const undoFixTranscription = (slug: string, undo: string) =>
+  call<{ job_id: string }>(`v1/manuscripts/${slug}/transcription/fix/undo`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ undo }),
+  });
