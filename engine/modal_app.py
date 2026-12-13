@@ -443,6 +443,17 @@ def reread_line(slug: str, page: int, line_id: str, box: list, revision: int,
     return {"status": "ok", "revision": current["revision"], "line": current["lines"][idx]}
 
 
+# reread_cut_lines: a cut outline more than this many times the drawn one is not used (13.12.2026:
+# on 15 real hand-added lines the cut was 0.17-1.23 of the drawn area, and one was 14x).
+CUT_MAX_GROWTH = 2.5
+
+
+def _poly_area(pts: list) -> float:
+    if len(pts) < 3:
+        return 0.0
+    return abs(sum(pts[i][0] * pts[i - 1][1] - pts[i - 1][0] * pts[i][1] for i in range(len(pts)))) / 2
+
+
 @app.function(volumes={DATA.as_posix(): volume}, cpu=WORKER_CPU, memory=WORKER_MEMORY_MIB, timeout=900)
 def reread_cut_lines(slug: str, page: int, items: list, revision: int,
                      started_by: str | None = None, dry_run: bool = False) -> dict:
@@ -486,6 +497,12 @@ def reread_cut_lines(slug: str, page: int, items: list, revision: int,
             try:
                 geo = pj.baseline_geometry(current["lines"][idx], bl, outline, W, H)
             except ValueError:
+                uncut.append(line_id)
+                continue
+            # A cut far bigger than the outline the person drew (it ran into the lines around)
+            # is not trusted: the line keeps what was drawn and is read inside it.
+            drawn = _poly_area(current["lines"][idx].get("boundary") or [])
+            if drawn > 0 and _poly_area(geo.get("boundary") or []) > CUT_MAX_GROWTH * drawn:
                 uncut.append(line_id)
                 continue
             current["lines"][idx] = dict(current["lines"][idx], **geo)
