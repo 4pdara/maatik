@@ -8,8 +8,15 @@ on:
   workflow_dispatch:
     inputs:
       manuscript:
-        description: "manuscript slug or exact name (empty: the one uploaded last)"
+        description: "manuscript slug or exact name (empty: the one with a line holding the word)"
         default: ""
+      word:
+        description: "a word the engine read, to find the manuscript by"
+        default: "ושבעלפך"
+      only_file:
+        description: "skip the approved-lines statistics"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,4 +35,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install modal==1.6.4
-      - run: modal run engine/scripts/check_joined.py --manuscript "${{ inputs.manuscript }}"
+      - run: modal run engine/scripts/check_joined.py --manuscript "$MS" --word "$WORD" $([ "$ONLY" = true ] && echo --only-file)
+        env:
+          MS: ${{ inputs.manuscript }}
+          WORD: ${{ inputs.word }}
+          ONLY: ${{ inputs.only_file }}
