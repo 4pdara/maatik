@@ -37,3 +37,18 @@ def test_page_doubt_marks_the_garbled_word_and_skips_hand_drawn_lines():
     marks = doubt.page_doubt(page, FakeLM(), {"יום": 90_000}, {"a": "יום הכפורים"})
     assert set(marks) == {"a"}
     assert marks["a"][0]["level"] is None and marks["a"][1]["level"] == "high"
+
+
+def test_lexicon_shift_is_exact():
+    from maatik_engine import doubt as d
+    for old, new in [(0, 40), (5, 0), (3, 3000), (0, 1)]:
+        a = d.score(0.9, -3, -4, old, 2, 5, False)
+        b = d.score(0.9, -3, -4, new, 2, 5, False)
+        assert abs(d.lexicon_shift(a, old, new) - b) < 1e-9
+
+
+def test_extra_sources_licence_and_wiki():
+    from maatik_engine import lexicon_sources as L
+    assert L.open_licence("Public Domain") and L.open_licence("CC-BY-SA") and L.open_licence("CC0")
+    assert not L.open_licence("CC-BY-NC") and not L.open_licence("unknown") and not L.open_licence(None)
+    assert L.strip_wiki("'''שלום''' [[עולם|עולמות]] {{תבנית|א}} <ref>הערה</ref>").split() == ["שלום", "עולמות"]

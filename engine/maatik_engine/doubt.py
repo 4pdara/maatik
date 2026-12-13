@@ -98,6 +98,18 @@ def score(conf: float, lm: float, lm_min: float, lexicon_count: int, pieces: int
     return z + (W["disagree"] if disagree else 0.0)
 
 
+def lexicon_shift(s: float, old: int, new: int) -> float:
+    """The score of a word when the lexicon count behind it changes from `old` to `new`, all
+    else the same: the score is linear in the two lexicon features, so this is exact. Used to
+    weigh a richer lexicon on marks already made, without the language model again."""
+    W = WEIGHTS
+    if old == new:
+        return s
+    d = math.log1p(old) - math.log1p(new)
+    return (s + W["coef"][3] * d / W["std"][3]
+            + W["coef"][4] * (float(new == 0) - float(old == 0)) / W["std"][4])
+
+
 def level(s: float) -> str | None:
     if s >= WEIGHTS["high"]:
         return "high"

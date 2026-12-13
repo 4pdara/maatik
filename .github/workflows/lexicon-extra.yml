@@ -1,0 +1,41 @@
+name: lexicon-extra
+
+# By hand only. build: count word forms from more open sources into /data/lexicon/extra-*.tsv.gz
+# (engine/scripts/build_extra_lexicon.py; adds files, a few cents). measure: read-only, false
+# alarms of the doubt marks with and without them (engine/scripts/lexicon_experiment.py).
+
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: build or measure
+        required: true
+        default: measure
+        type: choice
+        options: [build, measure]
+      only:
+        description: "build: sources, comma separated (empty: all)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - if: inputs.step == 'build'
+        run: modal run engine/scripts/build_extra_lexicon.py --only "${{ inputs.only }}"
+      - if: inputs.step == 'measure'
+        run: modal run engine/scripts/lexicon_experiment.py
