@@ -15,9 +15,12 @@ import modal
 import modal_app as M
 
 app = modal.App("maatik-profile-doubt")
+# The container imports this script, and the script imports modal_app: it has to be there too
+# (without it the container failed to start, over and over, 13.12.2026).
+image = M.image.add_local_python_source("modal_app")
 
 
-@app.function(image=M.image, volumes={M.DATA.as_posix(): M.volume}, cpu=8.0, memory=8192, timeout=1800)
+@app.function(image=image, retries=0, volumes={M.DATA.as_posix(): M.volume}, cpu=8.0, memory=8192, timeout=1800)
 def profile(slug: str, page: int) -> dict:
     from maatik_engine import doubt, joined, suggest
     from maatik_engine.calibrate import _write_alto, read_lines
