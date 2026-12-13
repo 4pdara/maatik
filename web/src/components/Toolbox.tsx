@@ -89,3 +89,37 @@ export function useToolbox(): boolean {
   }, []);
   return wide;
 }
+
+/** The same tools on a phone (or a tablet held upright): one row of buttons with their names,
+ *  above the proofreading bar, scrolled sideways. The AI tools first, then the groups, then the
+ *  rare ones, all in the same row: nothing opens a menu (the owner, 13.12.2026). */
+export function ToolBelt({ ai, groups, more, low = false }: { ai: Tool[]; groups: ToolGroup[]; more: Tool[]; low?: boolean }) {
+  const btn = (t: Tool, extra = "") => {
+    const inner = <>{t.icon}<span>{t.label}{t.badge !== undefined && t.badge !== 0 ? <span className="num tbelt-badge"> {t.badge}</span> : null}</span></>;
+    const cls = `tbelt-tool ${t.danger ? "tbx-danger" : ""} ${extra}`;
+    return t.href
+      ? <a key={t.id} href={t.href} className={cls}>{inner}</a>
+      : <button key={t.id} type="button" className={cls} onClick={t.onClick} disabled={t.disabled} aria-pressed={t.on === undefined ? undefined : t.on}>{inner}</button>;
+  };
+  const parts: React.ReactNode[] = [];
+  ai.forEach((t) => parts.push(btn(t, "tbelt-ai")));
+  [...groups.map((g) => g.tools), more].filter((ts) => ts.length).forEach((ts, i) => {
+    if (parts.length || i) parts.push(<span key={`sep${i}`} className="tbelt-sep" aria-hidden="true" />);
+    ts.forEach((t) => parts.push(btn(t)));
+  });
+  return <div className={`tbelt ${low ? "tbelt-low" : ""}`} role="toolbar" aria-label="כלים">{parts}</div>;
+}
+
+/** The phone's bars are shown (a phone, or a tablet held upright): the same rule as the "bars"
+ *  variant in globals.css. */
+export function useBars(): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const q = matchMedia("(max-width: 639px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (orientation: portrait) and (max-width: 1100px)");
+    const set = () => setOn(q.matches);
+    set();
+    q.addEventListener("change", set);
+    return () => q.removeEventListener("change", set);
+  }, []);
+  return on;
+}

@@ -13,7 +13,7 @@ import { REGION_LABEL } from "@/lib/types";
 import { DoubtContext, MarkedText, firstDoubtSpan, formOf, markLabel, wordMarks, type DoubtMap } from "./doubt";
 import { ScanView, boxOf, quadFrom, quadOf, type Quad } from "./ScanView";
 import { LineCrop, StripScan, useLoadedImage, useNarrow } from "./StripView";
-import { Toolbox, useToolbox, type Tool, type ToolGroup } from "./Toolbox";
+import { ToolBelt, Toolbox, useBars, useToolbox, type Tool, type ToolGroup } from "./Toolbox";
 import { createPortal } from "react-dom";
 import { LAST_KEY } from "./MobileNav";
 import { Sheet } from "./MobileMenu";
@@ -1085,7 +1085,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   useEffect(() => { try { setFullScan(localStorage.getItem("maatik-full-scan") === "1"); } catch { /* no storage */ } }, []);
   const changeFullScan = (on: boolean) => { setFullScan(on); try { localStorage.setItem("maatik-full-scan", on ? "1" : "0"); } catch { /* */ } };
   const scanWork = drawing !== null || tool === "split" || tool === "order" || !!boxEdit;
-  const facing = wide && mode === "side" && !fullScan && !scanWork;
+  const bars = useBars();
+  const facing = (wide || bars) && mode === "side" && !fullScan && !scanWork;
   const T = { size: 18, strokeWidth: 1.5, "aria-hidden": true } as const;
   const aiTools: Tool[] = isAdmin ? [
     { id: "ai-review", label: "בדיקת AI לעמוד", icon: <ScanSearch {...T} />, onClick: () => setReviewOpen(true),
@@ -1150,6 +1151,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     { id: "keys", label: "קיצורי מקלדת", icon: <Keyboard {...T} />, onClick: () => setKeysOpen(true), hint: "כל הקיצורים במקום אחד (גם המקש ?)." },
   ];
   const toolbox = wide && page && <Toolbox ai={aiTools} groups={toolGroups} more={moreTools} />;
+  // On a phone the same tools in one row above the proofreading bar (in the page view, where
+  // there is no such bar, right above the bottom bar).
+  const belt = bars && page && <ToolBelt ai={aiTools} groups={toolGroups} more={moreTools} low={mode === "side" || !active} />;
 
   const toolBanners = (
     <>
@@ -1304,7 +1308,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       {!page && !loadError && <main className="gutter py-10 text-muted">טוען את העמוד…</main>}
 
       {page && mode === "strip" && (
-        <main className={`gutter grid flex-1 items-start gap-6 py-4 phone:gap-3 bars:pb-[88px] phone:pt-3 ${wide ? "grid-cols-[minmax(0,1fr)_320px_250px]" : "lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]"}`}>
+        <main className={`gutter grid flex-1 items-start gap-6 py-4 phone:gap-3 bars:pb-[160px] phone:pt-3 ${wide ? "grid-cols-[minmax(0,1fr)_320px_250px]" : "lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]"}`}>
           <section className="grid min-w-0 gap-4" aria-label="השורה">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {active && (
@@ -1323,7 +1327,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 <StripScan src={scanSrc} lines={lines} index={idx} onGo={go} marks={showMarks} onMarks={changeMarks}>
                   <LineField {...fieldProps} size={fsize} onSize={changeFsize} />
                 </StripScan>
-                <LineActions {...actionProps} fixedBar onNext={() => go(idx + 1)} slim={wide}
+                <LineActions {...actionProps} fixedBar onNext={() => go(idx + 1)} slim={wide || bars}
                              mobileExtra={<ViewSwitch view={view} onChange={changeView} />} />
               </>
             ) : (
@@ -1349,11 +1353,12 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                                  onPick={pickLine} onPoint={() => {}} />
                      </div>} />
           {toolbox}
+          {belt}
         </main>
       )}
 
       {page && mode === "side" && (
-        <main className={`gutter grid min-h-0 flex-1 ${facing ? "grid-cols-[minmax(0,1fr)_250px]" : wide ? "grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)_250px]" : "grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]"} gap-7 py-4 max-lg:grid-cols-1 lg:grid-rows-[minmax(0,1fr)] ${tool === "order" || realignAsk ? "bars:pb-[80px]" : ""}`}>
+        <main className={`gutter grid min-h-0 flex-1 ${facing ? "grid-cols-[minmax(0,1fr)_250px]" : wide ? "grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)_250px]" : "grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]"} gap-7 py-4 max-lg:grid-cols-1 lg:grid-rows-[minmax(0,1fr)] bars:pb-[150px]`}>
           <section className={`flex min-h-0 min-w-0 flex-col gap-3 max-lg:h-[48dvh] ${facing ? "hidden" : ""}`} aria-label="הסריקה">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <ViewSwitch view={view} onChange={changeView} />
@@ -1476,11 +1481,12 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                       editor={active && (
                         <>
                           <LineField {...fieldProps} size={22} legend={false} />
-                          <LineActions {...actionProps} dense slim={wide} />
+                          <LineActions {...actionProps} dense slim={wide || bars} />
                         </>
                       )} />
           </section>
           {toolbox}
+          {belt}
         </main>
       )}
 
@@ -1841,14 +1847,15 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
         </>}
         {slim && <RegionSelect region={line.region} onRegion={onRegion} />}
       </div>
+      {slim && fixedBar && <div className="hidden bars:flex"><RegionSelect region={line.region} onRegion={onRegion} /></div>}
       {fixedBar && (
-        <div className="phone-bar" role="group" aria-label="הגהה">
+        <div className={`phone-bar ${slim ? "phone-bar-3" : ""}`} role="group" aria-label="הגהה">
           {/* A tap here does not take the focus from the field: if the keyboard is open it stays
               open, and if it is closed it stays closed. */}
           <button className="btn btn-icon" onMouseDown={keep} onClick={onPrev} disabled={index === 0} aria-label="לשורה הקודמת"><ChevronRight {...ICON} /></button>
           <button className="btn btn-primary" onMouseDown={keep} onClick={onApprove}><Check {...ICON} /> {index < total - 1 ? "אשר והמשך" : "אשר"}</button>
           <button className="btn btn-icon" onMouseDown={keep} onClick={onNext} disabled={index >= total - 1} aria-label="לשורה הבאה, בלי לאשר"><ChevronLeft {...ICON} /></button>
-          <MoreMenu compact items={[
+          {!slim && <MoreMenu compact items={[
             { label: "קריאה מסופקת", icon: <CircleHelp {...ICON} />, onClick: onUnsure, hint: "השורה נשארת לא מאושרת ולא תיכנס לאימון" },
             { label: "חסרה כאן שורה", icon: <Plus {...ICON} />, onClick: onMissing },
             "sep",
@@ -1865,7 +1872,7 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
           { label: "בטל את הפעולה האחרונה", icon: <Undo2 {...ICON} />, onClick: onUndo, hint: "Ctrl+Z" },
           "sep",
           { label: "מחק את השורה", icon: <Trash2 {...ICON} />, onClick: onDelete, danger: true },
-        ]} region={line.region} onRegion={onRegion} lineNo={index + 1} extra={mobileExtra} />
+        ]} region={line.region} onRegion={onRegion} lineNo={index + 1} extra={mobileExtra} />}
         </div>
       )}
     </div>
@@ -1876,7 +1883,7 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
  *  toolbox is shown (it was in the line's menu). */
 function RegionSelect({ region, onRegion }: { region: Region; onRegion: (r: Region) => void }) {
   return (
-    <label className="ms-auto inline-flex items-center gap-2 text-[14px] text-muted">
+    <label className="ms-auto inline-flex items-center gap-2 whitespace-nowrap text-[14px] text-muted">
       סוג השורה
       <select className="border border-line bg-surface px-1.5 py-1 text-[14px] text-ink" value={region} onChange={(e) => onRegion(e.target.value as Region)}>
         {(Object.keys(REGION_LABEL) as Region[]).map((r) => <option key={r} value={r}>{REGION_LABEL[r]}</option>)}

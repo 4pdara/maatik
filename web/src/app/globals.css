@@ -200,6 +200,33 @@ body {
   }
   .phone-bar .btn { min-height: 52px; padding-inline: 0; }
   .phone-bar .btn-primary { font-size: 17px; }
+  .phone-bar.phone-bar-3 { grid-template-columns: 56px minmax(0, 1fr) 56px; }
+  }
+  /* the tool belt (ToolBelt in Toolbox.tsx): every tool in one row above the proofreading bar */
+  .tbelt { display: none; }
+  @variant bars { .tbelt {
+    position: fixed; inset-inline: 0; bottom: calc(60px + 68px + env(safe-area-inset-bottom, 0px)); z-index: 38;
+    display: flex; gap: 2px; overflow-x: auto; padding: 4px max(8px, env(safe-area-inset-right, 0px)) 4px max(8px, env(safe-area-inset-left, 0px));
+    background: var(--surface); border-top: 1px solid var(--line); scrollbar-width: none;
+  }
+  .tbelt.tbelt-low { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
+  }
+  .tbelt::-webkit-scrollbar { display: none; }
+  .tbelt-tool { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 76px; min-height: 58px; padding: 4px 2px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ink); font: inherit; font-size: 12px; line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; }
+  .tbelt-tool > svg { color: var(--accent); }
+  .tbelt-tool[aria-pressed="true"] { background: var(--accent-tint); border-bottom-color: var(--accent); font-weight: 600; }
+  .tbelt-tool:disabled { opacity: .45; }
+  .tbelt-ai { background: var(--accent-tint); font-weight: 600; color: var(--accent); margin-inline-end: 2px; }
+  .tbelt-badge { color: var(--ink-muted); font-weight: 400; }
+  .tbelt-sep { flex: none; width: 1px; background: var(--line); margin: 8px 3px; }
+  /* line facing line on a phone: the line's writing above its text, in one card */
+  @variant phone {
+    main .face-row { grid-template-columns: 26px minmax(0, 1fr) 26px; grid-template-areas: "num scan stat" "num text stat"; gap: 4px 8px; padding: 6px 6px; align-items: center; }
+    main .face-row > :nth-child(1) { grid-area: num; }
+    main .face-row > :nth-child(2) { grid-area: scan; }
+    main .face-row > :nth-child(3) { grid-area: text; }
+    main .face-row > :nth-child(4) { grid-area: stat; }
+    main .face-row.on { align-items: start; }
   }
   /* the editor's "put the lines in order" bar, above the bottom bar */
   .order-bar { display: none; }
