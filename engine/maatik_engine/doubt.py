@@ -219,8 +219,8 @@ def candidate_scores(lm: LanguageModel, words: list[str], i: int, cands: list[st
             seqs.append(x)
             where.append((ci, t, int(ids[t])))
     out: list[list[float]] = [[] for _ in cands]
-    for k in range(0, len(seqs), 32):
-        batch = seqs[k:k + 32]
+    for k in range(0, len(seqs), 64):
+        batch = seqs[k:k + 64]
         width = max(len(x) for x in batch)
         pad = torch.full((len(batch), width), tok.pad_token_id)
         att = torch.zeros((len(batch), width), dtype=torch.long)
@@ -229,12 +229,14 @@ def candidate_scores(lm: LanguageModel, words: list[str], i: int, cands: list[st
             att[r, :len(x)] = 1
         with torch.no_grad():
             lp = torch.log_softmax(lm.model(input_ids=pad, attention_mask=att).logits, -1)
-        for r, (ci, t, tid) in enumerate(where[k:k + 32]):
+        for r, (ci, t, tid) in enumerate(where[k:k + 64]):
             out[ci].append(lp[r, t, tid].item())
     return [sum(s) / len(s) if s else -99.0 for s in out]
 
 
-GUESSES = 6  # BEREL's own guesses added to a marked word's candidates (alternatives_for)
+GUESSES = 4  # BEREL's own guesses added to a marked word's candidates (alternatives_for)
+ALT_CANDIDATES = 10  # forms of the lexicon weighed for a marked word
+ALT_CONTEXT_WORDS = 10  # words of the line before and after that the suggestions see
 
 
 def fill_guesses(lm: LanguageModel, words: list[str], i: int, prev: str, nxt: str, k: int = 300) -> list[str]:
@@ -264,7 +266,12 @@ def alternatives_for(lm: LanguageModel, words: list[str], i: int, word: str, pre
     engine's own reading is not among them: the editor shows it anyway."""
     from . import suggest as sg
 
-    rows = sg.candidates(word, index, own, limit=12)
+    # The suggestions were most of the marking's time (profile-doubt, 13.12.2026: 84 of 116
+    # seconds on a page of 54 lines): fewer candidates, and the lines around cut to their
+    # nearest words (every candidate is a pass of the model over the whole context).
+    prev = " ".join(prev.split()[-ALT_CONTEXT_WORDS:])
+    nxt = " ".join(nxt.split()[:ALT_CONTEXT_WORDS])
+    rows = sg.candidates(word, index, own, limit=ALT_CANDIDATES)
     if guesses and lm is not None:
         # BEREL's likeliest guesses near the reading, at most GUESSES of them: every candidate
         # costs a pass of the model per piece, and all the guesses near the reading made the
