@@ -30,16 +30,20 @@ def run(versions: list[str]) -> dict:
     t0 = time.time()
     volume.reload()
     _, test = segtrain.pages_for_training(DATA / "manuscripts", HOLDOUT)
-    out = {"test_pages": len(test)}
+    _, sig_test = segtrain.signature_pages(DATA / "manuscripts", HOLDOUT)
+    out = {"test_pages": len(test), "signature_test_pages": sig_test}
     with tempfile.TemporaryDirectory() as tmp:
         for v in versions:
             model = None if v == "blla" else best_weights(DATA / "models" / "segmentation" / v)
             if v != "blla" and model is None:
                 out[v] = "no weights"
                 continue
-            m = segtrain.measure(DATA / "manuscripts", test, model, Path(tmp) / v, "cpu")
+            m = segtrain.measure(DATA / "manuscripts", test, model, Path(tmp) / v, "cpu", sig_test)
             out[v] = {"all": m["all"], "by_manuscript": {k: {x: s[x] for x in ("lines", "right", "cut", "merged", "split", "missing", "extra")}
-                                                          for k, s in m["by_manuscript"].items()}}
+                                                          for k, s in m["by_manuscript"].items()},
+                      "signatures": m["signatures"], "signatures_by_manuscript": m["signatures_by_manuscript"]}
+        if len(versions) == 2 and all(isinstance(out[v], dict) for v in versions):
+            out["better_than"] = segtrain.better_than(out[versions[0]], out[versions[1]])
     secs = time.time() - t0
     out["seconds"] = round(secs, 1)
     out["usd_estimate"] = round(secs * (CPU * USD_PER_CORE_SEC + MEMORY_MIB / 1024 * USD_PER_GIB_SEC), 4)

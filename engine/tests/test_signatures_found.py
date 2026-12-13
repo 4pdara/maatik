@@ -152,3 +152,11 @@ def test_marked_boxes_come_with_the_page_only_for_the_same_scan(tmp_path):
     assert signature_pages(tmp_path, []) == ([("ms-a", 1)], [])
     (d / "manuscript.json").write_text(json.dumps({"training_permission": "none"}))
     assert signature_pages(tmp_path, []) == ([], [])
+
+
+def test_narrow_signature_area_is_not_a_signature():
+    # 90 px of a 2000 px page (0.045): a speck or an ink mark, not a written name. Its line stays.
+    narrow = ALTO.replace('POINTS="200 2000 500 2000 500 2200 200 2200"', 'POINTS="200 2000 290 2000 290 2200 200 2200"')
+    page = pj.from_kraken_alto(narrow, "p.jpg", "seg")
+    sig = [l for l in page["lines"] if l["region"] == "signature"]
+    assert len(sig) == 1 and sig[0]["text"] == 'יוסף ס"ט'

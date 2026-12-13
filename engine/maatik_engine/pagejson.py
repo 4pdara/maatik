@@ -331,6 +331,11 @@ def signature_areas(root) -> list[list[list[int]]]:
 SIGNATURE_LINE_INSIDE = 0.6
 # Smaller than this share of the page (either way) is not a signature but a speck.
 SIGNATURE_MIN_SIZE = 0.012
+# Narrower than this share of the page width is not a signature. A signature is a name written
+# out: on the 80 marked signatures (ms-20261213-6ac2) the narrowest is 0.055 of the page wide,
+# and the real ones found on other letters are 0.062 and wider; what v5 found narrower than 0.05
+# on other manuscripts (13.12.2026, inspect-signatures) was specks, ink marks and the page edge.
+SIGNATURE_MIN_WIDTH = 0.05
 
 
 def _box(pts: list) -> tuple[float, float, float, float]:
@@ -361,7 +366,7 @@ def join_signatures(lines: list[dict], areas: list[list], width: int, height: in
     out = []
     for area in areas:
         box = _box(area)
-        if width and height and ((box[2] - box[0]) < SIGNATURE_MIN_SIZE * width
+        if width and height and ((box[2] - box[0]) < max(SIGNATURE_MIN_SIZE, SIGNATURE_MIN_WIDTH) * width
                                  or (box[3] - box[1]) < SIGNATURE_MIN_SIZE * height):
             continue
         members = [l for l in rest if (l.get("boundary") or l.get("baseline"))
