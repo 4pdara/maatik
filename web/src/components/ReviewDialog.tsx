@@ -5,6 +5,7 @@ import { Check, RotateCcw, ScanSearch } from "lucide-react";
 import { EngineError, decideReview, getPage, getReview, startReview, waitForJob, type Review, type ReviewItem } from "@/lib/api";
 import type { Line } from "@/lib/types";
 import { Modal } from "./Modal";
+import { useNarrow } from "./StripView";
 
 const ICON = { size: 18, strokeWidth: 1.6 } as const;
 
@@ -25,6 +26,7 @@ export function ReviewDialog({ slug, pageNo, lines, onClose, beforeRun, afterCha
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [all, setAll] = useState(false);
+  const phone = useNarrow();
 
   useEffect(() => {
     getReview(slug, pageNo).then(setReview).catch(() => setReview(null)).finally(() => setBusy(null));
@@ -115,6 +117,12 @@ export function ReviewDialog({ slug, pageNo, lines, onClose, beforeRun, afterCha
             {counts.suggested > 0 && <span><b className="num">{counts.suggested}</b> הצעות לבדיקה</span>}
             {counts.rejected > 0 && <span className="text-muted"><span className="num">{counts.rejected}</span> נדחו</span>}
           </div>
+          {phone ? (
+            <ul className="m-0 grid list-none gap-2 p-0">
+              {items.map((it) => <Card key={it.id} it={it} picked={picked.has(it.id)} onToggle={() => toggle(it.id)}
+                                       busy={!!busy} onDecide={decide} onPickLine={(n) => { onPickLine(n); onClose(); }} />)}
+            </ul>
+          ) : (
           <div className="max-h-[52dvh] overflow-auto border border-line">
             <table className="rv-table w-full border-collapse text-[15px]">
               <thead>
@@ -129,6 +137,7 @@ export function ReviewDialog({ slug, pageNo, lines, onClose, beforeRun, afterCha
               </tbody>
             </table>
           </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <button className="btn" disabled={!!busy || !offered.length}
                     onClick={() => setPicked(picked.size === offered.length ? new Set() : new Set(offered.map((i) => i.id)))}>
@@ -165,7 +174,7 @@ function Row({ it, picked, onToggle, busy, onDecide, onPickLine }: {
                  aria-label={`סמן את התיקון בשורה ${it.line_no}: ${it.from} ← ${it.to}`} />
         )}
       </td>
-      <td className="num">{it.line_no ? <button className="link" onClick={() => onPickLine(it.line_no!)}>{it.line_no}</button> : "—"}</td>
+      <td className="num">{it.line_no ? <button className="link link-inline" onClick={() => onPickLine(it.line_no!)}>{it.line_no}</button> : "—"}</td>
       <td className="font-text text-[18px]"><bdi className={it.status === "rejected" ? "" : "line-through decoration-[var(--danger)] decoration-1"}>{it.from}</bdi></td>
       <td className="font-text text-[18px]"><bdi className={it.status === "rejected" ? "line-through" : ""}>{it.to}</bdi></td>
       <td>
@@ -178,10 +187,42 @@ function Row({ it, picked, onToggle, busy, onDecide, onPickLine }: {
         {it.status === "accepted" && <span className="rv-ok px-1.5 py-0.5 text-[13px]">אושר</span>}
         {it.status === "suggested" && <span className="text-[13px] text-muted">הצעה</span>}
         {it.status === "rejected" && <span className="text-[13px]">נדחה</span>}
-        {done && <button className="link ms-2 text-[13px]" disabled={busy} onClick={() => onDecide([], [it.id])}><RotateCcw size={13} strokeWidth={1.6} /> בטל</button>}
-        {it.status === "rejected" && <button className="link ms-2 text-[13px]" disabled={busy} onClick={() => onDecide([it.id], [])}>החזר</button>}
+        {done && <button className="link link-inline ms-2 text-[13px]" disabled={busy} onClick={() => onDecide([], [it.id])}><RotateCcw size={13} strokeWidth={1.6} /> בטל</button>}
+        {it.status === "rejected" && <button className="link link-inline ms-2 text-[13px]" disabled={busy} onClick={() => onDecide([it.id], [])}>החזר</button>}
       </td>
     </tr>
+  );
+}
+
+/** One correction as a card (phone). */
+function Card({ it, picked, onToggle, busy, onDecide, onPickLine }: {
+  it: ReviewItem; picked: boolean; onToggle: () => void; busy: boolean;
+  onDecide: (accept: string[], reject: string[]) => void; onPickLine: (n: number) => void;
+}) {
+  const done = it.status === "applied" || it.status === "accepted";
+  return (
+    <li className={`grid gap-1 border border-line px-3 py-2 ${done ? "rv-ok-row bg-[rgba(46,138,79,0.07)]" : it.status === "rejected" ? "text-muted" : "bg-surface"}`}>
+      <div className="flex items-center gap-2">
+        {it.status === "suggested" && (
+          <input type="checkbox" className="h-[22px] w-[22px] accent-[var(--accent)]" checked={picked} onChange={onToggle}
+                 aria-label={`סמן את התיקון בשורה ${it.line_no}: ${it.from} ← ${it.to}`} />
+        )}
+        <span className="text-[14px] text-muted">שורה {it.line_no ? <button className="link link-inline num" onClick={() => onPickLine(it.line_no!)}>{it.line_no}</button> : "—"}</span>
+        <span className="flex-1" />
+        {it.status === "applied" && <span className="rv-ok px-1.5 py-0.5 text-[13px]">תוקן אוטומטית</span>}
+        {it.status === "accepted" && <span className="rv-ok px-1.5 py-0.5 text-[13px]">אושר</span>}
+        {it.status === "suggested" && <span className="text-[13px] text-muted">הצעה</span>}
+        {it.status === "rejected" && <span className="text-[13px]">נדחה</span>}
+      </div>
+      <div className="font-text text-[19px]">
+        <bdi className={it.status === "rejected" ? "" : "line-through decoration-[var(--danger)] decoration-1"}>{it.from}</bdi>
+        <span className="mx-2 text-muted">←</span>
+        <bdi className={it.status === "rejected" ? "line-through" : ""}>{it.to}</bdi>
+      </div>
+      <div className="text-[14px]">{it.kind_label}{it.why ? <span className="text-muted"> · {it.why}</span> : null}{it.approved_line ? <span className="text-muted"> · שורה מאושרת</span> : null}</div>
+      {done && <button className="link link-inline self-start text-[14px]" disabled={busy} onClick={() => onDecide([], [it.id])}>בטל את התיקון</button>}
+      {it.status === "rejected" && <button className="link link-inline self-start text-[14px]" disabled={busy} onClick={() => onDecide([it.id], [])}>החזר</button>}
+    </li>
   );
 }
 
