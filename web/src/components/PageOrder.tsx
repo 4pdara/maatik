@@ -46,7 +46,7 @@ export function PageOrder({ slug, onDone }: { slug: string; onDone?: () => void 
   return (
     <div className="grid gap-3">
       {busy && !plan && <p className="eyebrow m-0" role="status">בודק את הסדר לפי התעתוק…</p>}
-      {error && <p className="m-0 border border-danger p-3 text-danger" role="alert">{error}</p>}
+      {error && <p className="alert alert-danger" role="alert">{error}</p>}
       {done && <p className="m-0 border border-accent bg-accent-tint p-3" role="status">העמודים סודרו לפי התעתוק. גם הייצוא ל-Word יוצא עכשיו בסדר הזה.</p>}
       {plan && !done && (moves.length === 0 ? (
         <p className="m-0">העמודים כבר מסודרים לפי התעתוק. אין מה לשנות.</p>

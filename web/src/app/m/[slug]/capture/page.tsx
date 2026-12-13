@@ -24,7 +24,7 @@ export default async function CapturePage({ params, searchParams }: {
     return (
       <>
         <TopBar user={user} back={`/m/${slug}`} title="הוספת עמודים" subtitle={ms.name ?? slug} />
-        <main className="gutter mx-auto max-w-[1000px] py-6">
+        <main className="gutter max-w-[1000px] py-8 phone:py-5">
           <Capture slug={slug} name={ms.name ?? slug} firstPage={next} shared={shared} />
         </main>
       </>
@@ -33,7 +33,7 @@ export default async function CapturePage({ params, searchParams }: {
     return (
       <>
         <TopBar user={user} />
-        <main className="gutter py-10"><p className="border border-line bg-surface p-4">לא הצלחתי לטעון את כתב היד. {(e as Error).message}</p></main>
+        <main className="gutter py-10"><p className="alert alert-danger">לא הצלחתי לטעון את כתב היד. נסה לרענן את הדף בעוד דקה. <span className="eyebrow block" dir="auto">{(e as Error).message}</span></p></main>
       </>
     );
   }

@@ -79,7 +79,7 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
             המודל של כתב היד הזה לומד מכל שורה שאישרת בעמודי האימון. אחרי האימון הוא נבדק על עמודי הבדיקה,
             ומחליף את הקודם רק אם הוא טועה פחות.
           </p>
-          {error && <p className="m-0 border border-danger p-3 text-danger">{error}</p>}
+          {error && <p className="alert alert-danger">{error}</p>}
           {!training && !error && <p className="eyebrow m-0">טוען…</p>}
 
           {training && (
@@ -123,7 +123,7 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
           )}
 
           {job && job.status === "failed" && (
-            <p className="m-0 border border-danger p-3">האימון האחרון נכשל: {job.error}</p>
+            <p className="alert alert-danger">האימון האחרון נכשל: {job.error}</p>
           )}
           {finished && <Outcome v={finished} usd={job?.result?.estimated_usd} again={job?.result?.rerecognize_pages} />}
 

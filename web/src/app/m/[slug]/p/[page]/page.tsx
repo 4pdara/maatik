@@ -22,7 +22,7 @@ export default async function EditorPage({ params }: { params: Promise<{ slug: s
     return (
       <>
         <TopBar />
-        <main className="gutter py-10"><p className="border border-line bg-surface p-4">לא הצלחתי לטעון את העמוד. {(e as Error).message}</p></main>
+        <main className="gutter py-10"><p className="alert alert-danger">לא הצלחתי לטעון את העמוד. נסה לרענן את הדף בעוד דקה. <span className="eyebrow block" dir="auto">{(e as Error).message}</span></p></main>
       </>
     );
   }

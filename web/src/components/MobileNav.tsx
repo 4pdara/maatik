@@ -13,7 +13,7 @@ export function readLastPlace(): LastPlace | null {
   try { const v = JSON.parse(localStorage.getItem(LAST_KEY) ?? "null"); return v && v.slug && v.page ? v : null; } catch { return null; }
 }
 
-const HIDDEN = [/^\/login/, /^\/join/, /^\/share/];
+const HIDDEN = [/^\/login/, /^\/join/];
 
 /** The phone's bottom bar: icons only (the names are their labels), always in the same place.
  *  Not on the login and sign-up pages. On a computer it is not shown. */
@@ -46,7 +46,7 @@ export function MobileNav() {
     <nav aria-label="ניווט" className="mobile-nav">
       {tabs.map((t) => (
         <Link key={t.label} href={t.href} aria-label={t.hint ?? t.label} title={t.hint ?? t.label} aria-current={t.on ? "page" : undefined} className="mobile-tab">
-          <span className="pill"><t.icon size={24} strokeWidth={1.6} aria-hidden="true" /></span>
+          <span className="pill"><t.icon size={24} strokeWidth={1.5} aria-hidden="true" /></span>
         </Link>
       ))}
     </nav>
@@ -64,7 +64,7 @@ export function NavRail() {
       <Link href="/" className="rail-brand">מעתיק</Link>
       {tabs.map((t) => (
         <Link key={t.label} href={t.href} title={t.hint ?? t.label} aria-current={t.on ? "page" : undefined} className="rail-tab">
-          <span className="pill"><t.icon size={22} strokeWidth={1.6} aria-hidden="true" /></span>
+          <span className="pill"><t.icon size={22} strokeWidth={1.5} aria-hidden="true" /></span>
           {t.label}
         </Link>
       ))}

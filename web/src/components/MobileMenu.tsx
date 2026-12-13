@@ -20,7 +20,7 @@ export function MobileMenu({ title, children }: { title: string; children: React
   return (
     <>
       <button type="button" className="mhead-btn" aria-label="פעולות" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
-        <EllipsisVertical size={22} strokeWidth={1.6} aria-hidden="true" />
+        <EllipsisVertical size={22} strokeWidth={1.5} aria-hidden="true" />
       </button>
       {open && <Sheet title={title} onClose={() => setOpen(false)} closeRef={close}>{children}</Sheet>}
     </>
@@ -39,7 +39,7 @@ export function Sheet({ title, onClose, children, closeRef }: {
         <div className="sheet-grab" aria-hidden="true" />
         <div className="sheet-head">
           <b>{title}</b>
-          <button ref={closeRef} type="button" className="mhead-btn" onClick={onClose} aria-label="סגור"><X size={22} strokeWidth={1.6} aria-hidden="true" /></button>
+          <button ref={closeRef} type="button" className="mhead-btn" onClick={onClose} aria-label="סגור"><X size={22} strokeWidth={1.5} aria-hidden="true" /></button>
         </div>
         <div className="sheet-list" onClick={(e) => { if ((e.target as HTMLElement).closest("a[href], [data-close]")) onClose(); }}>{children}</div>
       </div>

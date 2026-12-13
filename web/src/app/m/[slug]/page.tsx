@@ -34,7 +34,7 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
     return (
       <>
         <TopBar />
-        <main className="gutter py-10"><p className="border border-line bg-surface p-4">לא הצלחתי לטעון את כתב היד. {(e as Error).message}</p></main>
+        <main className="gutter py-10"><p className="alert alert-danger">לא הצלחתי לטעון את כתב היד. נסה לרענן את הדף בעוד דקה. <span className="eyebrow block" dir="auto">{(e as Error).message}</span></p></main>
       </>
     );
   }
@@ -63,7 +63,7 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
                 <DoubtRun slug={slug} pages={pages.filter((p) => p.recognized).length} />
               </>} />
       <FreshOnReturn id={`ms:${slug}`} />
-      <main className="gutter grid gap-6 py-7">
+      <main className="gutter grid gap-6 py-8 phone:py-5">
         <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
           <div className="grid gap-1">
             <h1 className="title m-0 phone:hidden">{ms.name ?? slug}</h1>
@@ -87,7 +87,7 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
           <div className="grid content-start gap-1 border border-line bg-surface px-4 py-3.5 phone:px-2.5 phone:py-2.5">
             <span className="eyebrow phone:text-[12px] phone:leading-4">שורות מאושרות</span>
             <span className="num font-text text-[30px] leading-9 phone:text-[22px] phone:leading-7">{approved} <span className="font-ui text-[15px] text-muted phone:text-[12px]">מתוך {total}</span></span>
-            <span className="mt-1 block h-1 bg-line" aria-hidden="true"><span className="block h-full bg-accent" style={{ width: `${Math.round(share * 100)}%` }} /></span>
+            <span className="bar bar-ok mt-1" aria-hidden="true"><span style={{ width: `${Math.round(share * 100)}%` }} /></span>
             <span className="eyebrow phone:hidden num">{proofread} מתוך {pages.filter((p) => p.recognized).length} עמודים הוגהו עד הסוף</span>
           </div>
           <div className="grid content-start gap-1 border border-line bg-surface px-4 py-3.5 phone:px-2.5 phone:py-2.5">
@@ -105,7 +105,7 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
                 <span className="eyebrow phone:hidden num">המודל לבד, לפני התעתוק שהעלית · {imported.model_alone.lines} שורות</span>
               </>
             ) : (
-              <span className="eyebrow phone:hidden">עוד אין מדידה: אשר שורות בעמודי האימון ולחץ "שפר את המודל".</span>
+              <><span className="num font-text text-[30px] leading-9 text-muted phone:text-[22px] phone:leading-7">—</span><span className="eyebrow phone:hidden">עוד אין מדידה: אשר שורות בעמודי האימון ולחץ "שפר את המודל".</span></>
             )}
             <a className="link w-fit text-[15px] phone:hidden" href={`/m/${slug}/errors`}>איפה המודל טועה, אות אחרי אות</a>
           </div>

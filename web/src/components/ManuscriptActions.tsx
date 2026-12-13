@@ -29,8 +29,8 @@ export function ManuscriptActions({ slug, unrecognized }: { slug: string; unreco
 
   return (
     <>
-      <a className="link" href={exportUrl(slug, "docx")} title="כל כתב היד, עם כותרת לכל דף">ייצוא ל-Word</a>
-      <a className="link" href={exportUrl(slug, "txt")} target="_blank" rel="noreferrer">ייצוא לטקסט</a>
+      <a className="btn" href={exportUrl(slug, "docx")} title="כל כתב היד, עם כותרת לכל דף">ייצוא ל-Word</a>
+      <a className="btn" href={exportUrl(slug, "txt")} target="_blank" rel="noreferrer">ייצוא לטקסט</a>
       <a className="btn" href={`/m/${slug}/capture`}>הוסף עמודים</a>
       <TranscriptionImport slug={slug} />
       <button className="btn" onClick={recognize} disabled={busy}

@@ -18,7 +18,7 @@ export default async function Models() {
   return (
     <>
       <TopBar user={user} back="/more" title="המודלים" />
-      <main className="gutter mx-auto max-w-[1100px] py-8">
+      <main className="gutter max-w-[1100px] py-8 phone:py-5">
         <h1 className="title phone:hidden mb-2">המודלים של מעתיק</h1>
         <p className="mb-6 max-w-[75ch] text-muted">
           המודל הכללי לומד מכל כתבי היד שיש להם הרשאת אימון, ומודל של סוג כתב לומד רק מכתבי יד מאותו סוג. כל גרסה
@@ -40,7 +40,7 @@ export default async function Models() {
             כתב יד, ונבנה על בסיס המודל הכללי.
           </p>
         </section>
-        {error ? <p className="border border-line bg-surface p-4">לא הצלחתי לקרוא את המודלים. {error}</p>
+        {error ? <p className="alert alert-danger">לא הצלחתי לקרוא את המודלים. נסה לרענן את הדף בעוד דקה. <span className="eyebrow block" dir="auto">{error}</span></p>
                : data && <SharedModels data={data} />}
       </main>
     </>

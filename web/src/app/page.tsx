@@ -36,9 +36,9 @@ async function progress(slug: string): Promise<Progress | null> {
   } catch { return null; }
 }
 function stateOf(p: Progress | null): { text: string; cls: string } {
-  if (!p || p.recognized === 0) return { text: "לא זוהה", cls: "mscard-chip idle" };
-  if (p.lines > 0 && p.approved === p.lines) return { text: "הוגה", cls: "mscard-chip done" };
-  return p.approved > 0 ? { text: "בהגהה", cls: "mscard-chip" } : { text: "טרם הוגה", cls: "mscard-chip idle" };
+  if (!p || p.recognized === 0) return { text: "לא זוהה", cls: "chip border-dashed" };
+  if (p.lines > 0 && p.approved === p.lines) return { text: "הוגה", cls: "chip chip-ok font-semibold" };
+  return p.approved > 0 ? { text: "בהגהה", cls: "chip border-transparent bg-accent-tint text-ink" } : { text: "טרם הוגה", cls: "chip" };
 }
 
 /** Which model reads the manuscript: its own calibrated one, else the script type's, else the general one, else the base. */
@@ -69,11 +69,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
     <>
       <TopBar user={user} />
       <FreshOnReturn id="home" />
-      <main className="gutter mx-auto max-w-[1180px] py-8 phone:py-5">
+      <main className="gutter max-w-[1180px] py-8 phone:py-5">
         <ContinueCard />
         <div className="mb-6 flex flex-wrap items-center gap-4">
           <h1 className="title m-0 flex-1">כתבי היד</h1>
-          <Link href="/quick" className="btn btn-primary phone:hidden">תעתוק מהיר</Link>
+          <Link href="/quick" className="btn phone:hidden">תעתוק מהיר</Link>
           {user.role === "admin" && <TrainAll />}
           <NewManuscript />
         </div>
@@ -83,12 +83,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
           </p>
         )}
         {error && (
-          <p className="border border-line bg-surface p-4">
-            לא הצלחתי לקרוא את רשימת כתבי היד מהמנוע. {error}
+          <p className="alert alert-danger">
+            לא הצלחתי לקרוא את רשימת כתבי היד מהמנוע. נסה לרענן את הדף בעוד דקה. <span className="eyebrow block" dir="auto">{error}</span>
           </p>
         )}
         {!error && rows.length === 0 && (
-          <p className="text-muted">אין עדיין כתבי יד. מעלים סריקות עם engine/scripts/engine_client.py upload.</p>
+          <p className="alert text-muted">אין עדיין כתבי יד. לוחצים על "כתב יד חדש" ומעלים את הסריקות.</p>
         )}
         {rows.length > 0 && (
           <div className="mb-2.5 flex items-center gap-3">
@@ -123,7 +123,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
                     </Link>
                   )}
                   {p && p.lines > 0 && (
-                    <span className="mscard-bar block h-[5px] overflow-hidden rounded-full bg-line" aria-hidden="true"><span className="block h-full bg-accent" style={{ width: `${share}%` }} /></span>
+                    <span className="mscard-bar bar bar-ok" aria-hidden="true"><span style={{ width: `${share}%` }} /></span>
                   )}
                   <span className="mscard-foot text-[13px] text-muted">
                     <span className="num">{p && p.lines > 0 ? `${p.approved} / ${p.lines} שורות` : ""}</span>

@@ -16,9 +16,9 @@ export default async function Dictionary() {
   return (
     <>
       <TopBar user={user} back="/more" title="המילון" />
-      <main className="gutter mx-auto grid max-w-[720px] gap-6 py-8">
+      <main className="gutter grid max-w-[720px] gap-6 py-8 phone:py-5">
         <h1 className="title phone:hidden m-0">המילון</h1>
-        {error ? <p className="border border-line bg-surface p-4">לא הצלחתי לקרוא את המילון. {error}</p>
+        {error ? <p className="alert alert-danger">לא הצלחתי לקרוא את המילון. נסה לרענן את הדף בעוד דקה. <span className="eyebrow block" dir="auto">{error}</span></p>
                : <DictionaryList initial={data} />}
       </main>
     </>

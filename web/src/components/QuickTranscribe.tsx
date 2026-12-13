@@ -149,8 +149,8 @@ export function QuickTranscribe({ isAdmin }: { isAdmin: boolean }) {
               <b className="text-[19px]">{phase === "done" ? "התעתוק מוכן" : "קורא את העמודים…"}</b>
               <span className="num eyebrow">הועלו {uploaded} מתוך {pages.length} · נקראו {ready} מתוך {pages.length}{failed ? ` · נכשלו ${failed}` : ""}</span>
             </div>
-            <div className="h-2 bg-line" role="progressbar" aria-valuemin={0} aria-valuemax={pages.length} aria-valuenow={ready}>
-              <div className="h-2 bg-accent transition-[width]" style={{ width: `${pages.length ? (100 * ready) / pages.length : 0}%` }} />
+            <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={pages.length} aria-valuenow={ready}>
+              <div className="transition-[width]" style={{ width: `${pages.length ? (100 * ready) / pages.length : 0}%` }} />
             </div>
             <div className="flex flex-wrap gap-1" aria-hidden="true">
               {pages.map((p, i) => (

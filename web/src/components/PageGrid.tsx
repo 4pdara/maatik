@@ -166,7 +166,7 @@ export function PageGrid({ slug, pages, isAdmin, numbering = 0 }: { slug: string
         )}
       </div>
       {off.length > 0 && (
-        <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 border border-danger bg-paper px-4 py-3 text-[15.5px]" role="status">
+        <div className="alert alert-danger mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1" role="status">
           <b className="text-danger">שיבוץ התעתוק חשוד {off.length === 1 ? "בעמוד" : "בעמודים"}{" "}
             {off.map((p, i) => <span key={p.page}>{i > 0 && ", "}<Link href={`/m/${slug}/p/${p.page}`} className="num text-danger">{p.page}</Link></span>)}
           </b>
@@ -176,7 +176,7 @@ export function PageGrid({ slug, pages, isAdmin, numbering = 0 }: { slug: string
           </span>
         </div>
       )}
-      {shown.length === 0 && <p className="border border-line bg-surface p-4 text-muted">אין עמודים במצב הזה.</p>}
+      {shown.length === 0 && <p className="alert text-muted">אין עמודים במצב הזה.</p>}
       {shown.length > 0 && (
       <div className="border border-line bg-surface">
         <div className="grid grid-cols-[32px_52px_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.6fr)_88px] items-center gap-4 border-b border-line px-4 py-2 text-[13px] text-muted max-md:hidden" aria-hidden="true">
@@ -215,7 +215,7 @@ export function PageGrid({ slug, pages, isAdmin, numbering = 0 }: { slug: string
               </span>
               <span className="flex items-center gap-3 text-[14px] text-muted max-md:col-start-3 max-md:col-end-5">
                 {p.recognized && <>
-                  <span className="block h-1 flex-1 bg-line" aria-hidden="true"><span className="block h-full bg-accent" style={{ width: `${share}%` }} /></span>
+                  <span className="bar bar-ok flex-1" aria-hidden="true"><span style={{ width: `${share}%` }} /></span>
                   <span className="num whitespace-nowrap">{p.approved}/{p.lines}</span>
                 </>}
               </span>

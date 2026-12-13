@@ -170,7 +170,7 @@ export function TranscriptionImport({ slug, startOpen = false, onClose }: {
             </div>
           )}
           {busy && <p className="eyebrow m-0" role="status">{rep && !rep.dry_run ? "שומר…" : "משבץ את התעתוק בשורות…"}</p>}
-          {error && <p className="m-0 border border-danger p-3 text-danger" role="alert">{error}</p>}
+          {error && <p className="alert alert-danger" role="alert">{error}</p>}
 
           {rep && t && (
             <>

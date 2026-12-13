@@ -6,7 +6,7 @@ import { currentUser } from "@/lib/auth-server";
 
 export const dynamic = "force-dynamic";
 
-const ICON = { size: 22, strokeWidth: 1.6, "aria-hidden": true } as const;
+const ICON = { size: 22, strokeWidth: 1.5, "aria-hidden": true } as const;
 
 /** "More" in the phone's bottom bar: who is logged in, and the screens that are not tabs. */
 export default async function More() {
@@ -15,13 +15,13 @@ export default async function More() {
   const row = (href: string, icon: React.ReactNode, label: string, sub: string) => (
     <Link href={href} className="mrow">
       {icon}<span className="min-w-0 flex-1"><b className="block font-medium">{label}</b><small className="block text-[13.5px] text-muted">{sub}</small></span>
-      <ChevronLeft size={20} strokeWidth={1.6} className="text-muted" aria-hidden="true" />
+      <ChevronLeft size={20} strokeWidth={1.5} className="text-muted" aria-hidden="true" />
     </Link>
   );
   return (
     <>
       <TopBar user={user} />
-      <main className="gutter mx-auto grid max-w-[640px] gap-4 py-6">
+      <main className="gutter grid max-w-[640px] gap-4 py-8 phone:py-5">
         <h1 className="title m-0">עוד</h1>
         <div className="flex items-center gap-3 border border-line bg-surface px-4 py-3.5">
           <span className="grid h-11 w-11 place-items-center rounded-full bg-accent-tint font-bold text-accent">{user.display_name.slice(0, 1)}</span>

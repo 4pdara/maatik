@@ -63,7 +63,7 @@ export function DictionaryList({ initial }: { initial: DictionaryData }) {
           </label>
           <button type="submit" className="btn" disabled={busy}>הוסף למילון</button>
         </form>
-        {msg && <p className={`m-0 border p-3 ${msg.ok ? "border-accent bg-accent-tint" : "border-danger text-danger"}`} role="status">{msg.text}</p>}
+        {msg && <p className={`alert ${msg.ok ? "alert-ok" : "alert-danger"}`} role="status">{msg.text}</p>}
       </section>
 
       <section className="grid gap-2">

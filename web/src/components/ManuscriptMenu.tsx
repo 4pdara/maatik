@@ -14,7 +14,7 @@ import { ManuscriptDelete } from "./ManuscriptDelete";
 import { TranscriptionImport } from "./TranscriptionImport";
 import { PageOrder } from "./PageOrder";
 
-const ICON = { size: 20, strokeWidth: 1.6, "aria-hidden": true } as const;
+const ICON = { size: 20, strokeWidth: 1.5, "aria-hidden": true } as const;
 type Panel = "rename" | "script" | "deleted" | "delete" | "import" | "order" | null;
 
 /** The ⋮ on a manuscript in the list: rename, script type and permission, deleted pages,
@@ -84,7 +84,7 @@ export function ManuscriptMenu({ slug, name, pages, isAdmin }: { slug: string; n
     <>
       <button ref={button} type="button" className="mscard-kebab" aria-label={`פעולות על ${name}`} aria-haspopup="menu" aria-expanded={open}
               onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((o) => !o); }}>
-        <EllipsisVertical size={20} strokeWidth={1.6} aria-hidden="true" />
+        <EllipsisVertical size={20} strokeWidth={1.5} aria-hidden="true" />
       </button>
       {open && phone && <Sheet title={name} onClose={() => setOpen(false)}><div className="grid" role="menu">{items}</div></Sheet>}
       {open && !phone && createPortal(

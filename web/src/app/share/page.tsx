@@ -19,14 +19,14 @@ export default async function Share({ searchParams }: { searchParams: Promise<{ 
   try { rows = (await engineJson<Row[]>("/v1/manuscripts", user.username)).filter((r) => !r.slug.startsWith("synthetic-")); } catch { rows = []; }
   return (
     <>
-      <TopBar user={user} />
-      <main className="gutter mx-auto max-w-[800px] py-8">
+      <TopBar user={user} back="/" title="לאיזה כתב יד להעלות?" />
+      <main className="gutter max-w-[800px] py-8 phone:py-5">
         <h1 className="title mb-2">לאיזה כתב יד להעלות?</h1>
         <p className="eyebrow mb-6">{n === 1 ? "קובץ אחד שותף למעתיק." : `${n} קבצים שותפו למעתיק.`} העמודים יתווספו בסוף כתב היד שתבחר.</p>
-        <ul className="mb-6 grid gap-0 border-t border-line">
+        <ul className="mb-6 grid gap-0 border border-line bg-surface">
           {rows.map((r) => (
-            <li key={r.slug} className="border-b border-line">
-              <Link href={`/m/${r.slug}/capture?shared=${n}`} className="flex flex-wrap items-baseline gap-x-6 px-2 py-4 text-ink no-underline hover:bg-surface">
+            <li key={r.slug} className="border-b border-line last:border-b-0">
+              <Link href={`/m/${r.slug}/capture?shared=${n}`} className="flex flex-wrap items-baseline gap-x-6 px-4 py-4 text-ink no-underline hover:bg-accent-tint">
                 <span className="subtitle min-w-0 flex-1">{r.name ?? r.slug}</span>
                 <span className="eyebrow num">{r.pages === 1 ? "עמוד אחד" : `${r.pages} עמודים`}</span>
               </Link>

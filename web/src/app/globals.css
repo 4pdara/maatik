@@ -262,6 +262,15 @@ body {
   .pillchip[aria-pressed="true"] .c { color: #cfd8e6; }
 
 
+  /* ---------- notes and alerts: one look on every screen (the design audit, 13.12.2026) ---------- */
+  /* a progress bar: one height, square ends; approved lines fill it green */
+  .bar { display: block; height: 4px; background: var(--line); overflow: hidden; }
+  .bar > span, .bar > div { display: block; height: 100%; background: var(--accent); }
+  .bar-ok > span { background: var(--approved); }
+  .alert { margin: 0; border: 1px solid var(--line); background: var(--surface); padding: 12px 16px; font-size: 15.5px; line-height: 1.6; color: var(--ink); }
+  .alert-danger { border-color: var(--danger); background: rgba(155, 44, 31, 0.06); }
+  .alert-ok { border-color: var(--approved); background: var(--approved-bg); }
+  .alert-info { border-color: var(--accent); background: var(--accent-tint); }
   /* ---------- the toolbox (Toolbox.tsx): every tool in one fixed column, with its name ---------- */
   .tbx { position: sticky; top: 12px; align-self: start; max-height: calc(100dvh - 24px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); min-width: 0; }
   .tbx-scroll { overflow: auto; padding: 8px; display: grid; gap: 2px; }

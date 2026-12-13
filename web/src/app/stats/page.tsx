@@ -50,7 +50,7 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
   return (
     <>
       <TopBar user={user} />
-      <main className="gutter py-8">
+      <main className="gutter py-8 phone:py-5">
         <div className="mb-6 flex flex-wrap items-baseline gap-x-6 gap-y-2">
           <h1 className="title m-0">סטטיסטיקה</h1>
           <span className="eyebrow">{user.role === "admin" ? "כל המשתמשים" : "העבודה שלך"}</span>
@@ -62,7 +62,7 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
             ))}
           </nav>
         </div>
-        {error && <p className="border border-line bg-surface p-4">לא הצלחתי לקרוא את הסטטיסטיקה. {error}</p>}
+        {error && <p className="alert alert-danger">לא הצלחתי לקרוא את הסטטיסטיקה. נסה לרענן את הדף בעוד דקה. <span className="eyebrow block" dir="auto">{error}</span></p>}
         {!error && rows.length === 0 && (
           <p className="text-muted">אין עדיין פעילות ב-{days} הימים האחרונים. זמן העבודה נספר מרגע שעובדים בעורך.</p>
         )}
@@ -82,7 +82,7 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
                   <tr key={r.user} className="align-top">
                     <td className="border-b border-line p-2">
                       <div className="font-medium">{r.display_name}</div>
-                      <div className="eyebrow" dir="ltr">{r.user}</div>
+                      <div className="eyebrow"><bdi>{r.user}</bdi></div>
                     </td>
                     <td className="border-b border-line p-2">{hm(r.active_minutes)}</td>
                     <td className="border-b border-line p-2">{r.days}</td>
@@ -135,19 +135,19 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
         </div>
         {ai && (
           <section className="mt-10 grid gap-4 border-t border-line pt-6" aria-labelledby="ai-title">
-            <h2 id="ai-title" className="subtitle m-0">עוזר AI (Claude)</h2>
+            <h2 id="ai-title" className="subtitle m-0">העוזר והבדיקה (בינה מלאכותית)</h2>
             <div className="grid gap-4 md:grid-cols-3">
               <div className="grid gap-2 border border-line bg-surface p-4">
                 <span className="eyebrow">החודש</span>
-                <span className="num text-[22px]">{usd(ai.month_usd)} <span className="text-[15px] text-muted">מתוך {usd(ai.cap_usd)}</span></span>
-                <span className="block h-1.5 bg-line" aria-hidden="true">
+                <span className="num font-text text-[30px] leading-9 phone:text-[22px] phone:leading-7">{usd(ai.month_usd)} <span className="text-[15px] text-muted">מתוך {usd(ai.cap_usd)}</span></span>
+                <span className="bar" aria-hidden="true">
                   <span className={`block h-full ${ai.month_usd >= ai.cap_usd ? "bg-danger" : "bg-accent"}`} style={{ width: `${Math.min(100, (100 * ai.month_usd) / ai.cap_usd)}%` }} />
                 </span>
                 {ai.month_usd >= ai.cap_usd && <span className="text-[15px] text-danger">הגיע לתקרה: העוזר עוצר עד תחילת החודש הבא.</span>}
               </div>
               <div className="grid gap-1 border border-line bg-surface p-4">
                 <span className="eyebrow">ב-{days} הימים האחרונים</span>
-                <span className="num text-[22px]">{ai.period.requests} שאלות</span>
+                <span className="num font-text text-[30px] leading-9 phone:text-[22px] phone:leading-7">{ai.period.requests} שאלות</span>
                 <span className="num text-[15px] text-muted">
                   {usd(ai.period.usd)}{ai.period.requests ? ` · ${((100 * ai.period.usd) / ai.period.requests).toFixed(1)} סנט לשאלה` : ""}
                   {ai.period.seconds_avg != null ? ` · ${Math.round(ai.period.seconds_avg)} שניות בממוצע` : ""}

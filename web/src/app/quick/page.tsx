@@ -11,7 +11,7 @@ export default async function Quick() {
   return (
     <>
       <TopBar user={user} />
-      <main className="gutter mx-auto max-w-[1000px] py-8">
+      <main className="gutter max-w-[1000px] py-8 phone:py-5">
         <h1 className="title mb-2">תעתוק מהיר</h1>
         <p className="mb-6 mt-0 text-muted">כתב יד נכנס, ותעתוק יוצא להורדה כעבור כמה דקות. כל העמודים נקראים במקביל, עם המודל הטוב ביותר שיש לסוג הכתב.</p>
         <QuickTranscribe isAdmin={user.role === "admin"} />

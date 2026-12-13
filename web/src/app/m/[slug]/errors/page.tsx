@@ -86,7 +86,7 @@ export default async function ErrorsPage({ params }: { params: Promise<{ slug: s
             כך רואים מה הוא באמת קורא לבד, ובמה כדאי לחזק אותו.
           </p>
           <ErrorReportRun slug={slug} hasReport={!!rep} />
-          {error && <p className="m-0 border border-danger p-3 text-danger">{error}</p>}
+          {error && <p className="alert alert-danger">{error}</p>}
           {!rep && !error && <p className="eyebrow m-0">אין עדיין דוח לכתב היד הזה. הדוח לוקח בערך דקה ועולה פחות מסנט.</p>}
         </header>
 

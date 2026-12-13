@@ -47,7 +47,7 @@ export function UsersAdmin({ initial, me }: { initial: AdminUser[]; me: string }
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">
-      {msg && <p className={`m-0 border p-3 ${msg.ok ? "border-accent bg-accent-tint" : "border-danger text-danger"}`} role="status">{msg.text}</p>}
+      {msg && <p className={`alert ${msg.ok ? "alert-ok" : "alert-danger"}`} role="status">{msg.text}</p>}
 
       <div className="overflow-x-auto phone:overflow-visible">
         <table className="w-full min-w-[720px] border-collapse text-[17px] phone:block phone:min-w-0">
@@ -60,9 +60,9 @@ export function UsersAdmin({ initial, me }: { initial: AdminUser[]; me: string }
             {users.map((u) => (
               <tr key={u.username} className={`phone:grid phone:grid-cols-[minmax(0,1fr)_auto] phone:items-center phone:gap-x-3 phone:gap-y-1 phone:border-b phone:border-line phone:py-3 ${u.disabled ? "text-muted" : ""}`}>
                 <td className="border-b border-line p-2 phone:border-0 phone:p-0 phone:font-medium">{u.display_name}{u.username === me ? " (אתה)" : ""}</td>
-                <td className="border-b border-line p-2 phone:border-0 phone:p-0 phone:text-[15px] phone:text-muted" dir="ltr">{u.username}</td>
+                <td className="border-b border-line p-2 phone:border-0 phone:p-0 phone:text-[15px] phone:text-muted"><bdi>{u.username}</bdi></td>
                 <td className="border-b border-line p-2 phone:border-0 phone:p-0">
-                  <select className="border border-line bg-surface px-2 py-0.5 text-[15px]" value={u.role} disabled={u.username === me}
+                  <select className="min-h-11 border border-line bg-surface px-2 text-[15px]" value={u.role} disabled={u.username === me}
                           aria-label={`תפקיד של ${u.display_name}`}
                           onChange={(e) => update(u.username, { role: e.target.value }, "התפקיד עודכן.")}>
                     <option value="editor">{ROLE.editor}</option>

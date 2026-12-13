@@ -1253,7 +1253,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       <TopBar crumbs={crumbs} user={user} back={`/m/${slug}`}
               title={active ? `שורה ${idx + 1} מתוך ${lines.length}` : `עמוד ${pageNo}`}
               subtitle={`${manuscript.name ?? slug} · עמוד ${pageNo}${page ? ` · אושרו ${approved}` : ""} · ${saveText}`}
-              icons={mode === "strip" && page ? <button type="button" className="mhead-btn" aria-label="הדף כולו" onClick={() => setPageSheet(true)}><FileText size={22} strokeWidth={1.6} aria-hidden="true" /></button> : null}
+              icons={mode === "strip" && page ? <button type="button" className="mhead-btn" aria-label="הדף כולו" onClick={() => setPageSheet(true)}><FileText size={22} strokeWidth={1.5} aria-hidden="true" /></button> : null}
               menu={<>
                 {modeSwitch}
                 <div className="grid grid-cols-2 gap-2">
@@ -1304,7 +1304,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         </div>
       )}
 
-      {loadError && <main className="gutter py-10"><p className="border border-line bg-surface p-4">לא הצלחתי לטעון את העמוד: {loadError}</p></main>}
+      {loadError && <main className="gutter py-10"><p className="alert alert-danger">לא הצלחתי לטעון את העמוד: נסה לרענן את הדף בעוד דקה. <span className="eyebrow block" dir="auto">{loadError}</span></p></main>}
       {!page && !loadError && <main className="gutter py-10 text-muted">טוען את העמוד…</main>}
 
       {page && mode === "strip" && (

@@ -117,11 +117,11 @@ export function AssistantDialog({ slug, pageNo, onClose, onPickLine, onDo, befor
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="btn phone:min-h-12 phone:flex-1" aria-expanded={pastOpen} disabled={busy}
                 onClick={() => setPastOpen((o) => !o)}>
-          <History size={18} strokeWidth={1.6} /> שיחות קודמות{past && past.length > 0 ? <span className="num"> ({past.length})</span> : ""}
+          <History size={18} strokeWidth={1.5} /> שיחות קודמות{past && past.length > 0 ? <span className="num"> ({past.length})</span> : ""}
         </button>
         {(turns.length > 0 || conv) && (
           <button type="button" className="btn phone:min-h-12 phone:flex-1" disabled={busy} onClick={newConversation}>
-            <Plus size={18} strokeWidth={1.6} /> שיחה חדשה
+            <Plus size={18} strokeWidth={1.5} /> שיחה חדשה
           </button>
         )}
       </div>
@@ -152,7 +152,7 @@ export function AssistantDialog({ slug, pageNo, onClose, onPickLine, onDo, befor
         <section key={i} className="grid gap-2 border-t border-line pt-3">
           <p className="m-0 font-medium">{t.q}{t.page !== pageNo && <span className="eyebrow ms-2">(על עמוד <span className="num">{t.page}</span>)</span>}</p>
           {t.reply.error ? (
-            <p className="m-0 border border-danger bg-paper px-3 py-2 text-danger" role="alert">{t.reply.error}</p>
+            <p className="alert alert-danger" role="alert">{t.reply.error}</p>
           ) : (
             <>
               <p className="m-0 whitespace-pre-line leading-7">{t.reply.answer}</p>
@@ -190,7 +190,7 @@ export function AssistantDialog({ slug, pageNo, onClose, onPickLine, onDo, befor
         </label>
         <div className="flex flex-wrap items-center gap-3">
           <button className="btn btn-primary" onClick={() => send(q)} disabled={busy || capped || !q.trim()}>
-            <Sparkles size={18} strokeWidth={1.6} /> {busy ? "העוזר מסתכל על העמוד… (עד דקה)" : "שאל"}
+            <Sparkles size={18} strokeWidth={1.5} /> {busy ? "העוזר מסתכל על העמוד… (עד דקה)" : "שאל"}
           </button>
           {usage && (
             <span className={`num text-[14px] ${capped ? "text-danger" : "text-muted"}`}>

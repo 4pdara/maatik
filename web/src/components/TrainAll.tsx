@@ -53,7 +53,7 @@ export function TrainAll() {
   const name = (r: Row) => r.name ?? r.slug;
   return (
     <>
-      <button type="button" className="btn" onClick={show}><Sparkles size={18} strokeWidth={1.6} aria-hidden="true" /> שפר את כל המודלים</button>
+      <button type="button" className="btn" onClick={show}><Sparkles size={18} strokeWidth={1.5} aria-hidden="true" /> שפר את כל המודלים</button>
       {open && (
         <Modal title="שפר את כל המודלים" wide onClose={() => setOpen(false)}>
           <div className="grid gap-4">

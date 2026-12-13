@@ -26,9 +26,9 @@ export default async function Users() {
   return (
     <>
       <TopBar user={user} back="/more" title="משתמשים" />
-      <main className="gutter mx-auto max-w-[1100px] py-8">
+      <main className="gutter max-w-[1100px] py-8 phone:py-5">
         <h1 className="title phone:hidden mb-6">משתמשים</h1>
-        {error ? <p className="border border-line bg-surface p-4">לא הצלחתי לקרוא את רשימת המשתמשים. {error}</p>
+        {error ? <p className="alert alert-danger">לא הצלחתי לקרוא את רשימת המשתמשים. נסה לרענן את הדף בעוד דקה. <span className="eyebrow block" dir="auto">{error}</span></p>
                : <div className="grid grid-cols-[minmax(0,1fr)] gap-10"><UsersAdmin initial={list} me={user.username} /><InvitesAdmin initial={invites} /></div>}
       </main>
     </>

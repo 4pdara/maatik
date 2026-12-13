@@ -24,7 +24,7 @@ export function Modal({ title, onClose, children, wide = false }: {
       <div className={`dialog ${wide ? "max-w-[680px]" : "max-w-[520px]"}`} role="dialog" aria-modal="true" aria-label={title}>
         <header className="flex items-center gap-3 border-b border-line px-6 pb-3 pt-5">
           <h2 className="title m-0 flex-1 text-[24px] leading-8">{title}</h2>
-          <button ref={close} className="btn btn-icon btn-quiet" onClick={onClose} aria-label="סגור"><X size={20} strokeWidth={1.6} /></button>
+          <button ref={close} className="btn btn-icon btn-quiet" onClick={onClose} aria-label="סגור"><X size={20} strokeWidth={1.5} /></button>
         </header>
         <div className="grid gap-4 px-6 pb-6 pt-5">{children}</div>
       </div>

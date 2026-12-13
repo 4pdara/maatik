@@ -7,7 +7,7 @@ import type { Line } from "@/lib/types";
 import { Modal } from "./Modal";
 import { useNarrow } from "./StripView";
 
-const ICON = { size: 18, strokeWidth: 1.6 } as const;
+const ICON = { size: 18, strokeWidth: 1.5 } as const;
 
 /** The AI review of a page (engine/maatik_engine/review.py), as a comparison table: what our
  *  model read, what Claude sees in the scan, the kind of mistake, and its state. Corrections
@@ -102,7 +102,7 @@ export function ReviewDialog({ slug, pageNo, lines, onClose, beforeRun, afterCha
           </span>
         )}
       </div>
-      {msg && <p className={`m-0 border px-3 py-2 text-[15px] ${msg.ok ? "border-line bg-surface" : "border-danger text-danger"}`} role="status">{msg.text}</p>}
+      {msg && <p className={`alert ${msg.ok ? "alert-ok" : "alert-danger"}`} role="status">{msg.text}</p>}
       {busy === "load" && <p className="m-0 text-muted">טוען…</p>}
       {review && !items.length && <p className="m-0">Claude לא מצא בעמוד הזה מקומות שלא מתאימים לסריקה.</p>}
       {review && review.errors.length > 0 && (
@@ -187,7 +187,7 @@ function Row({ it, picked, onToggle, busy, onDecide, onPickLine }: {
         {it.status === "accepted" && <span className="rv-ok px-1.5 py-0.5 text-[13px]">אושר</span>}
         {it.status === "suggested" && <span className="text-[13px] text-muted">הצעה</span>}
         {it.status === "rejected" && <span className="text-[13px]">נדחה</span>}
-        {done && <button className="link link-inline ms-2 text-[13px]" disabled={busy} onClick={() => onDecide([], [it.id])}><RotateCcw size={13} strokeWidth={1.6} /> בטל</button>}
+        {done && <button className="link link-inline ms-2 text-[13px]" disabled={busy} onClick={() => onDecide([], [it.id])}><RotateCcw size={13} strokeWidth={1.5} /> בטל</button>}
         {it.status === "rejected" && <button className="link link-inline ms-2 text-[13px]" disabled={busy} onClick={() => onDecide([it.id], [])}>החזר</button>}
       </td>
     </tr>
