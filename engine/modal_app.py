@@ -653,7 +653,8 @@ def build_lexicon(started_by: str | None = None) -> dict:
 
 
 @app.function(volumes={DATA.as_posix(): volume}, cpu=8.0, memory=8192, timeout=3600)
-def doubt_pages(slug: str, pages: list[int] | None = None, started_by: str | None = None) -> dict:
+def doubt_pages(slug: str, pages: list[int] | None = None, started_by: str | None = None,
+                log: bool = True) -> dict:
     """Mark the words the engine probably read wrong (maatik_engine/doubt.py) on the given pages
     (all recognised pages when None). Writes pages/NNNN.doubt.json next to each page; the page
     JSON itself is not touched, so nobody's work in the editor can collide with it."""
@@ -666,7 +667,11 @@ def doubt_pages(slug: str, pages: list[int] | None = None, started_by: str | Non
     volume.reload()
     record = {"kind": "doubt", "slug": slug, "started_at": datetime.now(timezone.utc).isoformat(),
               "worker": {"cpu": 8.0, "memory_mib": 8192}, "started_by": started_by}
-    _start_run(slug, record)
+    # log=False: doubt_all's workers. They run at the same time, and appends to the same
+    # runs.jsonl from parallel containers overwrite each other on the volume (13.12.2026: 9
+    # workers, 1 record kept), so doubt_all logs one record for all of them.
+    if log:
+        _start_run(slug, record)
     try:
         lm = doubt.LanguageModel(MODELS / "berel", threads=8)
         sefaria = doubt.load_lexicon(LEXICON)
@@ -720,33 +725,50 @@ def doubt_pages(slug: str, pages: list[int] | None = None, started_by: str | Non
     finally:
         seconds = round(time.monotonic() - t0, 2)
         record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds, 8.0, 8192))
-        _log_run(slug, record)
-        volume.commit()
+        if log:
+            _log_run(slug, record)
+            volume.commit()
     return record
 
 
 # Pages per worker when a whole manuscript is marked: each worker loads BEREL and the
-# lexicons once (seconds), then takes about 50 s a page, so a manuscript of 30 pages is
-# done in about four minutes instead of half an hour, for about the same CPU time.
-DOUBT_CHUNK = 4
+# lexicons once (seconds), then takes 50 s (toledano-rh p. 4, 118 of 416 words marked) to
+# 210 s (Birdugo, two thirds of the words marked: 4 pages in 839 s, 13.12.2026) a page. The
+# workers run at the same time, so the whole manuscript takes about as long as one worker,
+# for about the same CPU time as one worker doing every page.
+DOUBT_CHUNK = 2
 
 
 @app.function(volumes={DATA.as_posix(): volume}, cpu=0.25, memory=512, timeout=3600)
 def doubt_all(slug: str, started_by: str | None = None) -> dict:
     """Mark the doubtful words on every recognised page, DOUBT_CHUNK pages to a worker in
-    parallel (doubt_pages). Each worker logs its own run with its cost."""
+    parallel (doubt_pages). One run record for all the workers, with their summed cost."""
+    t0 = time.monotonic()
     volume.reload()
+    record = {"kind": "doubt", "slug": slug, "started_at": datetime.now(timezone.utc).isoformat(),
+              "worker": {"cpu": 8.0, "memory_mib": 8192}, "started_by": started_by}
+    _start_run(slug, record)
     nums = [int(f.stem) for f in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))]
     chunks = [nums[i:i + DOUBT_CHUNK] for i in range(0, len(nums), DOUBT_CHUNK)]
-    pages, failed = [], []
-    for chunk, rec in zip(chunks, doubt_pages.starmap([(slug, c, started_by) for c in chunks],
+    pages, failed, cpu_seconds, usd, per = [], [], 0.0, 0.0, [0.0]
+    for chunk, rec in zip(chunks, doubt_pages.starmap([(slug, c, started_by, False) for c in chunks],
                                                       return_exceptions=True)):
         if isinstance(rec, BaseException):
             failed.append({"pages": chunk, "error": str(rec)[:300]})
         else:
             pages += rec.get("summary", {}).get("pages", [])
-    return {"kind": "doubt", "slug": slug, "status": "ok" if not failed else "partial",
-            "workers": len(chunks), "summary": {"pages": pages}, "failed": failed}
+            cpu_seconds += rec.get("seconds") or 0
+            usd += rec.get("estimated_usd") or 0
+            per.append(rec.get("estimated_usd") or 0)
+    # A failed worker's cost is not known here; count it as the dearest worker that finished.
+    usd += len(failed) * max(per)
+    record.update(status="ok" if not failed else "partial", workers=len(chunks),
+                  summary={"pages": pages}, failed=failed,
+                  seconds=round(time.monotonic() - t0, 2), worker_seconds=round(cpu_seconds, 2),
+                  estimated_usd=round(usd + _estimate_usd(time.monotonic() - t0, 0.25, 512), 6))
+    _log_run(slug, record)
+    volume.commit()
+    return record
 
 
 @app.function(volumes={DATA.as_posix(): volume}, cpu=2.0, memory=8192, timeout=3600)
