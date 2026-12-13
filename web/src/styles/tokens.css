@@ -10,7 +10,9 @@
   --accent: #1e3557;
   --accent-ink: #ffffff;
   --accent-tint: #dfe6f0;
-  --approved-bg: #e9edf1;
+  /* approved lines are green (the owner, 13.12.2026) */
+  --approved: #2e7d4f;
+  --approved-bg: #e8f2ea;
   --doubt-bg: #f7e7bf;
   --doubt-line: #8a5a00;
   --danger: #9b2c1f;

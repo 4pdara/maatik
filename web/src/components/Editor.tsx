@@ -12,7 +12,8 @@ import type { Line, Manuscript, Page, PageSummary, Point, Region } from "@/lib/t
 import { REGION_LABEL } from "@/lib/types";
 import { DoubtContext, MarkedText, firstDoubtSpan, formOf, markLabel, wordMarks, type DoubtMap } from "./doubt";
 import { ScanView, boxOf, quadFrom, quadOf, type Quad } from "./ScanView";
-import { StripScan, useNarrow } from "./StripView";
+import { LineCrop, StripScan, useLoadedImage, useNarrow } from "./StripView";
+import { Toolbox, useToolbox, type Tool, type ToolGroup } from "./Toolbox";
 import { createPortal } from "react-dom";
 import { LAST_KEY } from "./MobileNav";
 import { Sheet } from "./MobileMenu";
@@ -1075,6 +1076,81 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                onPaste={() => setPasteOpen(true)}
                layoutChecked={!!page.layout_checked} onLayoutChecked={setLayoutChecked} />
   );
+  // The toolbox (a computer): every tool in one column beside the work, and in "the page and
+  // the scan" each line faces its own writing. The whole scan comes back for the tools that
+  // work on it (drawing, splitting, a line's bounds, ordering) or when asked for.
+  const wide = useToolbox();
+  const scanImg = useLoadedImage(scanSrc);
+  const [fullScan, setFullScan] = useState(false);
+  useEffect(() => { try { setFullScan(localStorage.getItem("maatik-full-scan") === "1"); } catch { /* no storage */ } }, []);
+  const changeFullScan = (on: boolean) => { setFullScan(on); try { localStorage.setItem("maatik-full-scan", on ? "1" : "0"); } catch { /* */ } };
+  const scanWork = drawing !== null || tool === "split" || tool === "order" || !!boxEdit;
+  const facing = wide && mode === "side" && !fullScan && !scanWork;
+  const T = { size: 18, strokeWidth: 1.5, "aria-hidden": true } as const;
+  const aiTools: Tool[] = isAdmin ? [
+    { id: "ai-review", label: "בדיקת AI לעמוד", icon: <ScanSearch {...T} />, onClick: () => setReviewOpen(true),
+      hint: "Claude בודק כל שורה מול הסריקה ומביא טבלת תיקונים. תיקון ברור (רווח, גרשיים) נכנס לבד, השאר הצעות לאישור. כ-15 סנט לעמוד." },
+    { id: "ai-ask", label: "שאל את העוזר", icon: <Sparkles {...T} />, onClick: () => setAssistantOpen(true),
+      hint: "Claude מסתכל על העמוד ועל קובץ התעתוק, מסביר מה הבעיה ומציע פעולות שמבצעים בלחיצה." },
+  ] : [];
+  const toolGroups: ToolGroup[] = [
+    { title: "השורה", tools: active ? [
+      { id: "draw", label: "צייר שורה", icon: <Plus {...T} />, onClick: startDrawing, on: drawing !== null,
+        hint: "שורה שהמנוע לא מצא: לוחצים על הסריקה בתחילת השורה ובסופה, והיא נקראת מיד." },
+      { id: "split", label: "פצל שורה", icon: <Scissors {...T} />, onClick: () => (tool === "split" ? setTool(null) : startTool("split")), on: tool === "split",
+        hint: "שורה שהן בעצם שתיים: לוחצים על הסריקה במקום שבו השנייה מתחילה." },
+      { id: "merge-next", label: "אחד עם הבאה", icon: <Combine {...T} />, onClick: mergeNext, disabled: idx >= lines.length - 1,
+        hint: "מחבר את השורה הזו עם השורה שאחריה לשורה אחת." },
+      { id: "merge", label: "אחד עם שורה שאבחר", icon: <Combine {...T} />, onClick: () => (tool === "merge" ? setTool(null) : startTool("merge")), on: tool === "merge",
+        hint: "מחבר את השורה הזו עם שורה אחרת: לוחצים על השורה השנייה." },
+      { id: "box", label: "גבולות השורה", icon: <Crop {...T} />, onClick: startBox, on: !!boxEdit,
+        hint: "המנוע חתך את השורה קצר או ארוך מדי: מזיזים את הקצוות, והמנוע קורא אותה מחדש." },
+      { id: "unsure", label: "קריאה מסופקת", icon: <CircleHelp {...T} />, onClick: leaveUnsure,
+        hint: "השורה קשה לקריאה: נשארת לא מאושרת, לא נכנסת לאימון, ועוברים הלאה (Alt+2)." },
+      { id: "delete", label: "מחק שורה", icon: <Trash2 {...T} />, onClick: remove, danger: true,
+        hint: "שורה שאינה שורה (כתם, קישוט). Ctrl+Z מחזיר אותה." },
+    ] : [
+      { id: "draw", label: "צייר שורה", icon: <Plus {...T} />, onClick: startDrawing, on: drawing !== null,
+        hint: "שורה שהמנוע לא מצא: לוחצים על הסריקה בתחילת השורה ובסופה, והיא נקראת מיד." },
+    ] },
+    { title: "בדיקה", tools: [
+      { id: "doubt", label: "למילה המסופקת הבאה", icon: <SkipBack {...T} />, onClick: nextDoubt, disabled: pendingDoubt === 0, badge: pendingDoubt,
+        hint: "קופץ לשורה הבאה שיש בה מילה שהמנוע לא בטוח בה (Alt+3)." },
+      { id: "model", label: "מה המודל קרא", icon: <Eye {...T} />, onClick: () => changeShowModel(!showModel), on: showModel, badge: modelDiffers,
+        hint: "מציג מתחת לכל שורה מה המודל קרא בעצמו, לפני ההגהה והתעתוק." },
+    ] },
+    { title: "העמוד", tools: [
+      { id: "all", label: "אשר את כל העמוד", icon: <CheckCheck {...T} />, onClick: () => setConfirmPage(true), disabled: pending.length === 0, badge: pending.length,
+        hint: "מאשר בבת אחת את כל השורות שעוד לא אושרו בעמוד (אחרי אישור נוסף)." },
+      { id: "pick", label: "בחר שורות ואשר", icon: <ListChecks {...T} />, onClick: () => { setPicking(true); setPicked(new Set(likelyIds)); }, disabled: pending.length === 0,
+        hint: "מסמנים כמה שורות ומאשרים אותן יחד. השורות ש\"כנראה נכונות\" כבר מסומנות." },
+      ...(manuscript.has_transcription ? [{ id: "realign", label: "שבץ את התעתוק מחדש", icon: <ListOrdered {...T} />, onClick: () => setRealignAsk(true),
+        hint: "מחלק מחדש את קובץ התעתוק בין השורות של העמוד, לפי מה שהמנוע קרא." }] : []),
+      { id: "order", label: "סדר את השורות", icon: <ListOrdered {...T} />, onClick: () => startOrder(null), on: tool === "order",
+        hint: "השורות לא בסדר הקריאה: לוחצים עליהן לפי הסדר הנכון." },
+      { id: "search", label: "חיפוש והחלפה", icon: <Search {...T} />, onClick: openSearch,
+        hint: "מחפשים מילה בכל כתב היד ומחליפים אותה (Alt+F)." },
+      ...(mode === "side" ? [{ id: "fullscan", label: "הסריקה המלאה", icon: <FileText {...T} />, onClick: () => changeFullScan(!fullScan), on: fullScan,
+        hint: "כל הסריקה מול רשימת השורות, במקום שורה מול שורה. חוזרת לבד כשמציירים, מפצלים או מסדרים." }] : []),
+    ] },
+  ];
+  const moreTools: Tool[] = [
+    { id: "paste", label: "הדבק תעתוק לעמוד", icon: <ClipboardPaste {...T} />, onClick: () => setPasteOpen(true), hint: "מדביקים את התעתוק של העמוד הזה, והוא מתחלק בין השורות." },
+    { id: "sideways", label: sidewaysBusy ? "קורא כתב לרוחב…" : "קרא כתב לרוחב", icon: <ScanLine {...T} />, onClick: readSidewaysNow, disabled: sidewaysBusy, hint: "כתב בשוליים שנכתב לאורך העמוד ונשאר ככתמים." },
+    ...(twoColumns || gutter !== null ? [{ id: "cols", label: "סדר לפי הטורים", icon: <ListOrdered {...T} />, onClick: orderByColumns, hint: "מסדר את השורות: הטור הימני ואחריו השמאלי." }] : []),
+    ...(across.length ? [{ id: "across", label: `פצל שורות שחוצות טורים (${across.length})`, icon: <Scissors {...T} />, onClick: splitAcrossGutter, hint: "שורות שנקראו כשורה אחת מעל שני טורים." }] : []),
+    ...(active ? [
+      { id: "span-start", label: actionProps.span?.start ? "בטל: התעתוק מתחיל כאן" : "התעתוק מתחיל בשורה הזו", icon: <FileText {...T} />, onClick: () => actionProps.span?.mark("start", !actionProps.span.start), hint: "השורות שלפניה לא יקבלו טקסט מהתעתוק." },
+      { id: "span-end", label: actionProps.span?.end ? "בטל: התעתוק נגמר כאן" : "התעתוק נגמר בשורה הזו", icon: <FileText {...T} />, onClick: () => actionProps.span?.mark("end", !actionProps.span.end), hint: "השורות שאחריה לא יקבלו טקסט מהתעתוק." },
+    ] : []),
+    { id: "marks", label: "סימונים על הסריקה", icon: <Eye {...T} />, onClick: () => changeMarks(!showMarks), on: showMarks, hint: "מסגרות השורות וקווי הספק על הסריקה." },
+    { id: "layout", label: page?.layout_checked ? "השורות מזוהות נכון ✓" : "סמן: השורות מזוהות נכון", icon: <Check {...T} />, onClick: () => setLayoutChecked(!page?.layout_checked), hint: "עמודים כאלה מלמדים את מודל זיהוי השורות." },
+    { id: "undo", label: "בטל את הפעולה האחרונה", icon: <Undo2 {...T} />, onClick: undo, hint: "Ctrl+Z" },
+    { id: "export", label: "ייצוא ל-Word", icon: <Download {...T} />, onClick: () => {}, href: exportUrl(slug, "docx"), hint: "כל כתב היד ל-Word, עם כותרת לכל דף." },
+    { id: "keys", label: "קיצורי מקלדת", icon: <Keyboard {...T} />, onClick: () => setKeysOpen(true), hint: "כל הקיצורים במקום אחד (גם המקש ?)." },
+  ];
+  const toolbox = wide && page && <Toolbox ai={aiTools} groups={toolGroups} more={moreTools} />;
+
   const toolBanners = (
     <>
       {placementOff && !tool && !realignAsk && (
@@ -1189,10 +1265,13 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 {trainButton}
               </>}>
         {modeSwitch}
+        {/* With the toolbox beside the work these are in it; the bar keeps the view and training. */}
+        {!(wide && page) && <>
         <button className="btn btn-icon" onClick={openSearch} title="חיפוש והחלפה (Alt+F)" aria-label="חיפוש והחלפה"><Search {...ICON} /></button>
         <button className="btn btn-icon" onClick={() => setKeysOpen(true)} title="קיצורי מקלדת (?)" aria-label="קיצורי מקלדת"><Keyboard {...ICON} /></button>
         <a className="link inline-flex items-center gap-1" href={exportUrl(slug, "docx")} title="כל כתב היד ל-Word, עם כותרת לכל דף"><Download {...ICON} /> ייצוא</a>
         {isAdmin && page && <button className="btn btn-icon" onClick={() => setReviewOpen(true)} title="בדיקת AI לעמוד: טבלת תיקונים" aria-label="בדיקת AI לעמוד: טבלת תיקונים"><ScanSearch {...ICON} /></button>}
+        </>}
         {trainButton}
       </TopBar>
 
@@ -1225,7 +1304,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       {!page && !loadError && <main className="gutter py-10 text-muted">טוען את העמוד…</main>}
 
       {page && mode === "strip" && (
-        <main className="gutter grid flex-1 items-start gap-6 py-4 phone:gap-3 bars:pb-[88px] phone:pt-3 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]">
+        <main className={`gutter grid flex-1 items-start gap-6 py-4 phone:gap-3 bars:pb-[88px] phone:pt-3 ${wide ? "grid-cols-[minmax(0,1fr)_320px_250px]" : "lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]"}`}>
           <section className="grid min-w-0 gap-4" aria-label="השורה">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {active && (
@@ -1244,7 +1323,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 <StripScan src={scanSrc} lines={lines} index={idx} onGo={go} marks={showMarks} onMarks={changeMarks}>
                   <LineField {...fieldProps} size={fsize} onSize={changeFsize} />
                 </StripScan>
-                <LineActions {...actionProps} fixedBar onNext={() => go(idx + 1)}
+                <LineActions {...actionProps} fixedBar onNext={() => go(idx + 1)} slim={wide}
                              mobileExtra={<ViewSwitch view={view} onChange={changeView} />} />
               </>
             ) : (
@@ -1262,19 +1341,20 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
               </div>
             </Sheet>
           )}
-          <PagePanel tab={panelTab} onTab={setPanelTab} tools={pageTools} approved={approved} total={lines.length}
+          <PagePanel tab={panelTab} onTab={setPanelTab} tools={wide ? (confirmPage ? pageTools : null) : pageTools} approved={approved} total={lines.length}
                      text={<PageText lines={lines} activeId={activeId} onPick={pickLine} />}
                      scan={<div className="flex h-[70dvh] min-h-[420px] flex-col">
                        <ScanView src={scanSrc} width={page.image.width} height={page.image.height} lines={lines}
                                  activeId={activeId} zoom={1} showOrder={showOrder} ordSize={ordSize} marks={showMarks} drawing={null}
                                  onPick={pickLine} onPoint={() => {}} />
                      </div>} />
+          {toolbox}
         </main>
       )}
 
       {page && mode === "side" && (
-        <main className={`gutter grid min-h-0 flex-1 grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] gap-7 py-4 max-lg:grid-cols-1 lg:grid-rows-[minmax(0,1fr)] ${tool === "order" || realignAsk ? "bars:pb-[80px]" : ""}`}>
-          <section className="flex min-h-0 min-w-0 flex-col gap-3 max-lg:h-[48dvh]" aria-label="הסריקה">
+        <main className={`gutter grid min-h-0 flex-1 ${facing ? "grid-cols-[minmax(0,1fr)_250px]" : wide ? "grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)_250px]" : "grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]"} gap-7 py-4 max-lg:grid-cols-1 lg:grid-rows-[minmax(0,1fr)] ${tool === "order" || realignAsk ? "bars:pb-[80px]" : ""}`}>
+          <section className={`flex min-h-0 min-w-0 flex-col gap-3 max-lg:h-[48dvh] ${facing ? "hidden" : ""}`} aria-label="הסריקה">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <ViewSwitch view={view} onChange={changeView} />
               <span className="flex-1" />
@@ -1322,9 +1402,11 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
           <section className="flex min-h-0 min-w-0 flex-col gap-3" aria-label="התעתוק">
             {/* One bar above the lines (the page's tools in one menu), so the text stays level with the scan. */}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <span className="subtitle">התעתוק</span>
+              <span className="subtitle">{facing ? "שורה מול שורה" : "התעתוק"}</span>
               {twoColumns && <span className="eyebrow">שני טורים: ימין לפני שמאל</span>}
               <span className="flex-1" />
+              {facing && <ViewSwitch view={view} onChange={changeView} />}
+              {!wide && <>
               <label className="inline-flex cursor-pointer items-center gap-2 text-[15px]" title="מה המודל קרא בעצמו, לפני ההגהה והתעתוק">
                 <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={showModel} onChange={(e) => changeShowModel(e.target.checked)} />
                 מה המודל קרא <span className="num eyebrow">({modelDiffers})</span>
@@ -1351,7 +1433,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 { label: page.layout_checked ? "✓ השורות בעמוד מזוהות נכון" : "סמן: השורות בעמוד מזוהות נכון", icon: <Check {...ICON} />,
                   onClick: () => setLayoutChecked(!page.layout_checked), hint: "עמודים כאלה ילמדו את מודל זיהוי השורות" },
               ]} />
+              </>}
             </div>
+            {facing && toolBanners}
             {windows.length > 0 && (
               <p className="m-0 text-[15px] text-muted">
                 שורות <span className="num">{windows.map((g) => g.map((id) => lines.findIndex((l) => l.id === id) + 1).join("+")).join(", ")}</span> נחתכו בגלל חלון בכתב.{" "}
@@ -1388,14 +1472,15 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             )}
             <LineList lines={lines} kinds={kinds} activeId={picking ? null : activeId} showModel={showModel} listRef={listBox}
                       picked={picking ? picked : null} onTogglePick={togglePick}
-                      onPick={pickLine}
+                      onPick={pickLine} facing={facing ? scanImg : undefined} marks={showMarks}
                       editor={active && (
                         <>
                           <LineField {...fieldProps} size={22} legend={false} />
-                          <LineActions {...actionProps} dense />
+                          <LineActions {...actionProps} dense slim={wide} />
                         </>
                       )} />
           </section>
+          {toolbox}
         </main>
       )}
 
@@ -1466,8 +1551,12 @@ function SaveBadge({ state, onRetry }: { state: SaveState; onRetry: () => void }
   return <span aria-live="polite" className="text-muted">{text}</span>;
 }
 
-function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef, picked = null, onTogglePick }: {
+function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef, picked = null, onTogglePick, facing, marks = true }: {
   lines: Line[]; kinds: Map<string, "full" | "R" | "L">; activeId: string | null; showModel: boolean;
+  /** Line facing line (a computer, the page and the scan): each row is the line cut from the scan,
+   *  on the right where the scan always was, with its text beside it (the owner, 13.12.2026).
+   *  undefined: the plain list beside the whole scan. null: the scan is still loading. */
+  facing?: HTMLImageElement | null; marks?: boolean;
   listRef: React.MutableRefObject<HTMLDivElement | null>;
   onPick: (id: string) => void; editor: React.ReactNode;
   /** While choosing lines to approve together: the chosen ones (a tick on each row). */
@@ -1497,7 +1586,39 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef, 
         return (
           <div key={l.id} data-id={l.id}>
             {head && <div className="sticky top-0 z-[1] border-b border-line bg-paper px-2 pb-1 pt-2.5 text-[15px] text-muted">{head}</div>}
-            {on ? (
+            {facing !== undefined ? (
+              on ? (
+                <div className="face-row on">
+                  <span className="num pt-1 text-end text-[15px] font-bold text-accent">{i + 1}</span>
+                  <span className="face-scan">{facing ? <LineCrop img={facing} line={l} maxHeight={96} marks={marks} label={`שורה ${i + 1} בסריקה`} /> : <span className="block h-16" />}</span>
+                  <div className="grid gap-3 pb-1">{editor}</div>
+                  <span />
+                </div>
+              ) : (
+                <button onClick={(e) => (picked ? onTogglePick?.(l.id, e.shiftKey) : onPick(l.id))}
+                        aria-pressed={picked ? picked.has(l.id) : undefined}
+                        className={`face-row w-full cursor-pointer text-start hover:bg-surface ${l.status === "approved" ? "done text-ink" : "text-muted"}`}>
+                  <span className="num text-end text-[15px] text-muted">{i + 1}</span>
+                  <span className="face-scan">{facing ? <LineCrop img={facing} line={l} maxHeight={40} marks={false} label={`שורה ${i + 1} בסריקה`} /> : <span className="block h-10" />}</span>
+                  <span className="font-text text-[19px] leading-[30px] [overflow-wrap:anywhere]">
+                    {l.region !== "main" && <span className="chip me-2 align-middle">{REGION_LABEL[l.region]}</span>}
+                    {suspectPlacement(l) && <span className="chip me-2 align-middle border-danger text-danger" title="הטקסט רחוק מאוד ממה שהמודל קרא בשורה הזו: כנראה טקסט של שורה אחרת.">{l.unplaced ? "לא נמצא בתעתוק" : "שיבוץ חשוד"}</span>}
+                    {l.likely && l.status !== "approved" && !suspectPlacement(l) && <span className="chip me-2 align-middle">כנראה נכון</span>}
+                    <MarkedText line={l} />
+                    {showModel && <ModelReading line={l} compact />}
+                  </span>
+                  <span className="self-center">
+                    {picked ? (
+                      <span className={`grid h-6 w-6 place-items-center rounded-[4px] border-[1.5px] ${picked.has(l.id) ? "border-accent bg-accent text-accent-ink" : "border-line-strong bg-white"}`}>
+                        {picked.has(l.id) && <Check size={15} strokeWidth={2.5} aria-hidden="true" />}
+                      </span>
+                    ) : l.status === "approved"
+                      ? <span className="grid h-6 w-6 place-items-center rounded-full bg-[var(--approved)] text-accent-ink" title="מאושרת"><Check size={15} strokeWidth={2.5} aria-label="מאושרת" /></span>
+                      : <span className="block h-6 w-6 rounded-full border-[1.5px] border-line-strong" title="עוד לא אושרה" aria-label="עוד לא אושרה" />}
+                  </span>
+                </button>
+              )
+            ) : on ? (
               <div className="grid grid-cols-[36px_minmax(0,1fr)] gap-3 border-b border-line bg-accent-tint px-2 py-2 phone:grid-cols-[24px_minmax(0,1fr)] phone:gap-2">
                 <span className="num pt-1 text-end text-[15px] text-muted">{i + 1}</span>
                 <div className="grid gap-3 pb-2">{editor}</div>
@@ -1523,7 +1644,7 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef, 
                       {picked.has(l.id) && <Check size={15} strokeWidth={2.5} aria-hidden="true" />}
                     </span>
                   ) : l.status === "approved"
-                    ? <span className="grid h-6 w-6 place-items-center rounded-full bg-accent text-accent-ink" title="מאושרת"><Check size={15} strokeWidth={2.5} aria-label="מאושרת" /></span>
+                    ? <span className="grid h-6 w-6 place-items-center rounded-full bg-[var(--approved)] text-accent-ink" title="מאושרת"><Check size={15} strokeWidth={2.5} aria-label="מאושרת" /></span>
                     : <span className="block h-6 w-6 rounded-full border-[1.5px] border-line-strong" title="עוד לא אושרה" aria-label="עוד לא אושרה" />}
                 </span>
               </button>
@@ -1609,7 +1730,7 @@ const keep = (e: React.MouseEvent) => e.preventDefault();
 /** Under the field: the words to look at, what the model read, and the actions. The primary
  *  action is always first; rare actions (merge, split, the line's box, its kind, delete) wait
  *  under "more actions". */
-export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, onAddWord, fixedBar = false, mobileExtra, dense = false }: {
+export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, onAddWord, fixedBar = false, mobileExtra, dense = false, slim = false }: {
   line: Line; index: number; total: number;
   onApprove: () => void; onUnsure: () => void; onPrev: () => void;
   onMissing: () => void; onDelete: () => void; onRegion: (r: Region) => void; onUndo: () => void;
@@ -1630,6 +1751,9 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
    *  line stays level with its line on the scan. The window note is in the page's bar, and the
    *  doubtful words open on a click. */
   dense?: boolean;
+  /** The toolbox is beside the work (a computer): under the line only approve and back; the
+   *  rest of the line's tools are in the toolbox (the owner, 13.12.2026: no menus under the line). */
+  slim?: boolean;
 }) {
   const marks = wordMarks(line, useContext(DoubtContext));
   const next = Math.min(index + 2, total);
@@ -1696,6 +1820,7 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
         </button>
         <button className="btn phone:px-2" onClick={onPrev} disabled={index === 0}><ChevronRight {...ICON} /> חזרה לשורה <span className="num">{Math.max(index, 1)}</span></button>
         <button className="btn phone:px-2" onClick={onUnsure} title="השורה נשארת לא מאושרת ולא תיכנס לאימון (Alt+2)"><CircleHelp {...ICON} /> קריאה מסופקת</button>
+        {!slim && <>
         <span className="flex-1 phone:hidden" />
         <button className="btn phone:px-2" onClick={onMissing}><Plus {...ICON} /> חסרה כאן שורה</button>
         <MoreMenu items={[
@@ -1713,6 +1838,8 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
           "sep",
           { label: "מחק את השורה", icon: <Trash2 {...ICON} />, onClick: onDelete, danger: true },
         ]} region={line.region} onRegion={onRegion} lineNo={index + 1} />
+        </>}
+        {slim && <RegionSelect region={line.region} onRegion={onRegion} />}
       </div>
       {fixedBar && (
         <div className="phone-bar" role="group" aria-label="הגהה">
@@ -1742,6 +1869,19 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
         </div>
       )}
     </div>
+  );
+}
+
+/** The line's kind (body, margin, heading...), a small choice beside the line's buttons when the
+ *  toolbox is shown (it was in the line's menu). */
+function RegionSelect({ region, onRegion }: { region: Region; onRegion: (r: Region) => void }) {
+  return (
+    <label className="ms-auto inline-flex items-center gap-2 text-[14px] text-muted">
+      סוג השורה
+      <select className="border border-line bg-surface px-1.5 py-1 text-[14px] text-ink" value={region} onChange={(e) => onRegion(e.target.value as Region)}>
+        {(Object.keys(REGION_LABEL) as Region[]).map((r) => <option key={r} value={r}>{REGION_LABEL[r]}</option>)}
+      </select>
+    </label>
   );
 }
 
@@ -1838,8 +1978,8 @@ function PageStrip({ slug, pages, current, live }: {
         const s = p.page === current && live ? { ...p, ...live } : p;
         const state = s.lines > 0 && s.approved === s.lines ? "הוגה" : s.approved > 0 ? "בהגהה" : "טרם הוגה";
         const cls = p.page === current ? "h-3.5 border-2 border-accent bg-accent-tint"
-          : state === "הוגה" ? "h-2.5 border border-accent bg-accent"
-          : state === "בהגהה" ? "h-2.5 border border-accent bg-[linear-gradient(to_left,var(--accent)_50%,transparent_50%)]"
+          : state === "הוגה" ? "h-2.5 border border-[var(--approved)] bg-[var(--approved)]"
+          : state === "בהגהה" ? "h-2.5 border border-[var(--approved)] bg-[linear-gradient(to_left,var(--approved)_50%,transparent_50%)]"
           : "h-2.5 border border-line-strong";
         return (
           <Link key={p.page} href={`/m/${slug}/p/${p.page}`} className={`block min-w-[3px] flex-1 rounded-[1px] ${cls}`}
@@ -1857,7 +1997,7 @@ function LineBar({ lines, activeId, onPick }: { lines: Line[]; activeId: string 
     <span className="flex w-[200px] max-w-full items-center gap-[2px] phone:w-full" role="group" aria-label="השורות בעמוד">
       {lines.map((l, i) => (
         <button key={l.id} type="button" onClick={() => onPick(l.id)} tabIndex={-1}
-                className={`h-1.5 min-w-[2px] flex-1 cursor-pointer rounded-[1px] ${l.id === activeId ? "bg-ink" : l.status === "approved" ? "bg-accent" : "bg-line"}`}
+                className={`h-1.5 min-w-[2px] flex-1 cursor-pointer rounded-[1px] ${l.id === activeId ? "bg-ink" : l.status === "approved" ? "bg-[var(--approved)]" : "bg-line"}`}
                 aria-label={`שורה ${i + 1}`} title={`שורה ${i + 1}${l.status === "approved" ? ": מאושרת" : ""}`} />
       ))}
     </span>

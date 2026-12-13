@@ -80,7 +80,7 @@ body {
   .rv-ok-row td { background: rgba(46, 138, 79, 0.07); }
   .rv-table th, .rv-table td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: start; vertical-align: top; }
   .rv-table thead th { position: sticky; top: 0; background: var(--surface); font-weight: 500; }
-  .chip-ok { border-color: transparent; background: var(--accent-tint); color: var(--accent); }
+  .chip-ok { border-color: transparent; background: var(--approved-bg); color: var(--approved); }
   .chip-test { border-color: var(--doubt-line); color: var(--doubt-line); }
   .eyebrow { font-size: 15px; line-height: 22px; color: var(--ink-muted); }
   .title { font-family: var(--font-text); font-weight: 500; font-size: 30px; line-height: 38px; }
@@ -110,7 +110,7 @@ body {
      (the owner, 10.12.2026: the marks hid the words). */
   .ln { fill: rgba(30, 53, 87, 0.02); stroke: rgba(30, 53, 87, 0.45); stroke-width: 1.5; cursor: pointer; vector-effect: non-scaling-stroke; }
   .ln:hover { fill: rgba(30, 53, 87, 0.04); stroke: rgba(30, 53, 87, 0.6); }
-  .ln-done { fill: rgba(30, 53, 87, 0.05); stroke: rgba(30, 53, 87, 0.4); stroke-width: 2; }
+  .ln-done { fill: rgba(46, 125, 79, 0.07); stroke: rgba(46, 125, 79, 0.55); stroke-width: 2; }
   /* editing a line's box in the scan */
   /* the training state on "improve the model" (TrainButton) */
   .train-dot { position: absolute; inset-block-start: -5px; inset-inline-end: -5px; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 2px var(--paper); }
@@ -234,6 +234,33 @@ body {
   .pillchip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
   .pillchip[aria-pressed="true"] .c { color: #cfd8e6; }
 
+
+  /* ---------- the toolbox (Toolbox.tsx): every tool in one fixed column, with its name ---------- */
+  .tbx { position: sticky; top: 12px; align-self: start; max-height: calc(100dvh - 24px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); min-width: 0; }
+  .tbx-scroll { overflow: auto; padding: 8px; display: grid; gap: 2px; }
+  .tbx-ai { display: grid; gap: 6px; padding-bottom: 10px; margin-bottom: 2px; border-bottom: 1px solid var(--line); }
+  .tbx-ai-btn { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 12px; border: 1px solid var(--accent); background: var(--accent-tint); color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; border-radius: var(--radius); text-align: start; }
+  .tbx-ai-btn:hover { background: var(--accent); color: var(--accent-ink); }
+  .tbx-ai-btn:disabled { opacity: .45; cursor: default; }
+  .tbx-group { display: grid; gap: 1px; }
+  .tbx-title { font-size: 12.5px; font-weight: 600; color: var(--ink-muted); padding: 10px 10px 3px; }
+  .tbx-tool { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-inline-start: 3px solid transparent; background: none; color: var(--ink); font: inherit; font-size: 15px; text-align: start; cursor: pointer; text-decoration: none; }
+  .tbx-tool > svg { color: var(--accent); flex: none; }
+  .tbx-tool:hover { background: var(--accent-tint); }
+  .tbx-tool[aria-pressed="true"] { background: var(--accent-tint); border-inline-start-color: var(--accent); font-weight: 600; }
+  .tbx-tool:disabled { opacity: .45; cursor: default; background: none; }
+  .tbx-danger, .tbx-danger > svg { color: var(--danger); }
+  .tbx-badge { font-size: 12.5px; color: var(--ink-muted); }
+  .tbx-more { color: var(--ink-muted); margin-top: 4px; border-top: 1px solid var(--line); padding-top: 4px; }
+  .tbx-what { border-top: 1px solid var(--line); padding: 10px 12px; font-size: 14px; line-height: 1.5; background: var(--paper); min-height: 92px; }
+  .tbx-what b { display: block; font-weight: 600; }
+  /* a line beside its own writing (the page and the scan, on a computer): the scan on the right,
+     as it always was, and the text facing it in the same row (the owner, 13.12.2026) */
+  .face-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr) 28px; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding: 4px 8px; min-height: 52px; }
+  .face-scan { background: var(--scan-bg); display: flex; justify-content: flex-start; align-items: center; min-height: 44px; padding: 2px 6px; overflow: hidden; }
+  .face-row.on { background: var(--accent-tint); align-items: start; padding-block: 8px; }
+  .face-row.on .face-scan { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .face-row.done { background: var(--approved-bg); }
   /* ---------- manuscripts list: cards with the first page's scan ---------- */
   .mscards { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
   .mscard { position: relative; display: grid; grid-template-rows: auto 1fr; background: var(--surface); border: 1px solid var(--line); }
