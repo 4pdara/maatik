@@ -41,7 +41,7 @@ export function Sheet({ title, onClose, children, closeRef }: {
           <b>{title}</b>
           <button ref={closeRef} type="button" className="mhead-btn" onClick={onClose} aria-label="סגור"><X size={22} strokeWidth={1.6} aria-hidden="true" /></button>
         </div>
-        <div className="sheet-list" onClick={(e) => { if ((e.target as HTMLElement).closest("a[href]")) onClose(); }}>{children}</div>
+        <div className="sheet-list" onClick={(e) => { if ((e.target as HTMLElement).closest("a[href], [data-close]")) onClose(); }}>{children}</div>
       </div>
     </>,
     document.body,

@@ -1182,12 +1182,17 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 </div>
                 <button className="btn" onClick={openSearch}><Search {...ICON} /> חיפוש והחלפה</button>
                 <a className="btn" href={exportUrl(slug, "docx")}><Download {...ICON} /> ייצוא ל-Word</a>
+                {isAdmin && page && <>
+                  <button className="btn" data-close onClick={() => setReviewOpen(true)}><ScanSearch {...ICON} /> בדיקת AI לעמוד: טבלת תיקונים</button>
+                  <button className="btn" data-close onClick={() => setAssistantOpen(true)}><Sparkles {...ICON} /> שאל את העוזר על העמוד</button>
+                </>}
                 {trainButton}
               </>}>
         {modeSwitch}
         <button className="btn btn-icon" onClick={openSearch} title="חיפוש והחלפה (Alt+F)" aria-label="חיפוש והחלפה"><Search {...ICON} /></button>
         <button className="btn btn-icon" onClick={() => setKeysOpen(true)} title="קיצורי מקלדת (?)" aria-label="קיצורי מקלדת"><Keyboard {...ICON} /></button>
         <a className="link inline-flex items-center gap-1" href={exportUrl(slug, "docx")} title="כל כתב היד ל-Word, עם כותרת לכל דף"><Download {...ICON} /> ייצוא</a>
+        {isAdmin && page && <button className="btn btn-icon" onClick={() => setReviewOpen(true)} title="בדיקת AI לעמוד: טבלת תיקונים" aria-label="בדיקת AI לעמוד: טבלת תיקונים"><ScanSearch {...ICON} /></button>}
         {trainButton}
       </TopBar>
 
