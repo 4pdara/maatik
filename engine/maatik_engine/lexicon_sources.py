@@ -28,7 +28,7 @@ from typing import Callable, Iterable
 from .doubt import count_forms
 
 UA = {"User-Agent": "maatik-lexicon/1.0 (word counts for a Hebrew manuscript tool)"}
-OPEN_LICENCES = re.compile(r"^(public\s*domain|cc0|cc[-\s]?by(?:[-\s]?sa)?(?:[-\s]?[\d.]+)?)$", re.I)
+OPEN_LICENCES = re.compile(r"^(public\s*domain|pd|cc0|cc[-\s]?by(?:[-\s]?sa)?(?:[-\s]?[\d.]+)?)$", re.I)
 
 
 def _get(url: str, timeout: int = 300) -> bytes:

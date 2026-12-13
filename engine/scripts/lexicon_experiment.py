@@ -65,6 +65,33 @@ def run() -> dict:
                     fo = doubt.form(h)
                     rows.append((ms.name[-4:], mk["s"], t == h, fo, own.get(fo, 0)))
 
+    def scores(use_own: bool, extras: list[str], min_extra: int = 1, k: float = 0.0, quote_k: float = 0.0) -> list:
+        import math
+
+        out = []
+        for _, s, ok, fo, own in rows:
+            old = sef.get(fo, 0)
+            new = old + (own if use_own else 0)
+            for e in extras:
+                c = extra[e].get(fo, 0)
+                new += c if c >= min_extra else 0
+            s2 = doubt.lexicon_shift(s, old, new) - k * math.log1p(new)
+            if quote_k and ('"' in fo or "'" in fo):
+                s2 -= quote_k * math.log1p(new)
+            out.append((s2, ok))
+        return out
+
+    def matched(sc: list, want_marked: int, want_high: int) -> dict:
+        """Thresholds that keep exactly as many real errors marked (and marked high) as today,
+        and how many correct words are marked then."""
+        wrong = sorted((s for s, ok in sc if not ok), reverse=True)
+        t_check = wrong[want_marked - 1] if 0 < want_marked <= len(wrong) else float("inf")
+        t_high = wrong[want_high - 1] if 0 < want_high <= len(wrong) else float("inf")
+        return {"check_threshold": round(t_check, 4), "high_threshold": round(t_high, 4),
+                "wrong_marked": sum(s >= t_check for s in wrong), "wrong_high": sum(s >= t_high for s in wrong),
+                "correct_marked": sum(1 for s, ok in sc if ok and s >= t_check),
+                "correct_high": sum(1 for s, ok in sc if ok and s >= t_high)}
+
     def variant(use_own: bool, extras: list[str], min_extra: int = 1, k: float = 0.0, quote_k: float = 0.0) -> dict:
         """k: a heavier weight on how common the word is (score minus k * log of its count);
         quote_k: the same, only for words with a quote sign (abbreviations)."""
@@ -101,6 +128,15 @@ def run() -> dict:
         V[f"+all extras +own, k={k}"] = variant(True, list(extra), 1, k)
     for qk in (0.1, 0.2, 0.3, 0.5):
         V[f"+all extras +own, quote_k={qk}"] = variant(True, list(extra), 1, 0.0, qk)
+    # The fair comparison: the same number of real errors caught as today, fewer correct words marked?
+    tw, th = V["today"]["wrong_marked"], V["today"]["wrong_high"]
+    out["same_catch"] = {
+        "today": matched(scores(False, []), tw, th),
+        "+all extras +own": matched(scores(True, list(extra)), tw, th),
+        "+all extras(>=3) +own": matched(scores(True, list(extra), 3), tw, th),
+        "+all extras +own, quote_k=0.3": matched(scores(True, list(extra), 1, 0.0, 0.3), tw, th),
+        **{f"+all extras +own, k={k}": matched(scores(True, list(extra), 1, k), tw, th) for k in (0.05, 0.1, 0.2)},
+    }
     # Today's marks by kind of word: (quote sign?, Sefaria count bucket) -> correct/wrong, marked.
     import math
     tab = Counter()
