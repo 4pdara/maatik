@@ -3,13 +3,14 @@
 1. On the approved lines of every manuscript: of the words the engine read as two approved words
    joined, how many the new check marks (those nothing marked before) or offers the two words for
    (those marked anyway), and of the words the engine read right, how many it marks for nothing.
-2. On one manuscript (--manuscript, default: the one uploaded last), the lines not yet approved:
+2. On one manuscript (--manuscript, or the one with a line the engine read with --word in it),
+   the lines not yet approved:
    the words it would mark as joined, and the two words it would offer, per page and line number.
 
 Nothing is written but a line in /data/checks/runs.jsonl. The owner's decision of 09.12.2026:
 the manuscripts in the system are in the public domain, so words are printed for part 2.
 
-    modal run engine/scripts/check_joined.py [--manuscript "<slug or exact name>"]
+    modal run engine/scripts/check_joined.py [--manuscript "<slug or exact name>"] [--word ושבעלפך]
 """
 
 import json
@@ -44,7 +45,7 @@ volume = modal.Volume.from_name("maatik-data")
 
 
 @app.function(image=image, volumes={DATA.as_posix(): volume}, cpu=CPU, memory=MEMORY_MIB, timeout=3600)
-def run(manuscript: str) -> dict:
+def run(manuscript: str, word: str) -> dict:
     from maatik_engine import doubt
     from maatik_engine import joined as J
     from maatik_engine.metrics import normalize
@@ -134,10 +135,16 @@ def run(manuscript: str) -> dict:
             mf = d / "manuscript.json"
             if d.name == manuscript or (mf.exists() and json.loads(mf.read_text(encoding="utf-8")).get("name") == manuscript):
                 target = d
-    else:
-        cands = [d for d in root.iterdir() if (d / "manuscript.json").exists() and (d / "pages").is_dir()]
-        target = max(cands, key=lambda d: (d / "manuscript.json").stat().st_mtime if not any((d / "pages").glob("*.json"))
-                     else max(f.stat().st_ctime for f in (d / "pages").glob("[0-9][0-9][0-9][0-9].json")))
+    elif word:
+        for d in sorted(root.iterdir()):
+            if not (d / "pages").is_dir():
+                continue
+            for f in sorted((d / "pages").glob("[0-9][0-9][0-9][0-9].json")):
+                if word in f.read_text(encoding="utf-8"):
+                    target = d
+                    break
+            if target:
+                break
     found = []
     words = 0
     if target is not None:
@@ -170,5 +177,5 @@ def run(manuscript: str) -> dict:
 
 
 @app.local_entrypoint()
-def main(manuscript: str = ""):
-    print("CHECKJOINED " + json.dumps(run.remote(manuscript), ensure_ascii=False))
+def main(manuscript: str = "", word: str = "ושבעלפך"):
+    print("CHECKJOINED " + json.dumps(run.remote(manuscript, word), ensure_ascii=False))
