@@ -45,7 +45,7 @@ export interface Page {
   /** Doubt marks from the engine (maatik_engine/doubt.py), per line id, one per engine word. Read only. */
   /** Per line: for each word the engine read, its doubt score and level, and for a marked word
    *  up to three readings to offer from the lexicon (alt). */
-  doubt?: Record<string, { s: number; level: "high" | "check" | null; alt?: string[] }[]>;
+  doubt?: Record<string, { s: number; level: "high" | "check" | null; alt?: string[]; joined?: boolean }[]>;
 }
 
 export interface Manuscript {

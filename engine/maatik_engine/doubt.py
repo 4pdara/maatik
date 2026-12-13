@@ -198,11 +198,47 @@ def alternatives_for(lm: LanguageModel, words: list[str], i: int, word: str, pre
     return [w for w, _ in sg.rank(rows, lms, freq=0.0, dist=1.0) if w != word][:n]
 
 
+def joined_check(lm: LanguageModel, words: list[str], i: int, word: str, prev: str, nxt: str, splitter,
+                 lexicon: dict[str, int], own: dict[str, int] | None, marked: bool) -> dict | None:
+    """Was `word` two words read without the space between them (joined.py)? For a word not
+    marked otherwise: only whole words of the lexicon, the joined form rare in the lexicon and not
+    in the manuscript's approved lines, and the language model clearly for the two words; then
+    {"split": "first second", "mark": True}. For a word already marked: abbreviations and one
+    letter off allowed too, and the two words are offered when the model likes them at least as
+    well as the joined word, first when the model clearly prefers them ({"split": ..., "mark": ...}). The thresholds are
+    measured (engine/scripts/joined_experiment.py, JOINED)."""
+    from . import joined as J
+
+    T = J.JOINED
+    if own and own.get(word, 0) > 0:
+        return None
+    if marked:
+        rows = J.splits(word, splitter, near=True, limit=3)
+    else:
+        if lexicon.get(word, 0) > T["joined_max_count"]:
+            return None
+        rows = [r for r in J.splits(word, splitter, abbrev=False, limit=3) if r[1] >= T["part_min_count"]]
+    if not rows:
+        return None
+    sc = candidate_scores(lm, words, i, [word] + [r[0] for r in rows], prev, nxt)
+    best = max(range(1, len(sc)), key=lambda j: sc[j])
+    margin = sc[best] - sc[0]
+    if marked:
+        if margin < T["offer_margin"]:
+            return None
+        return {"split": rows[best - 1][0], "mark": margin >= T["mark_margin"]}
+    if margin < T["mark_margin"]:
+        return None
+    return {"split": rows[best - 1][0], "mark": True}
+
+
 def page_doubt(page: dict, lm: LanguageModel, lexicon: dict[str, int],
                second: dict[str, str] | None = None, *, index=None, own: dict[str, int] | None = None,
-               alternatives: int = 3) -> dict[str, list[dict]]:
+               alternatives: int = 3, splitter=None) -> dict[str, list[dict]]:
     """{line id: [{"s": score, "level": "high"|"check"|None}, ...]} for the engine's words of
-    every engine line. `second`: {line id: what a second model read on that line}."""
+    every engine line. `second`: {line id: what a second model read on that line}. With
+    `splitter` (joined.SplitIndex): words read without the space between two words get
+    "joined": True, at least the level "check", and the two words first among "alt"."""
     lines = sorted(page["lines"], key=lambda l: l["order"])
     out: dict[str, list[dict]] = {}
     for k, l in enumerate(lines):
@@ -224,6 +260,17 @@ def page_doubt(page: dict, lm: LanguageModel, lexicon: dict[str, int],
             mark = {"s": round(s, 3), "level": level(s)}
             if index is not None and mark["level"]:
                 mark["alt"] = alternatives_for(lm, hw, i, f, prev, nxt, index, own, alternatives)
+            if splitter is not None and len(f) >= 4:
+                j = joined_check(lm, hw, i, f, prev, nxt, splitter, lexicon, own, bool(mark["level"]))
+                if j:
+                    alt = [a for a in mark.get("alt", []) if a != j["split"]]
+                    if not mark["level"]:
+                        # Marked only for this: "maybe a space is missing".
+                        mark.update(level="check", joined=True, alt=[j["split"]])
+                    elif j["mark"]:
+                        mark["alt"] = [j["split"]] + alt[:alternatives - 1]
+                    else:
+                        mark["alt"] = alt[:alternatives - 1] + [j["split"]]
             marks.append(mark)
         out[l["id"]] = marks
     return out
