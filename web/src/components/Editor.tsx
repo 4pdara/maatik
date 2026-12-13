@@ -872,6 +872,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     line: active!, index: idx, fieldRef: field, onText: editText,
   };
   const actionProps = {
+    scanMarks: { on: showMarks, toggle: () => { const v = !showMarks; setShowMarks(v); try { localStorage.setItem("maatik-show-marks", v ? "1" : "0"); } catch { /* no storage */ } } },
     line: active!, index: idx, total: lines.length,
     onApprove: approve, onUnsure: leaveUnsure, onPrev: () => go(idx - 1), onMissing: startDrawing, onDelete: remove,
     onRegion: setRegion, onUndo: undo, onMergeNext: mergeNext, onMergePick: () => startTool("merge"),
@@ -1058,7 +1059,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             {windowsBanner}
             {active ? (
               <>
-                <StripScan src={scanSrc} lines={lines} index={idx} onGo={go}>
+                <StripScan src={scanSrc} lines={lines} index={idx} onGo={go} marks={showMarks}>
                   <LineField {...fieldProps} size={fsize} onSize={changeFsize} />
                 </StripScan>
                 <LineActions {...actionProps} fixedBar onNext={() => go(idx + 1)}
@@ -1155,6 +1156,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 "sep",
                 ...(isAdmin ? [{ label: "שאל את העוזר על העמוד", icon: <Sparkles {...ICON} />, onClick: () => setAssistantOpen(true),
                   hint: "Claude מסתכל על העמוד ומסביר מה הבעיה. לא משנה כלום." }, "sep" as const] : []),
+                { label: showMarks ? "הסתר את הסימונים מהסריקה" : "הצג את הסימונים בסריקה", icon: <Eye {...ICON} />,
+                  onClick: () => { const v = !showMarks; setShowMarks(v); try { localStorage.setItem("maatik-show-marks", v ? "1" : "0"); } catch { /* no storage */ } },
+                  hint: "המסגרות של השורות וסימוני הספק על הסריקה" },
                 { label: "סדר את השורות", icon: <ListOrdered {...ICON} />, onClick: () => startOrder(null), hint: "לוחצים על השורות לפי סדר הקריאה הנכון" },
                 ...(twoColumns || gutter !== null ? [{ label: "סדר לפי הטורים: ימין ואחריו שמאל", icon: <ListOrdered {...ICON} />, onClick: orderByColumns }] : []),
                 ...(across.length ? [{ label: `פצל את השורות שחוצות את הטורים (${across.length})`, icon: <Scissors {...ICON} />, onClick: splitAcrossGutter }] : []),
@@ -1402,7 +1406,7 @@ export function LineField({ line, index, fieldRef, size, onText, onSize, legend 
         <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[13px] text-muted" aria-hidden="true">
           {marks.some((m) => m.level === "high") && <span className="inline-flex items-center gap-1.5"><span className="doubt-high font-text text-[15px]">מילה</span>כנראה שגוי</span>}
           {marks.some((m) => m.level === "check") && <span className="inline-flex items-center gap-1.5"><span className="doubt-word font-text text-[15px]">מילה</span>כדאי לבדוק</span>}
-          <span>מסומנות גם בסריקה, במסגרת</span>
+          <span>מסומנות גם בסריקה, בקו מתחת למילה</span>
         </div>
       )}
     </div>
@@ -1414,8 +1418,10 @@ const keep = (e: React.MouseEvent) => e.preventDefault();
 /** Under the field: the words to look at, what the model read, and the actions. The primary
  *  action is always first; rare actions (merge, split, the line's box, its kind, delete) wait
  *  under "more actions". */
-export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, fixedBar = false, mobileExtra, dense = false }: {
+export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, fixedBar = false, mobileExtra, dense = false, scanMarks }: {
   line: Line; index: number; total: number;
+  /** The marks on the scan (line frames, doubt underlines): shown or not, and the switch. */
+  scanMarks?: { on: boolean; toggle: () => void };
   onApprove: () => void; onUnsure: () => void; onPrev: () => void;
   onMissing: () => void; onDelete: () => void; onRegion: (r: Region) => void; onUndo: () => void;
   onMergeNext: () => void; onMergePick: () => void; onSplit: () => void; onBox?: () => void; onOrder?: () => void;
@@ -1504,6 +1510,8 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
             { label: span.end ? "בטל: התעתוק נגמר בשורה הזו" : "התעתוק נגמר בשורה הזו", icon: <FileText {...ICON} />, onClick: () => span.mark("end", !span.end), hint: "השורות שאחריה לא יקבלו טקסט מהתעתוק" },
           ] : []),
           "sep",
+          ...(scanMarks ? [{ label: scanMarks.on ? "הסתר את הסימונים מהסריקה" : "הצג את הסימונים בסריקה", icon: <Eye {...ICON} />, onClick: scanMarks.toggle,
+            hint: "סימוני הספק והמסגרות על הסריקה" }] : []),
           { label: "בטל את הפעולה האחרונה", icon: <Undo2 {...ICON} />, onClick: onUndo, hint: "Ctrl+Z" },
           "sep",
           { label: "מחק את השורה", icon: <Trash2 {...ICON} />, onClick: onDelete, danger: true },
@@ -1530,6 +1538,8 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
             { label: span.end ? "בטל: התעתוק נגמר בשורה הזו" : "התעתוק נגמר בשורה הזו", icon: <FileText {...ICON} />, onClick: () => span.mark("end", !span.end), hint: "השורות שאחריה לא יקבלו טקסט מהתעתוק" },
           ] : []),
           "sep",
+          ...(scanMarks ? [{ label: scanMarks.on ? "הסתר את הסימונים מהסריקה" : "הצג את הסימונים בסריקה", icon: <Eye {...ICON} />, onClick: scanMarks.toggle,
+            hint: "סימוני הספק והמסגרות על הסריקה" }] : []),
           { label: "בטל את הפעולה האחרונה", icon: <Undo2 {...ICON} />, onClick: onUndo, hint: "Ctrl+Z" },
           "sep",
           { label: "מחק את השורה", icon: <Trash2 {...ICON} />, onClick: onDelete, danger: true },

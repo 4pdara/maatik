@@ -86,11 +86,19 @@ export function LineCrop({ img, line, maxHeight, minHeight = 0, marks = true, la
       g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, top * dpr);
       g.drawImage(img, x0, sy, w, sh, segW - w, 0, w, sh);
       if (!marks) continue;
-      g.lineWidth = 2.5 / scale;
+      // Doubtful words: a line under the word, never a frame over it (the owner, 10.12.2026:
+      // the frames hid the letters). Kept inside the strip when the word reaches its bottom.
+      g.lineWidth = 3 / scale;
+      g.lineCap = "round";
       for (const m of wordMarks(line, doubt)) {
         if (!m.box || m.box[0] + m.box[2] < x0 || m.box[0] > right) continue;
         g.strokeStyle = m.level === "high" ? (css.getPropertyValue("--danger") || "#9b2c1f") : (css.getPropertyValue("--doubt-line") || "#8a5a00");
-        g.strokeRect(m.box[0] - x0 + (segW - w) - 2, m.box[1] - sy, m.box[2] + 4, m.box[3]);
+        const y = Math.min(m.box[1] + m.box[3] - sy + 4 / scale, sh - 2 / scale);
+        const xa = m.box[0] - x0 + (segW - w);
+        g.beginPath();
+        g.moveTo(xa, y);
+        g.lineTo(xa + m.box[2], y);
+        g.stroke();
       }
     }
   }, [img, line, maxHeight, minHeight, marks, doubt, avail]);
@@ -100,8 +108,10 @@ export function LineCrop({ img, line, maxHeight, minHeight = 0, marks = true, la
 /** The scan strip of the line view: the line before (small, faded), the line being edited
  *  (large), the text field right under it, and the line after. The eye moves a few pixels
  *  between the writing and the transcription, not across the screen. */
-export function StripScan({ src, lines, index, onGo, children }: {
+export function StripScan({ src, lines, index, onGo, children, marks = true }: {
   src: string; lines: Line[]; index: number; onGo: (i: number) => void; children: React.ReactNode;
+  /** The doubt marks on the line's scan ("marks on the scan" in the editor). */
+  marks?: boolean;
 }) {
   const img = useLoadedImage(src);
   const narrow = useNarrow();
@@ -122,7 +132,7 @@ export function StripScan({ src, lines, index, onGo, children }: {
         <span className="num text-center text-[15px] font-bold text-accent">{index + 1}</span>
         {/* The whole line is in view: a long line on a narrow screen is folded into rows. */}
         <span className="flex min-w-0 justify-start">
-          {cur && (img ? <LineCrop img={img} line={cur} maxHeight={narrow ? 64 : 96} minHeight={narrow ? 44 : 52} label={`שורה ${index + 1} בסריקה`} /> : <span className="block h-20" />)}
+          {cur && (img ? <LineCrop img={img} line={cur} marks={marks} maxHeight={narrow ? 64 : 96} minHeight={narrow ? 44 : 52} label={`שורה ${index + 1} בסריקה`} /> : <span className="block h-20" />)}
         </span>
       </div>
       <div className="px-3 pb-3 ps-[56px] pt-1 phone:px-2">{children}</div>
