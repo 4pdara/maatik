@@ -3,8 +3,7 @@
 import { useState } from "react";
 import { LayoutGrid, List, Rows3 } from "lucide-react";
 
-export type MsView = "cards" | "rows" | "list";
-export const MS_VIEW_COOKIE = "maatik-home-view";
+import { MS_VIEW_COOKIE, type MsView } from "@/lib/msview";
 
 const VIEWS: { v: MsView; label: string; Icon: typeof List }[] = [
   { v: "cards", label: "כרטיסים", Icon: LayoutGrid },

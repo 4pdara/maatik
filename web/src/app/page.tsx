@@ -6,7 +6,8 @@ import { TrainAll } from "@/components/TrainAll";
 import { ContinueCard } from "@/components/ContinueCard";
 import { TopBar } from "@/components/TopBar";
 import { ManuscriptMenu } from "@/components/ManuscriptMenu";
-import { MsViewSwitch, MS_VIEW_COOKIE, type MsView } from "@/components/MsViewSwitch";
+import { MsViewSwitch } from "@/components/MsViewSwitch";
+import { MS_VIEW_COOKIE, type MsView } from "@/lib/msview";
 import { cookies } from "next/headers";
 import type { PageSummary } from "@/lib/types";
 import { thumbUrl } from "@/lib/api";
@@ -109,9 +110,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
                   )}
                 </div>
                 <div className="mscard-body">
-                  <div className="mscard-head flex items-start gap-1">
+                  <div className="mscard-head">
                     {/* The whole card opens the manuscript; the ⋮ sits above that link. */}
-                    <Link href={`/m/${r.slug}`} className="mscard-link font-text text-[20px] font-medium leading-7 text-ink no-underline">{r.name ?? r.slug}</Link>
+                    <Link href={`/m/${r.slug}`} className="mscard-link font-text font-medium text-ink no-underline">{r.name ?? r.slug}</Link>
                     <ManuscriptMenu slug={r.slug} name={r.name ?? r.slug} pages={r.pages} isAdmin={user.role === "admin"} />
                   </div>
                   <span className="mscard-meta eyebrow num text-[13.5px]">{r.pages === 1 ? "עמוד אחד" : `${r.pages} עמודים`} · {modelLabel(r)}</span>
@@ -124,7 +125,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
                   {p && p.lines > 0 && (
                     <span className="mscard-bar block h-[5px] overflow-hidden rounded-full bg-line" aria-hidden="true"><span className="block h-full bg-accent" style={{ width: `${share}%` }} /></span>
                   )}
-                  <span className="mscard-foot flex items-center justify-between gap-2 text-[13px] text-muted">
+                  <span className="mscard-foot text-[13px] text-muted">
                     <span className="num">{p && p.lines > 0 ? `${p.approved} / ${p.lines} שורות` : ""}</span>
                     <span className={st.cls}>{st.text}</span>
                   </span>
