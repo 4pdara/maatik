@@ -1,0 +1,39 @@
+name: doubt-refit
+
+# By hand only. Re-fit the doubt score's weights on the approved lines (engine/scripts/doubt_refit.py).
+# features: BEREL over the marked words, numbers only, into /data/checks/doubt-features (a few cents
+# per manuscript). fit: read-only, prints a comparison and proposed weights. apply: the stored marks get
+# the weights now in doubt_weights.py (deploy them first).
+
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: features, fit or apply
+        required: true
+        default: fit
+        type: choice
+        options: [features, fit, apply]
+      slugs:
+        description: "features: manuscripts, comma separated (empty: all)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/doubt_refit.py --step "${{ inputs.step }}" --slugs "${{ inputs.slugs }}"
