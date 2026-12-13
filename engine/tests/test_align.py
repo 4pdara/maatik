@@ -32,9 +32,10 @@ def test_column_order_reads_right_column_first():
         _line("full1", 100, 1000, 100),
         _line("L1", 100, 450, 200), _line("R1", 600, 1000, 205),
         _line("L2", 100, 450, 240), _line("R2", 600, 1000, 245),
-        _line("full2", 100, 1000, 300),
+        _line("L3", 100, 450, 280), _line("R3", 600, 1000, 285),
+        _line("full2", 100, 1000, 340),
     ]
-    assert [l["id"] for l in column_order(lines)] == ["full1", "R1", "R2", "L1", "L2", "full2"]
+    assert [l["id"] for l in column_order(lines)] == ["full1", "R1", "R2", "R3", "L1", "L2", "L3", "full2"]
 
 
 def test_furniture_is_narrow_lines_outside_the_text_block():
