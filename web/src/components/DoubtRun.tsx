@@ -3,13 +3,14 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-/** "Mark doubtful words": the engine scores every word it read on every page (about 20 seconds
- *  a page). New pages are marked by themselves when they are recognised. */
+/** "Mark doubtful words": the engine scores every word it read on every page (about 50 seconds
+ *  a page, four pages to a worker, the workers in parallel: modal_app.doubt_all). New pages are
+ *  marked by themselves when they are recognised. */
 export function DoubtRun({ slug, pages }: { slug: string; pages: number }) {
   const [state, setState] = useState<{ busy: boolean; msg: string | null; error?: boolean }>({ busy: false, msg: null });
   const router = useRouter();
   async function run() {
-    setState({ busy: true, msg: `מסמן מילים מסופקות ב-${pages} עמודים. זה לוקח בערך ${Math.max(1, Math.round(pages / 3))} דקות.` });
+    setState({ busy: true, msg: `מסמן מילים מסופקות ב-${pages} עמודים. זה לוקח בערך ${pages > 4 ? 5 : 2} דקות.` });
     try {
       const r = await fetch(`/api/engine/v1/manuscripts/${slug}/doubt`, { method: "POST" });
       const data = await r.json().catch(() => ({}));

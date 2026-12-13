@@ -725,6 +725,30 @@ def doubt_pages(slug: str, pages: list[int] | None = None, started_by: str | Non
     return record
 
 
+# Pages per worker when a whole manuscript is marked: each worker loads BEREL and the
+# lexicons once (seconds), then takes about 50 s a page, so a manuscript of 30 pages is
+# done in about four minutes instead of half an hour, for about the same CPU time.
+DOUBT_CHUNK = 4
+
+
+@app.function(volumes={DATA.as_posix(): volume}, cpu=0.25, memory=512, timeout=3600)
+def doubt_all(slug: str, started_by: str | None = None) -> dict:
+    """Mark the doubtful words on every recognised page, DOUBT_CHUNK pages to a worker in
+    parallel (doubt_pages). Each worker logs its own run with its cost."""
+    volume.reload()
+    nums = [int(f.stem) for f in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))]
+    chunks = [nums[i:i + DOUBT_CHUNK] for i in range(0, len(nums), DOUBT_CHUNK)]
+    pages, failed = [], []
+    for chunk, rec in zip(chunks, doubt_pages.starmap([(slug, c, started_by) for c in chunks],
+                                                      return_exceptions=True)):
+        if isinstance(rec, BaseException):
+            failed.append({"pages": chunk, "error": str(rec)[:300]})
+        else:
+            pages += rec.get("summary", {}).get("pages", [])
+    return {"kind": "doubt", "slug": slug, "status": "ok" if not failed else "partial",
+            "workers": len(chunks), "summary": {"pages": pages}, "failed": failed}
+
+
 @app.function(volumes={DATA.as_posix(): volume}, cpu=2.0, memory=8192, timeout=3600)
 def rescore_doubt(slugs: list[str] | None = None, started_by: str | None = None) -> dict:
     """Weigh the marks already made against today's lexicon (the extra open sources, the
@@ -2071,7 +2095,7 @@ def api():
             raise HTTPException(status_code=409, detail="המילון עוד לא נבנה. מנהל בונה אותו פעם אחת.")
         if not any(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json")):
             raise HTTPException(status_code=409, detail="אין עמודים מזוהים")
-        return {"job_id": doubt_pages.spawn(slug, None, actor(request)).object_id}
+        return {"job_id": doubt_all.spawn(slug, actor(request)).object_id}
 
     @web.get("/v1/manuscripts/{slug}/doubt-stats")
     def doubt_stats(slug: str):
