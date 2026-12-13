@@ -413,3 +413,45 @@ def test_a_line_whose_text_goes_on_after_a_paragraph_of_the_other_column():
             "ובאהבת ניחוחו היינו דכתיב וירח ה את ריח הניחוח")
     seen = "ובשביל זה לא חע לאתי רטעי ואברם עהר מעל האדמה . דבארבת ניחוחו דינו"
     assert tr._local_extract(seen, main) == "ובשביל זה לא חש לאותם רשעים ואבדם מהר מעל האדמה ובאהבת ניחוחו היינו"
+
+
+def test_a_passage_quoted_twice_is_found_where_the_page_is():
+    """The same passage twice in the book (Birdugo, 13.12.2026: the high priest's confession on
+    p. 17 and on p. 25): a line is looked for near the line before it first."""
+    quote = " ".join(_words(900, 7))
+    before = [" ".join(_words(1000 + i, 7)) for i in range(150)]   # more than a page between
+    lines_here = [" ".join(_words(2000 + i, 7)) for i in range(3)]
+    main = " ".join(before[:5] + [quote] + before[5:] + lines_here + [quote])
+    pos = tr._line_positions(lines_here + [quote], main)
+    assert pos[3] == main.rindex(quote) and pos[3] > pos[2]
+
+
+def _left_out_book():
+    chunks = _chunks(n_pages=3, lines_per_page=8)
+    text = "\n".join([" ".join(chunks[0]), " ".join(chunks[1][:4]), " ".join(chunks[1][4:]), " ".join(chunks[2])])
+    pages = [(n + 1, page([line(i, _noisy(t, 7 * n + i, 0.12), 100 + 50 * i) for i, t in enumerate(ls)]))
+             for n, ls in enumerate(chunks)]
+    return chunks, text, pages
+
+
+def test_a_paragraph_left_out_that_is_on_a_page_is_found_with_its_page():
+    chunks, text, pages = _left_out_book()
+    tr.apply(pages, text, skip={1})                   # the person left out the top of page 2
+    check = tr.file_check(pages, text, {1})
+    assert [(p["paragraph"], p["pages"]) for p in check["left_out"]] == [(1, [2])]
+    assert check["skipped"] == [1]
+
+
+def test_fix_pages_puts_the_left_out_text_back_and_keeps_approved_and_corrected_lines():
+    chunks, text, pages = _left_out_book()
+    tr.apply(pages, text, skip={1})
+    p2 = dict(pages)[2]
+    ls = sorted(p2["lines"], key=lambda l: l["order"])
+    assert [l["text"] for l in ls[:4]] != chunks[1][:4]   # the top of page 2 got no text of its own
+    ls[6]["text"], ls[6]["status"] = "תיקון ביד", "approved"          # approved by the person
+    ls[7]["text"] = chunks[1][7]                                       # corrected by hand, waiting
+    rep = tr.fix_pages(pages, text, [2], skip=set())
+    assert [l["text"] for l in ls[:4]] == chunks[1][:4]
+    assert ls[6]["text"] == "תיקון ביד" and ls[6]["status"] == "approved"
+    assert ls[7]["text"] == chunks[1][7]
+    assert rep[0]["page"] == 2 and rep[0]["changed"] >= 4 and rep[0]["kept_approved"] == 1

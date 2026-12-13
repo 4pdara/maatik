@@ -116,7 +116,7 @@ gpu_train_image = (
 # The owner's assistant (maatik_engine/assistant.py): light, only what it needs.
 assistant_image = (
     modal.Image.debian_slim(python_version="3.12")
-    .uv_pip_install("anthropic==2.19.0", "pillow==12.0.0", "rapidfuzz==3.14.6")
+    .uv_pip_install("anthropic==2.19.0", "pillow==12.0.0", "rapidfuzz==3.14.6", "python-docx==1.2.0")
     .add_local_python_source("maatik_engine")
 )
 ASSISTANT_SECRET_NAME = "maatik-anthropic"  # ANTHROPIC_API_KEY, written by deploy-engine.yml
@@ -916,6 +916,107 @@ def e2e_synthetic(pages: int = 8, n_test: int = 2, epochs: int = 10) -> dict:
     return record
 
 
+def _transcription_state(slug: str):
+    """(file text, file name, paragraphs left out at upload, pages, marks) of the last
+    transcription brought in, or None when no file was uploaded."""
+    from maatik_engine import transcription as tr
+
+    files = [f for f in sorted((_ms_dir(slug) / "transcription").glob("*")) if f.is_file()]
+    if not files:
+        return None
+    text = tr.read_file(files[-1].read_bytes(), files[-1].name)
+    last = _read_json(_ms_dir(slug) / "reports" / "transcription.json", {}) or {}
+    skipped = frozenset((last.get("transcription") or {}).get("skipped") or [])
+    pages = [(int(f.stem), _read_json(f)) for f in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))]
+    marks = (_read_json(_ms_dir(slug) / "manuscript.json", {}) or {}).get("transcription_marks")
+    return text, files[-1].name.split("-", 2)[-1], skipped, [(n, p) for n, p in pages if p], marks
+
+
+def _file_for_assistant(slug: str, page: int) -> dict | None:
+    """What the whole transcription file says, for the assistant (assistant.file_context)."""
+    from maatik_engine import assistant as asst
+    from maatik_engine import transcription as tr
+
+    state = _transcription_state(slug)
+    if state is None:
+        return None
+    text, name, skipped, pages, _ = state
+    check = tr.file_check(pages, text, skipped)
+    main, _, _ = tr.clean(text, skipped)
+    raw = text.split("\n")
+    left_text = {}
+    for p in check["left_out"]:
+        if page in p["pages"] and p["paragraph"] < len(raw):
+            left_text[p["paragraph"]] = tr.clean(raw[p["paragraph"]])[0][:asst.LEFT_OUT_EXCERPT]
+    return {**check, "page": page, "name": name, "here": asst.file_text_here(check, main, page), "left_out_text": left_text}
+
+
+@app.function(volumes={DATA.as_posix(): volume}, cpu=1.0, memory=2048, timeout=900)
+def transcription_fix(slug: str, targets: list[int], include: list[int], dry_run: bool,
+                      revisions: dict, by: str | None = None) -> dict:
+    """Fix the placement of the transcription across the book (POST .../transcription/fix).
+    Paragraphs left out at upload are put back (they must be among the left-out ones), then the
+    file is split again over the pages listed (transcription.fix_pages: approved lines and lines
+    corrected by hand are kept). A dry run writes nothing and returns, per page, what would
+    change and the page's revision; applying needs those revisions (no page changed in
+    between), writes the pages, and keeps the new list of left-out paragraphs for later imports
+    and realigns. Errors come back as {"error": Hebrew message}."""
+    from maatik_engine import transcription as tr
+
+    volume.reload()
+    t0 = time.monotonic()
+    state = _transcription_state(slug)
+    if state is None:
+        return {"error": "לא הועלה קובץ תעתוק לכתב היד הזה."}
+    text, _, skipped, pages, marks = state
+    known = {n for n, _ in pages}
+    if any(n not in known for n in targets):
+        return {"error": "יש בבקשה עמוד שלא קיים או שעוד לא זוהה."}
+    if any(i not in skipped for i in include):
+        return {"error": "אפשר להחזיר רק פסקאות שהושמטו בהעלאה."}
+    pasted = [n for n in targets if (_ms_dir(slug) / "transcription" / "pages" / f"{n:04d}.txt").exists()]
+    if pasted:
+        return {"error": f"לעמודים {', '.join(map(str, pasted))} הודבק תעתוק משלהם. אפשר לשבץ אותם מחדש מהעמוד עצמו."}
+    by_number = dict(pages)
+    if not dry_run:
+        stale = [n for n in targets if revisions.get(str(n)) != by_number[n]["revision"]]
+        if stale:
+            return {"error": f"עמודים השתנו מאז התצוגה המקדימה ({', '.join(map(str, stale))}). הצג שוב מה ישתנה.",
+                    "stale": stale}
+    new_skip = frozenset(skipped) - set(include)
+    try:
+        report = tr.fix_pages(pages, text, targets, skip=new_skip, marks=marks)
+    except ValueError as e:
+        return {"error": str(e)}
+    out = {"dry_run": dry_run, "pages": report, "paragraphs": include, "skipped": sorted(new_skip),
+           "revisions": {str(n): by_number[n]["revision"] for n in targets}}
+    if not dry_run:
+        for r in report:
+            if r["changed"]:
+                pg = by_number[r["page"]]
+                pg["revision"] += 1
+                _write_json(_page_dir(slug) / f"{r['page']:04d}.json", pg)
+                out["revisions"][str(r["page"])] = pg["revision"]
+        if include:
+            path = _ms_dir(slug) / "reports" / "transcription.json"
+            last = _read_json(path, {}) or {}
+            t = last.setdefault("transcription", {})
+            t["skipped"] = sorted(new_skip)
+            for p in t.get("paragraphs") or []:
+                if p.get("i") in include:
+                    p["skipped"] = False
+            last.setdefault("fixes", []).append({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                                 "by": by, "paragraphs": include, "pages": targets})
+            _write_json(path, last)
+    seconds = round(time.monotonic() - t0, 1)
+    _log_run(slug, {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "kind": "transcription_fix",
+                    "by": by, "dry_run": dry_run, "pages": targets, "paragraphs": include,
+                    "changed": sum(r["changed"] for r in report), "seconds": seconds,
+                    "estimated_usd": _estimate_usd(seconds, 1.0, 2048)})
+    volume.commit()
+    return out
+
+
 @app.function(image=assistant_image, volumes={DATA.as_posix(): volume},
               secrets=[modal.Secret.from_name(ASSISTANT_SECRET_NAME)], cpu=0.5, memory=1024, timeout=300)
 def assistant_ask(slug: str, page: int, question: str, asked_by: str | None = None) -> dict:
@@ -937,10 +1038,15 @@ def assistant_ask(slug: str, page: int, question: str, asked_by: str | None = No
         return {"error": "העמוד עוד לא זוהה."}
     m = _read_json(_ms_dir(slug) / "manuscript.json", {}) or {}
     m["has_transcription"] = any((_ms_dir(slug) / "transcription").glob("*"))
+    try:
+        file = _file_for_assistant(slug, page)
+    except Exception as e:  # noqa: BLE001 - the page alone is still worth an answer
+        print(f"assistant: file context failed: {e!r}")
+        file = None
     t0 = time.monotonic()
     error, reply, use = None, None, {}
     try:
-        reply, use = asst.ask(question, pg, _page_dir(slug) / pg["image"]["file"], m)
+        reply, use = asst.ask(question, pg, _page_dir(slug) / pg["image"]["file"], m, file)
     except asst.AssistantError as e:
         error, use = str(e), e.use
     row = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "kind": "assistant", "slug": slug,
@@ -1538,6 +1644,32 @@ def api():
             log(request, "transcription_realign", slug=slug, page=page, changed=info["changed"])
             volume.commit()
         return {**info, "page_json": pg}
+
+    @web.post("/v1/manuscripts/{slug}/transcription/fix")
+    async def fix_transcription(slug: str, request: Request):
+        """Fix the placement of the transcription across the book (the assistant's fix_file;
+        owner only). Body: {"pages": [n, ...], "paragraphs": [i, ...], "dry_run": true,
+        "revisions": {"n": revision}}. A job (transcription_fix): a dry run returns what would
+        change on each page; applying needs the revisions the dry run returned."""
+        check_slug(slug)
+        fresh(0)
+        who = require_admin(request, load_users())
+        body = await request.json()
+        dry_run = body.get("dry_run", True) is not False
+        try:
+            targets = sorted({int(n) for n in body.get("pages") or []})
+            include = sorted({int(i) for i in body.get("paragraphs") or []})
+            revisions = {str(int(k)): int(v) for k, v in (body.get("revisions") or {}).items()}
+        except (TypeError, ValueError, AttributeError):
+            raise HTTPException(status_code=422, detail="bad pages, paragraphs or revisions")
+        if not targets or len(targets) > 60:
+            raise HTTPException(status_code=422, detail="צריך לבחור בין עמוד אחד ל-60 עמודים.")
+        if not any((_ms_dir(slug) / "transcription").glob("*")):
+            raise HTTPException(status_code=404, detail="לא הועלה קובץ תעתוק לכתב היד הזה.")
+        call = transcription_fix.spawn(slug, targets, include, dry_run, revisions, who)
+        if not dry_run:
+            log(request, "transcription_fix", slug=slug, pages=targets, paragraphs=include)
+        return {"job_id": call.object_id}
 
     @web.post("/v1/manuscripts/{slug}/pages/{page}/transcription")
     async def paste_page_transcription(slug: str, page: int, request: Request):

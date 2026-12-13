@@ -332,14 +332,7 @@ def _block_order(lines: list[tuple[int, dict]], texts: list[str], main: str) -> 
 
     if len(lines) < 4:
         return list(range(len(lines)))
-    pos: list[int | None] = []
-    for t in texts:
-        t = normalize(t)
-        if len(t.replace(" ", "")) < _LINE_LETTERS:
-            pos.append(None)
-            continue
-        al = fuzz.partial_ratio_alignment(t, main)
-        pos.append(al.dest_start if al.score >= _BLOCK_SCORE else None)
+    pos = _line_positions(texts, main)
     placed = [k for k, p in enumerate(pos) if p is not None]
     if len(placed) < 4:
         return list(range(len(lines)))
@@ -376,18 +369,38 @@ def _block_order(lines: list[tuple[int, dict]], texts: list[str], main: str) -> 
     return [k for _, a, b in sorted(key) for k in range(a, b)]
 
 
+_NEAR = 3000  # letters on each side of the line before where a line's text is looked for first
+
+
 def _line_positions(texts: list[str], main: str) -> list[int | None]:
-    """Where each line's text starts in the transcription (None: too short, or not found well)."""
+    """Where each line's text starts in the transcription (None: too short, or not found well).
+
+    A line is looked for first near the line placed before it (_NEAR letters on each side,
+    about a page), and in the whole file only when it is not found there: a passage quoted
+    twice in the book (the high priest's confession, Birdugo p. 17 and p. 25, 13.12.2026) is
+    found at the place this page is at, not at the first quote, which would move the lines
+    pages away."""
     from rapidfuzz import fuzz
 
     pos: list[int | None] = []
+    last: int | None = None
     for t in texts:
         t = normalize(t)
         if len(t.replace(" ", "")) < _LINE_LETTERS:
             pos.append(None)
             continue
-        al = fuzz.partial_ratio_alignment(t, main)
-        pos.append(al.dest_start if al.score >= _BLOCK_SCORE else None)
+        found = None
+        if last is not None:
+            a, b = max(0, last - _NEAR), min(len(main), last + _NEAR)
+            al = fuzz.partial_ratio_alignment(t, main[a:b])
+            if al.score >= _BLOCK_SCORE:
+                found = a + al.dest_start
+        if found is None:
+            al = fuzz.partial_ratio_alignment(t, main)
+            found = al.dest_start if al.score >= _BLOCK_SCORE else None
+        pos.append(found)
+        if found is not None:
+            last = found
     return pos
 
 
@@ -942,3 +955,113 @@ def apply_page(page: dict, text: str) -> dict:
                  "page_numbers": cleaning["page_numbers"], "notes_in_brackets": len(notes),
                  "unused_tail_chars": len(leftover)})
     return info
+
+
+# ---------------------------------------------------------------------------------------------
+# The whole file: what the assistant (and the owner) need to fix a placement across the book.
+
+_LEFT_OUT_SCORE = 60   # a paragraph left out at upload that scores this much is written on a scan
+_CHUNK = 150           # letters of a left-out paragraph looked up at a time, to find its pages
+_CHUNK_SCORE = 65      # a chunk that scores this much on a page is on that page
+_FIX_BETTER = 0.1      # a waiting line keeps its text if it fits what the engine read this much better
+
+
+def _page_reading(page: dict) -> str:
+    return normalize(" ".join(l.get("engine_text") or l["text"] for l in sorted(page["lines"], key=lambda l: l["order"])
+                              if l["region"] == "main"))
+
+
+def file_check(pages: list[tuple[int, dict]], text: str, skip: frozenset[int] | set[int] = frozenset()) -> dict:
+    """What the file and the pages say about the placement, for the whole book.
+
+    - left_out: paragraphs the person left out at upload that are written on the scans after all
+      (Birdugo, 13.12.2026: the commentary of p. 25-26 was left out, so those lines got no text,
+      and the text after it was put on them). For each: its number in the file, its start, its
+      letters, its score (as in mark_paragraphs_not_on_pages) and the pages it is on (each
+      _CHUNK letters looked up in what the engine read on every page).
+    - where: where each page's text is in the file (text_order), letters from-to.
+    - problems: pages with lines whose text is far from what the engine read, or held back.
+    """
+    from rapidfuzz import fuzz
+
+    main, _, cleaning = clean(text, skip)
+    mark_paragraphs_not_on_pages(text, cleaning["paragraphs"], pages)
+    raw = text.split("\n")
+    readings = {n: _page_reading(p) for n, p in pages}
+    left_out = []
+    for p in cleaning["paragraphs"]:
+        if not p["skipped"] or (p.get("on_pages") or 0) < _LEFT_OUT_SCORE:
+            continue
+        t, _, _ = clean(raw[p["i"]])
+        found: list[int] = []
+        for a in range(0, max(len(t) - _CHUNK // 3, 1), _CHUNK):
+            piece = t[a:a + _CHUNK]
+            best = max(((fuzz.partial_ratio(piece, r), n) for n, r in readings.items() if r), default=(0, None))
+            if best[0] >= _CHUNK_SCORE and best[1] not in found:
+                found.append(best[1])
+        left_out.append({"paragraph": p["i"], "start": p["start"][:70], "letters": p["letters"],
+                         "score": p["on_pages"], "pages": sorted(found)})
+    in_text, where = text_order(pages, main) if _hebrew_letters(main) >= 20 else ([], [])
+    problems = []
+    for n, pg in pages:
+        r = placement.page_report(pg)
+        if r["suspect"]:
+            problems.append({"page": n, "suspect": r["suspect"], "main": r["main"], "off": r["off"]})
+    return {"left_out": left_out, "where": where, "order": in_text, "problems": problems,
+            "skipped": sorted(skip), "letters": len(main)}
+
+
+def fix_pages(pages: list[tuple[int, dict]], text: str, targets: list[int],
+              skip: frozenset[int] | set[int] = frozenset(), marks: dict | None = None) -> list[dict]:
+    """Split the file over these pages again (realign_page, page after page), in place, keeping
+    what the person may have worked on: an approved line is never changed, and a waiting line
+    keeps its text where it fits what the engine read clearly better than the new text (by
+    _FIX_BETTER), unless it was held back or far from the reading, or is only what the engine
+    read. So a line corrected by hand
+    stays as it is, and the lines that got another line's text (or none) are fixed. Returns, per page: lines changed, approved lines that would have changed and were
+    kept, waiting lines kept, held-back lines before and after, and a few examples (line number
+    in reading order, text before and after)."""
+    import copy
+
+    from .metrics import edit_distance
+
+    def cer(seen: str, t: str) -> float:
+        return edit_distance(seen, normalize(t)) / len(seen)
+
+    by_number = dict(pages)
+    out = []
+    for target in targets:
+        page = by_number[target]
+        work = copy.deepcopy(pages)
+        realign_page(work, text, target, skip=skip, marks=marks)
+        new = {l["id"]: l for l in dict(work)[target]["lines"]}
+        lines = sorted(page["lines"], key=lambda l: l["order"])
+        rep = {"page": target, "changed": 0, "kept_approved": 0, "kept": 0,
+               "held_back_before": sum(bool(placement.suspect(l)) for l in lines), "examples": []}
+        for k, l in enumerate(lines):
+            n = new.get(l["id"])
+            if l["region"] != "main" or n is None or n["text"] == l["text"]:
+                continue
+            if l["status"] == "approved":
+                rep["kept_approved"] += 1
+                continue
+            seen = normalize(l.get("engine_text") or "")
+            own = l["text"] != (l.get("engine_text") or "")  # not just what the engine read
+            if seen and own and not placement.suspect(l) and cer(seen, l["text"]) < cer(seen, n["text"]) - _FIX_BETTER:
+                rep["kept"] += 1
+                if len(rep.setdefault("kept_examples", [])) < 12:
+                    rep["kept_examples"].append({"line": k + 1, "now": l["text"][:90], "new": n["text"][:90]})
+                continue
+            before = l["text"]
+            l["text"], l["status"] = n["text"], n["status"]
+            for key in ("unplaced", "likely"):
+                if n.get(key):
+                    l[key] = n[key]
+                else:
+                    l.pop(key, None)
+            rep["changed"] += 1
+            if len(rep["examples"]) < 8:
+                rep["examples"].append({"line": k + 1, "before": before[:90], "after": l["text"][:90]})
+        rep["held_back_after"] = sum(bool(placement.suspect(l)) for l in lines)
+        out.append(rep)
+    return out

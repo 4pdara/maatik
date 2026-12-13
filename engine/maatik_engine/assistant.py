@@ -1,4 +1,8 @@
 """The owner's assistant in the editor, step 1: diagnosis only (owner's decision, 09.12.2026).
+Step 2 (13.12.2026, the owner asked for it): it also sees the whole transcription file (where
+this page's text is, paragraphs left out at upload that are on the scans, pages whose placement
+is off) and may suggest fixing the placement across the book (fix_file); the editor shows what
+would change and the owner applies it.
 
 The owner asks a question about one page, in Hebrew. Claude gets the scan (made smaller), the
 page's lines as the engine stores them (in reading order: status, marks, place on the scan,
@@ -44,11 +48,14 @@ ACTIONS = {
     "paste_page": "הדבק תעתוק לעמוד",
     "recognize_again": "זהה מחדש את העמוד",
     "check_by_hand": "לבדוק בעין ולתקן ידנית",
+    "fix_file": "תקן את השיבוץ בכל הקובץ",
 }
+FILE_EXCERPT = 4000      # letters of the file shown around this page's place
+LEFT_OUT_EXCERPT = 1500  # letters of a left-out paragraph that is on this page
 
 SYSTEM = """You help the owner of a Hebrew manuscript transcription service (handwritten rabbinic manuscripts, 18th-20th century) understand problems on one page of the editor. The owner is not technical.
 
-You get the page scan (made smaller), the page's lines as stored, in reading order, and what the engine's checks found. Each line has: its number in reading order, status (approved / pending), marks, its place on the scan (x from left to right, y from top; Hebrew is read right to left, so the right column comes first), the text shown to the proofreader, and what the engine (our own OCR model) read there.
+You get the page scan (made smaller), the page's lines as stored, in reading order, what the engine's checks found, and, when a transcription file was uploaded, what the whole file says: where this page's text is in it (with the file's text there), paragraphs the person left out at upload that seem to be written on the scans, and the pages of the book whose placement looks off. Each line has: its number in reading order, status (approved / pending), marks, its place on the scan (x from left to right, y from top; Hebrew is read right to left, so the right column comes first), the text shown to the proofreader, and what the engine (our own OCR model) read there.
 
 What the marks mean:
 - unplaced: the uploaded transcription gave this line text far from what the engine read (another line's text), so it was held back; the line shows the engine's reading.
@@ -61,6 +68,8 @@ Rules:
 - You change nothing. You may suggest actions, only from this list (use the key): {actions}
 - Never suggest rewriting the author's words, fixing spelling or grammar, or expanding abbreviations.
 - If you cannot tell from what you see, say so; do not guess. Say what to check instead.
+- fix_file fixes the placement of the transcription across the book: it puts back paragraphs left out at upload (give their numbers in "paragraphs", only from the list of left-out paragraphs) and splits the file again over the pages you list in "pages" (every page that needs it, this one too if so). Approved lines and lines corrected by hand are kept. Suggest it when lines got another line's text or none because text of the file was left out, or because the file's order and the pages' order differ; compare the scan, the lines and the file's text to tell. The owner sees what would change before anything is applied. For other actions leave "pages" and "paragraphs" empty.
+- When the file's text for this page is shown, use it to say which words of the file belong on which lines.
 - The engine's reading has letter errors (about 8% of letters); that alone is not a problem with the page."""
 
 SCHEMA = {
@@ -71,8 +80,10 @@ SCHEMA = {
             "type": "object",
             "properties": {"action": {"type": "string", "enum": list(ACTIONS)},
                            "lines": {"type": "array", "items": {"type": "integer"}},
+                           "pages": {"type": "array", "items": {"type": "integer"}},
+                           "paragraphs": {"type": "array", "items": {"type": "integer"}},
                            "why": {"type": "string"}},
-            "required": ["action", "lines", "why"], "additionalProperties": False}},
+            "required": ["action", "lines", "pages", "paragraphs", "why"], "additionalProperties": False}},
     },
     "required": ["answer", "actions"],
     "additionalProperties": False,
@@ -85,8 +96,9 @@ def _xs(l: dict) -> tuple[int, int, int]:
     return int(min(xs)), int(max(xs)), int(sum(ys) / len(ys))
 
 
-def page_context(page: dict, manuscript: dict | None = None) -> str:
-    """The page as text for the assistant: checks first, then every line."""
+def page_context(page: dict, manuscript: dict | None = None, file: dict | None = None) -> str:
+    """The page as text for the assistant: checks first, then the file (file_context), then
+    every line."""
     from . import placement
     from .columns import across, backed_across, gutter, partial_gap
     from .layout import fold, pages_of_scan
@@ -118,6 +130,9 @@ def page_context(page: dict, manuscript: dict | None = None) -> str:
                        + (f"; lines across the gap (two columns read as one line): {ac}" if ac else "; no line runs across it") + ".")
     if page.get("layout_checked"):
         out.append("The owner marked the line finding on this page as checked.")
+    if file:
+        out.append("")
+        out.append(file_context(file))
     out.append("")
     out.append("Lines (number | region | status | marks | x from-to, y | text || engine read):")
     for k, l in enumerate(lines):
@@ -131,6 +146,54 @@ def page_context(page: dict, manuscript: dict | None = None) -> str:
             marks.append("drawn by hand")
         out.append(f"{k + 1} | {l.get('region')} | {l.get('status')} | {','.join(marks) or '-'} | {x0}-{x1}, {y} | "
                    f"{(l.get('text') or '')[:120]} || {(l.get('engine_text') or '')[:120]}")
+    return "\n".join(out)
+
+
+def file_text_here(check: dict, main: str, page_no: int) -> str:
+    """The file's text where this page is (text_order), with a little before and after."""
+    w = next((x for x in check.get("where") or [] if x.get("page") == page_no and x.get("found")), None)
+    if not w:
+        return ""
+    a, b = max(0, w["start"] - 200), min(len(main), w["end"] + 200)
+    if b - a > FILE_EXCERPT:
+        b = a + FILE_EXCERPT
+    return main[a:b]
+
+
+def file_context(file: dict) -> str:
+    """What the whole transcription file says, for the assistant. `file` is
+    transcription.file_check's result, with "page" (this page's number), "here" (the file's text
+    where this page is), "left_out_text" ({paragraph number: its text}) and "name"."""
+    n = file.get("page")
+    out = [f"The uploaded transcription file{(' (' + file['name'] + ')') if file.get('name') else ''}: "
+           f"{file.get('letters', 0)} letters, aligned with the {len(file.get('order') or [])} pages of the book."]
+    w = next((x for x in file.get("where") or [] if x.get("page") == n), None)
+    if w and w.get("found"):
+        out.append(f"This page's text is in the file at letters {w['start']}-{w['end']}.")
+        order = file.get("order") or []
+        if n in order:
+            k = order.index(n)
+            near = ", ".join(f"page {p}" for p in order[max(0, k - 1):k + 2] if p != n)
+            out.append(f"Pages next to it in the file: {near or '-'}.")
+    elif w is not None:
+        out.append("This page's text was not found in the file.")
+    if file.get("here"):
+        out.append("The file's text there (from a little before this page to a little after it):")
+        out.append("«" + file["here"] + "»")
+    left = file.get("left_out") or []
+    if left:
+        out.append("Paragraphs the person left out at upload (not aligned with any page) that seem to be written on the scans:")
+        for p in left:
+            out.append(f"- paragraph {p['paragraph']}: {p['letters']} letters, starts «{p['start']}», "
+                       f"seems to be on pages {', '.join(map(str, p['pages'])) or '?'}.")
+        for i, t in (file.get("left_out_text") or {}).items():
+            out.append(f"Text of left-out paragraph {i}, which seems to be on this page: «{t}»")
+    elif file.get("skipped"):
+        out.append(f"Paragraphs left out at upload: {len(file['skipped'])}; none of them seems to be on the scans.")
+    probs = file.get("problems") or []
+    if probs:
+        out.append("Pages of the book with lines whose text is far from what the engine read, or held back: "
+                   + "; ".join(f"page {p['page']} ({p['suspect']} of {p['main']}{', slipped' if p['off'] else ''})" for p in probs) + ".")
     return "\n".join(out)
 
 
@@ -170,15 +233,21 @@ def cost(input_tokens: int, output_tokens: int) -> float:
     return round(input_tokens / 1e6 * USD_PER_MTOK_IN + output_tokens / 1e6 * USD_PER_MTOK_OUT, 4)
 
 
-def clean_reply(reply: dict, n_lines: int) -> dict:
-    """Keep only known actions and line numbers that exist."""
+def clean_reply(reply: dict, n_lines: int, pages: set[int] | None = None, left_out: set[int] | None = None) -> dict:
+    """Keep only known actions, line numbers that exist, and for fix_file pages of the book and
+    paragraphs that were left out (a fix_file with no page is dropped)."""
     acts = []
     for a in reply.get("actions") or []:
         if not isinstance(a, dict) or a.get("action") not in ACTIONS:
             continue
         lines = [int(x) for x in a.get("lines") or [] if isinstance(x, int) and 1 <= x <= n_lines]
-        acts.append({"action": a["action"], "label": ACTIONS[a["action"]], "lines": lines,
-                     "why": str(a.get("why") or "")[:500]})
+        act = {"action": a["action"], "label": ACTIONS[a["action"]], "lines": lines, "why": str(a.get("why") or "")[:500]}
+        if a["action"] == "fix_file":
+            act["pages"] = sorted({int(x) for x in a.get("pages") or [] if isinstance(x, int) and x in (pages or set())})
+            act["paragraphs"] = sorted({int(x) for x in a.get("paragraphs") or [] if isinstance(x, int) and x in (left_out or set())})
+            if not act["pages"]:
+                continue
+        acts.append(act)
     return {"answer": str(reply.get("answer") or "").strip(), "actions": acts[:8]}
 
 
@@ -190,7 +259,7 @@ class AssistantError(RuntimeError):
         self.use = use or {}
 
 
-def ask(question: str, page: dict, image: Path, manuscript: dict | None = None) -> tuple[dict, dict]:
+def ask(question: str, page: dict, image: Path, manuscript: dict | None = None, file: dict | None = None) -> tuple[dict, dict]:
     """(reply, usage) from Claude. Raises AssistantError with a Hebrew message on failure."""
     import base64
 
@@ -201,7 +270,7 @@ def ask(question: str, page: dict, image: Path, manuscript: dict | None = None) 
     content = [
         {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                      "data": base64.standard_b64encode(small_jpeg(image)).decode()}},
-        {"type": "text", "text": page_context(page, manuscript) + "\n\nThe owner's question:\n" + question},
+        {"type": "text", "text": page_context(page, manuscript, file) + "\n\nThe owner's question:\n" + question},
     ]
     try:
         r = client.beta.messages.create(
@@ -226,7 +295,9 @@ def ask(question: str, page: dict, image: Path, manuscript: dict | None = None) 
         reply = json.loads(text or "")
     except ValueError as e:
         raise AssistantError("התשובה של Claude נקטעה. נסה שאלה קצרה יותר.", use) from e
-    return clean_reply(reply, len(page.get("lines", []))), use
+    pages = set((file or {}).get("order") or [])
+    left_out = {p["paragraph"] for p in (file or {}).get("left_out") or []}
+    return clean_reply(reply, len(page.get("lines", [])), pages, left_out), use
 
 
 def usage_report(usage: Path, days: int = 30, now: datetime | None = None) -> dict:
