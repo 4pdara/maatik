@@ -1,7 +1,7 @@
 name: export-data
 
-# Read-only: one manuscript's page JSONs, transcription files and reports (no scans), as an
-# artifact kept one day (the owner's decision, 09.12.2026: the manuscripts are in the public domain).
+# Read-only: one manuscript's page JSONs, transcription files and reports (scans only of chosen
+# pages), printed to the log as base64 (the owner's decision, 09.12.2026: the manuscripts are in the public domain).
 
 on:
   workflow_dispatch:
@@ -9,6 +9,9 @@ on:
       manuscript:
         description: "manuscript slug or exact name"
         required: true
+      scans:
+        description: "page numbers whose scans to include, comma-separated (optional)"
+        default: ""
 
 permissions:
   contents: read
@@ -26,9 +29,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install modal==1.6.4
-      - run: modal run engine/scripts/export_data.py --manuscript "${{ inputs.manuscript }}"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: export-data
-          path: export-data
-          retention-days: 1
+      - run: modal run engine/scripts/export_data.py --manuscript "${{ inputs.manuscript }}" --scans "${{ inputs.scans }}"
