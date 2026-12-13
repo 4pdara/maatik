@@ -58,6 +58,15 @@ export const rereadLineBox = (slug: string, page: number, lineId: string, revisi
       : typeof shape[0] === "number" ? { revision, box: shape } : { revision, quad: shape }),
   });
 
+/** Lines made in the editor (a missing line added by hand, or the pieces of a split line), already
+ *  saved: the engine cuts each around its baseline as the line finder cuts, then reads them. A job;
+ *  its result is { status: "ok", revision, lines, uncut } or { status: "conflict", revision }. */
+export const cutAndReadLines = (slug: string, page: number, revision: number, lines: { id: string; baseline: [number, number][] }[]) =>
+  call<{ job_id: string }>(`v1/manuscripts/${slug}/pages/${page}/lines/cut-and-read`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ revision, lines }),
+  });
+
 /** Read the writing that runs sideways on a page (along a margin): a job. */
 export const readSideways = (slug: string, page: number) =>
   call<{ job_id: string }>(`v1/manuscripts/${slug}/pages/${page}/sideways`, { method: "POST" });

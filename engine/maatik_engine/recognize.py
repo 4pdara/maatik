@@ -127,9 +127,19 @@ def outline_from_baseline(image: Path, baseline: list, others: list[list]) -> li
     calculate_polygonal_environment, kraken 7.2) on the scan, with the other lines' baselines as
     hard limits, so the outline does not run into the lines above and below. None when Kraken
     cannot make one."""
+    return outlines_from_baselines(image, [baseline], others)[0]
+
+
+def outlines_from_baselines(image: Path, baselines: list[list], others: list[list]) -> list[list[list[int]] | None]:
+    """Outlines of several lines at once (a line added by hand, or the pieces of a split line),
+    cut around their baselines as the line finder cuts (see outline_from_baseline). The given
+    baselines limit one another as the others' baselines limit them all. One entry per
+    baseline, None where Kraken could not make an outline."""
     from kraken.lib.segmentation import calculate_polygonal_environment
     from PIL import Image
 
+    if not baselines:
+        return []
     with Image.open(image) as im:
         im = im.convert("L")
         # As the line finder saw the page: a strip padded below to a page's proportions
@@ -141,11 +151,14 @@ def outline_from_baseline(image: Path, baseline: list, others: list[list]) -> li
             page = Image.new("L", (w, int(PAD_TO_RATIO * w)), 255)
             page.paste(im, (0, 0))
             im = page
-        polys = calculate_polygonal_environment(im, [[tuple(p) for p in baseline]],
+        polys = calculate_polygonal_environment(im, [[tuple(p) for p in b] for b in baselines],
                                                 suppl_obj=[[tuple(p) for p in o] for o in others if len(o) >= 2],
                                                 scale=(SEG_HEIGHT, 0))
-    poly = polys[0] if polys else None
-    return [[int(x), int(y)] for x, y in poly] if poly is not None and len(poly) >= 3 else None
+    out: list[list[list[int]] | None] = []
+    for i in range(len(baselines)):
+        poly = polys[i] if polys is not None and i < len(polys) else None
+        out.append([[int(x), int(y)] for x, y in poly] if poly is not None and len(poly) >= 3 else None)
+    return out
 
 
 def reread_lines(page: dict, line_ids: list[str], image: Path, model: Path, work: Path, *,

@@ -442,6 +442,75 @@ def reread_line(slug: str, page: int, line_id: str, box: list, revision: int,
     return {"status": "ok", "revision": current["revision"], "line": current["lines"][idx]}
 
 
+@app.function(volumes={DATA.as_posix(): volume}, cpu=WORKER_CPU, memory=WORKER_MEMORY_MIB, timeout=900)
+def reread_cut_lines(slug: str, page: int, items: list, revision: int,
+                     started_by: str | None = None, dry_run: bool = False) -> dict:
+    """Lines the person made in the editor (a missing line added with two clicks, or the pieces
+    of a split line): each is cut around its baseline as the line finder cuts (all of them at
+    once, so they limit one another as the other lines limit them), then read with the
+    manuscript's current model in one Kraken run. Only these lines change. A line Kraken cannot
+    cut keeps its outline and is read inside it (listed in "uncut"). With dry_run nothing is
+    saved: the lines are returned as they would be (for read-only checks)."""
+    import tempfile
+
+    from maatik_engine import pagejson as pj
+    from maatik_engine.recognize import outlines_from_baselines, reread_lines
+
+    t0 = time.monotonic()
+    volume.reload()
+    path = _page_dir(slug) / f"{page:04d}.json"
+    current = _read_json(path)
+    if current is None:
+        raise FileNotFoundError("page not recognised yet")
+    if current["revision"] != revision:
+        return {"status": "conflict", "revision": current["revision"]}
+    at = {l["id"]: i for i, l in enumerate(current["lines"])}
+    ids = [it["id"] for it in items]
+    missing = [i for i in ids if i not in at]
+    if missing:
+        raise ValueError(f"no such line: {missing[0]}")
+    W, H = current["image"]["width"], current["image"]["height"]
+    image = _page_dir(slug) / current["image"]["file"]
+    want = set(ids)
+    baselines = [pj.reading_baseline(it["baseline"]) for it in items]
+    others = [l["baseline"] for l in current["lines"] if l["id"] not in want and len(l.get("baseline") or []) >= 2]
+    record = {"kind": "reread-cut-lines" + ("-dry" if dry_run else ""), "slug": slug, "page": page, "lines": len(ids),
+              "started_by": started_by, "started_at": datetime.now(timezone.utc).isoformat(),
+              "worker": {"cpu": WORKER_CPU, "memory_mib": WORKER_MEMORY_MIB}}
+    uncut: list[str] = []
+    try:
+        outlines = outlines_from_baselines(image, baselines, others)
+        for line_id, bl, outline in zip(ids, baselines, outlines):
+            idx = at[line_id]
+            try:
+                geo = pj.baseline_geometry(current["lines"][idx], bl, outline, W, H)
+            except ValueError:
+                uncut.append(line_id)
+                continue
+            current["lines"][idx] = dict(current["lines"][idx], **geo)
+        weights, model_version = _active_weights(slug)
+        record["model"] = model_version
+        with tempfile.TemporaryDirectory() as tmp:
+            words = reread_lines(current, ids, image, weights, Path(tmp), threads=int(WORKER_CPU))
+        for line_id in ids:
+            idx = at[line_id]
+            current["lines"][idx] = pj.apply_reread(current["lines"][idx], words[line_id], model_version)
+        if not dry_run:
+            current["revision"] += 1
+            _write_json(path, current)
+        record.update(status="ok", words=sum(len(w) for w in words.values()), uncut=len(uncut))
+    except Exception as e:  # noqa: BLE001
+        record.update(status="failed", error=str(e)[:2000])
+        raise
+    finally:
+        seconds = round(time.monotonic() - t0, 2)
+        record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds))
+        _log_run(slug, record)
+        volume.commit()
+    return {"status": "ok", "revision": current["revision"],
+            "lines": [current["lines"][at[i]] for i in ids], "uncut": uncut}
+
+
 @app.function(
     volumes={DATA.as_posix(): volume}, cpu=WORKER_CPU, memory=WORKER_MEMORY_MIB, timeout=3600
 )
@@ -1889,6 +1958,36 @@ def api():
         # request at a time), and the editor asks /v1/jobs/{id} until the line is read.
         call = reread_line.spawn(slug, page, line_id, box, body["revision"], actor(request))
         log(request, "reread_line", slug=slug, page=page)
+        return {"job_id": call.object_id}
+
+    @web.post("/v1/manuscripts/{slug}/pages/{page}/lines/cut-and-read")
+    async def cut_and_read_lines(slug: str, page: int, request: Request):
+        """Lines made in the editor (added by hand, or pieces of a split line), already saved:
+        cut each around its baseline as the line finder cuts, then read them. Body:
+        {"revision": n, "lines": [{"id": "l_…", "baseline": [[x, y], …]}, …]}. Returns a job id;
+        the job's result is {"status": "ok", "revision", "lines", "uncut"} or
+        {"status": "conflict", "revision"}."""
+        check(slug, page)
+        body = await request.json()
+        items = body.get("lines")
+        num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+        if not (isinstance(items, list) and 1 <= len(items) <= 300):
+            raise HTTPException(status_code=422, detail="lines must be 1 to 300 lines")
+        clean, seen = [], set()
+        for it in items:
+            bl = it.get("baseline") if isinstance(it, dict) else None
+            lid = it.get("id") if isinstance(it, dict) else None
+            if not (isinstance(lid, str) and re.fullmatch(r"l_[0-9a-f]{12}", lid)) or lid in seen:
+                raise HTTPException(status_code=400, detail="bad line id")
+            if not (isinstance(bl, list) and 2 <= len(bl) <= 200
+                    and all(isinstance(p, list) and len(p) == 2 and all(num(v) for v in p) for p in bl)):
+                raise HTTPException(status_code=422, detail="baseline must be 2 to 200 [x, y] points")
+            seen.add(lid)
+            clean.append({"id": lid, "baseline": [[float(v) for v in p] for p in bl]})
+        if not isinstance(body.get("revision"), int):
+            raise HTTPException(status_code=422, detail="revision missing")
+        call = reread_cut_lines.spawn(slug, page, clean, body["revision"], actor(request))
+        log(request, "cut_and_read_lines", slug=slug, page=page, lines=len(clean))
         return {"job_id": call.object_id}
 
     @web.post("/v1/manuscripts/{slug}/pages/delete")

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ListChecks, ScanLine, Sparkles, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { PAGE_OFF_LINES, PAGE_OFF_SHARE, suspectPlacement } from "@/lib/placement";
-import { EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
+import { cutAndReadLines, EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, rereadLineBox, savePage, waitForJob } from "@/lib/api";
 import { hasTwoColumns, addArea, clampPoint, columnGaps, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { alignScanToRow, useScrollSync } from "@/lib/scroll-sync";
@@ -78,7 +78,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const [placed, setPlaced] = useState<string[]>([]);
   /** After the lines were put in order on a manuscript with an uploaded transcription: offer
    *  to split the transcription over them again (it was split in the old order). */
-  const [realignAsk, setRealignAsk] = useState(false);
+  const [realignAsk, setRealignAsk] = useState<boolean | "added">(false);
   const [realignBusy, setRealignBusy] = useState(false);
   /** "Paste this page's transcription": the window, and what is typed in it. */
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -96,6 +96,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     kind: "line" | "frame"; bl?: Point[]; blStart?: Point[]; ends?: [Point | null, Point | null];
   } | null>(null);
   const [boxBusy, setBoxBusy] = useState(false);
+  /** Lines the engine is cutting to the writing and reading now (added by hand, or split). */
+  const [reading, setReading] = useState<string[]>([]);
   const [keysOpen, setKeysOpen] = useState(false);
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
   const [trainOpen, setTrainOpen] = useState(false);
@@ -109,6 +111,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef(false);
   const dirty = useRef(false);
+  /** While the engine cuts and reads lines it writes the page itself: saves wait until its
+   *  answer is in, so neither write overwrites the other. */
+  const holdSave = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const draftKey = `maatik-draft-${slug}-${pageNo}`;
 
@@ -174,7 +179,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // ---------------------------------------------------------------- save
   const doSave = useCallback(async () => {
     const p = pageRef.current;
-    if (!p || inFlight.current || !dirty.current) return;
+    if (!p || inFlight.current || !dirty.current || holdSave.current) return;
     inFlight.current = true;
     dirty.current = false;
     setSave({ kind: "saving" });
@@ -211,6 +216,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   async function flush(): Promise<boolean> {
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
     for (let i = 0; i < 100 && inFlight.current; i++) await new Promise((ok) => setTimeout(ok, 100));
+    for (let i = 0; i < 3000 && holdSave.current; i++) await new Promise((ok) => setTimeout(ok, 100));
     if (dirty.current) await doSave();
     return !dirty.current && !inFlight.current;
   }
@@ -417,7 +423,71 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     setDrawing(null);
     setActiveId(line.id);
     focusField();
-    toast.show("נוספה שורה. הקלד את מה שכתוב בה ואשר.");
+    toast.show("נוספה שורה. המודל חותך אותה לפי הכתב וקורא אותה, וזה לוקח עד חצי דקה. אפשר להקליד בינתיים.", 8000);
+    void cutAndRead([{ id: line.id, fill: true }], "added");
+  }
+
+  /** Lines made here (a missing line added with two clicks, or the pieces of a split line):
+   *  saved first, then the engine cuts each to the writing around its baseline, as the line
+   *  finder cuts, and reads it. Text typed meanwhile stays; "fill" lines whose text was not
+   *  touched take what the engine read. */
+  async function cutAndRead(items: { id: string; fill: boolean }[], what: "added" | "split") {
+    if (!items.length) return;
+    const ids = items.map((i) => i.id);
+    setReading((r) => [...r, ...ids]);
+    const one = what === "added" ? "השורה החדשה" : items.length === 2 ? "שני החלקים" : "החלקים";
+    try {
+      if (!(await flush())) { toast.show(`לא הצלחתי לשמור את העמוד, ולכן המודל לא קרא את ${one}. נסה "התאם את גבולות השורה" ב"עוד פעולות".`, 8000); return; }
+      const p = pageRef.current!;
+      const asked = items.map((i) => ({ ...i, line: p.lines.find((l) => l.id === i.id) })).filter((i) => i.line);
+      if (!asked.length) return; // undone before it was saved
+      const sent = new Map(asked.map((i) => [i.id, i.line!.text]));
+      holdSave.current = true;
+      const { job_id } = await cutAndReadLines(slug, pageNo, p.revision, asked.map((i) => ({ id: i.id, baseline: i.line!.baseline })));
+      const r = await waitForJob<{ status: string; revision: number; lines?: Line[]; uncut?: string[] }>(job_id);
+      if (r.status === "conflict" || !r.lines) {
+        holdSave.current = false;
+        toast.show("העמוד השתנה בינתיים ממקום אחר. טוען אותו מחדש.", 6000);
+        await reload();
+        return;
+      }
+      const got = new Map(r.lines.map((l) => [l.id, l]));
+      const fill = new Map(asked.map((i) => [i.id, i.fill]));
+      const cur = pageRef.current!;
+      let differs = false;
+      const merged = cur.lines.map((l) => {
+        const n = got.get(l.id);
+        if (!n) return l;
+        const take = fill.get(l.id) && l.status !== "approved" && l.text === sent.get(l.id) && n.engine_text.trim() !== "";
+        const m = { ...l, baseline: n.baseline, boundary: n.boundary, words: n.words, engine_text: n.engine_text,
+                    model_version: n.model_version, text: take ? n.engine_text : l.text };
+        if (m.text !== n.text || m.status !== n.status || m.region !== n.region) differs = true;
+        return m;
+      });
+      const next = { ...cur, revision: r.revision, lines: merged };
+      pageRef.current = next;
+      setPage(next);
+      holdSave.current = false;
+      if (differs) dirty.current = true;
+      if (dirty.current) { setSave({ kind: "pending" }); scheduleSave(0); }
+      const uncut = (r.uncut ?? []).filter((i) => got.has(i)).length;
+      const read = r.lines.filter((l) => l.engine_text.trim()).length;
+      if (what === "added") {
+        const n = r.lines[0];
+        toast.show((uncut ? "לא הצלחתי לחתוך את השורה סביב הקו שסימנת, ולכן היא נקראה בתוך המסגרת שלה. " : "השורה נחתכה לפי הכתב. ")
+          + (n.engine_text.trim() ? `המודל קרא: ${n.engine_text}` : "המודל לא קרא בה מילים. בדוק ב\"התאם את גבולות השורה\" שהיא מסומנת על הכתב."), 9000);
+        if (manuscript.has_transcription) setRealignAsk("added");
+      } else {
+        toast.show(`${r.lines.length === 2 ? "שני החלקים" : `${r.lines.length} החלקים`} נחתכו לפי הכתב ונקראו מחדש`
+          + (read < r.lines.length ? ` (ב-${r.lines.length - read} המודל לא קרא מילים)` : "")
+          + (uncut ? `. ${uncut === 1 ? "חלק אחד לא נחתך ונקרא" : `${uncut} חלקים לא נחתכו ונקראו`} בתוך המסגרת שלו` : "") + ".", 8000);
+      }
+    } catch (e) {
+      toast.show(`המודל לא הצליח לחתוך ולקרוא את ${one}: ${(e as Error).message}. אפשר להקליד, או לנסות שוב ב"התאם את גבולות השורה".`, 9000);
+    } finally {
+      if (holdSave.current) { holdSave.current = false; if (dirty.current) scheduleSave(0); }
+      setReading((r) => r.filter((x) => !ids.includes(x)));
+    }
   }
 
   // ---------------------------------------------------------------- fixing the lines
@@ -480,6 +550,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     const next = placedByColumns(lines, [...lines.filter((l) => l.id !== active.id), right, left], [left.id]);
     change(next);
     setActiveId(right.id);
+    // Each piece is cut to its own writing and read again; a piece whose text was still what
+    // the engine read takes the new reading.
+    const untouched = active.status !== "approved" && active.text === active.engine_text;
+    void cutAndRead([{ id: right.id, fill: untouched }, { id: left.id, fill: untouched }], "split");
     focusField();
     const moved = next.find((l) => l.id === left.id)!.order !== next.find((l) => l.id === right.id)!.order + 1;
     toast.show(moved ? "השורה פוצלה לשתיים, והחלק השמאלי עבר לטור השמאלי. בדוק את הטקסט של כל חלק. Ctrl+Z מבטל."
@@ -519,6 +593,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   function splitAcrossGutter() {
     if (!page || !gapOf.size) return;
     const out: Line[] = [];
+    const pieces: { id: string; fill: boolean }[] = [];
     let n = 0;
     for (const l of lines) {
       const X = gapOf.get(l.id);
@@ -527,13 +602,17 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       const [rt, lt] = splitText(l, X);
       const base = { region: l.region, words: [], engine_text: "", llm: null, source: l.source, status: "pending" as const,
         model_version: l.model_version, derived_from: [l.id] };
-      out.push({ ...base, id: newLineId(), order: l.order, baseline: geo.right.baseline, boundary: geo.right.boundary, text: rt },
-               { ...base, id: newLineId(), order: l.order + 0.5, baseline: geo.left.baseline, boundary: geo.left.boundary, text: lt });
+      const r = { ...base, id: newLineId(), order: l.order, baseline: geo.right.baseline, boundary: geo.right.boundary, text: rt };
+      const lf = { ...base, id: newLineId(), order: l.order + 0.5, baseline: geo.left.baseline, boundary: geo.left.boundary, text: lt };
+      out.push(r, lf);
+      const untouched = l.status !== "approved" && l.text === l.engine_text;
+      pieces.push({ id: r.id, fill: untouched }, { id: lf.id, fill: untouched });
       n++;
     }
     if (!n) { toast.show("לא מצאתי שורות שחוצות את הרווח בין הטורים."); return; }
     change(columnOrder(out));
-    toast.show(`${n === 1 ? "שורה אחת פוצלה" : `${n} שורות פוצלו`} בין הטורים, והעמוד מסודר: הטור הימני ואחריו השמאלי. בדוק את הטקסט של החלקים. Ctrl+Z מבטל.`, 9000);
+    toast.show(`${n === 1 ? "שורה אחת פוצלה" : `${n} שורות פוצלו`} בין הטורים, והעמוד מסודר: הטור הימני ואחריו השמאלי. המודל חותך עכשיו כל חלק לפי הכתב וקורא אותו מחדש.`, 9000);
+    void cutAndRead(pieces, "split");
     if (manuscript.has_transcription) setRealignAsk(true);
   }
   /** The page in column order (right column, then left), keeping texts and approvals. */
@@ -870,7 +949,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     </>
   );
   const fieldProps = {
-    line: active!, index: idx, fieldRef: field, onText: editText,
+    line: active!, index: idx, fieldRef: field, onText: editText, reading: !!active && reading.includes(active.id),
   };
   const actionProps = {
     line: active!, index: idx, total: lines.length,
@@ -920,8 +999,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       {realignAsk && !tool && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border border-accent bg-accent-tint px-3 py-2 text-[15px]" role="status">
           <span className="min-w-0 flex-[1_1_260px]">
-            {placed.length > 0 ? "הסדר נשמר. " : ""}התעתוק שהועלה שובץ בשורות לפי הסדר הקודם שלהן, ולכן כשמשנים את הסדר הטקסטים עוברים יחד עם השורות.
-            לשבץ אותו מחדש לפי הסדר של עכשיו? הטקסט בשורות העמוד הזה יוחלף (Ctrl+Z מחזיר).
+            {realignAsk === "added"
+              ? <>נוספה שורה, והתעתוק שהועלה שובץ בעמוד לפני שהיא הייתה, ולכן הטקסט שלה כנראה נמצא בשורות שמסביב. לשבץ אותו מחדש עכשיו? הטקסט בשורות העמוד הזה יוחלף (Ctrl+Z מחזיר).</>
+              : <>{placed.length > 0 ? "הסדר נשמר. " : ""}התעתוק שהועלה שובץ בשורות לפי הסדר הקודם שלהן, ולכן כשמשנים את הסדר הטקסטים עוברים יחד עם השורות.
+            לשבץ אותו מחדש לפי הסדר של עכשיו? הטקסט בשורות העמוד הזה יוחלף (Ctrl+Z מחזיר).</>}
           </span>
           <button className="btn btn-primary" onClick={realign} disabled={realignBusy}><ListOrdered {...ICON} /> {realignBusy ? "משבץ…" : "שבץ את התעתוק מחדש"}</button>
           <button className="link" onClick={() => setRealignAsk(false)} disabled={realignBusy}>לא צריך</button>
@@ -1227,7 +1308,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       )}
       {realignAsk && !tool && (
         <div className="order-bar" role="group" aria-label="שיבוץ התעתוק">
-          <span className="min-w-0 flex-[1_1_200px]">לשבץ את התעתוק מחדש לפי הסדר החדש?</span>
+          <span className="min-w-0 flex-[1_1_200px]">{realignAsk === "added" ? "נוספה שורה. לשבץ את התעתוק מחדש כדי שהטקסט שלה ייכנס במקומה?" : "לשבץ את התעתוק מחדש לפי הסדר החדש?"}</span>
           <button className="btn" onClick={() => setRealignAsk(false)} disabled={realignBusy}>לא צריך</button>
           <button className="btn btn-primary" onClick={realign} disabled={realignBusy}>{realignBusy ? "משבץ…" : "שבץ מחדש"}</button>
         </div>
@@ -1348,9 +1429,11 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef, 
  *  always in view; behind it, the same text with the words the engine was unsure of marked
  *  (while the line still reads as the engine read it). A line has no line breaks: Enter
  *  approves (see the keyboard handler) and pasted breaks become spaces. */
-export function LineField({ line, index, fieldRef, size, onText, onSize, legend = true }: {
+export function LineField({ line, index, fieldRef, size, onText, onSize, legend = true, reading = false }: {
   line: Line; index: number; fieldRef: React.RefObject<HTMLTextAreaElement | null>; size: number;
   onText: (t: string) => void; onSize?: (delta: number) => void;
+  /** The engine is cutting this line to the writing and reading it now. */
+  reading?: boolean;
   /** The small key to the doubt marks under the field (left out where space is short). */
   legend?: boolean;
 }) {
@@ -1383,6 +1466,7 @@ export function LineField({ line, index, fieldRef, size, onText, onSize, legend 
           התעתוק של שורה <span className="num">{index + 1}</span>
           {line.source === "manual" ? " · נוספה ידנית" : ""}
           {line.region !== "main" ? ` · ${REGION_LABEL[line.region]}` : ""}
+          {reading ? " · המודל קורא את השורה…" : ""}
         </label>
         {line.status === "approved" && <span className="chip chip-ok inline-flex items-center gap-1"><Check size={14} strokeWidth={2} aria-hidden="true" /> מאושרת</span>}
         <span className="flex-1" />
