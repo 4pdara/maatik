@@ -682,6 +682,10 @@ def doubt_pages(slug: str, pages: list[int] | None = None, started_by: str | Non
         # (get_page, known_words), and taking one out of the dictionary brings its marks back.
         lexicon = doubt.Lexicon(sefaria, _extra_lexicons(), own)
         own = {**own, **{w: own.get(w, 0) + 1 for w in user}}
+        # Two words read as one (joined.py): Sefaria's forms by their plain spelling (the
+        # thresholds in joined.JOINED were measured on it).
+        from maatik_engine import joined
+        splitter = joined.SplitIndex(sefaria, min_count=joined.JOINED["part_min_count"])
         if pages is not None:
             files = [f for f in files if int(f.stem) in set(pages)]
         done = []
@@ -697,7 +701,7 @@ def doubt_pages(slug: str, pages: list[int] | None = None, started_by: str | Non
                 alto = _write_alto(page, _page_dir(slug) / page["image"]["file"], Path(tmp) / f"{f.stem}.xml")
                 second = {lid: hyp for _, lid, _, hyp in read_lines(
                     MODELS / other / BASE_MODELS[other]["filename"], [alto], Path(tmp) / "out", threads=8)}
-            marks = doubt.page_doubt(page, lm, lexicon, second, index=index, own=own)
+            marks = doubt.page_doubt(page, lm, lexicon, second, index=index, own=own, splitter=splitter)
             by_id = {l["id"]: l for l in page["lines"]}
             _write_json(f.with_suffix(".doubt.json"), {
                 "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "primary": primary,
@@ -707,7 +711,8 @@ def doubt_pages(slug: str, pages: list[int] | None = None, started_by: str | Non
             volume.commit()
             levels = [m["level"] for ms in marks.values() for m in ms]
             done.append({"page": int(f.stem), "words": len(levels), "high": levels.count("high"),
-                         "check": levels.count("check")})
+                         "check": levels.count("check"),
+                         "joined": sum(bool(m.get("joined")) for ms in marks.values() for m in ms)})
         record.update(status="ok", summary={"pages": done})
     except Exception as e:  # noqa: BLE001
         record.update(status="failed", error=str(e)[:2000])

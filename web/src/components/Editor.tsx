@@ -10,7 +10,7 @@ import { diffSegments } from "@/lib/diff";
 import { alignScanToRow, useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, PageSummary, Point, Region } from "@/lib/types";
 import { REGION_LABEL } from "@/lib/types";
-import { DoubtContext, MarkedText, firstDoubtSpan, formOf, wordMarks, type DoubtMap } from "./doubt";
+import { DoubtContext, MarkedText, firstDoubtSpan, formOf, markLabel, wordMarks, type DoubtMap } from "./doubt";
 import { ScanView, boxOf, quadFrom, quadOf, type Quad } from "./ScanView";
 import { StripScan, useNarrow } from "./StripView";
 import { createPortal } from "react-dom";
@@ -1647,7 +1647,7 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
               <div key={i} className="flex flex-wrap items-center gap-2">
                 <button type="button" className="btn min-h-11 gap-2.5 bg-paper px-3.5 hover:!border-accent" onClick={() => onPickWord([m.start, m.end])}>
                   <span className={`font-text text-[21px] ${m.level === "high" ? "doubt-high" : "doubt-word"}`}>{m.text}</span>
-                  <span className="text-[13px] text-muted">{m.level === "high" ? "כנראה שגוי" : "כדאי לבדוק"}</span>
+                  <span className="text-[13px] text-muted">{markLabel(m)}</span>
                 </button>
                 {/* Readings from the lexicon, to put in its place with one click (never by themselves). */}
                 {m.alt.length > 0 && onReplaceWord && (

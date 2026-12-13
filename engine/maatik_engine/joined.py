@@ -16,6 +16,22 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+# Measured on the approved lines of 13 manuscripts, 13.12.2026 (engine/scripts/joined_experiment.py,
+# STATUS.md): of 181 joined words nothing marked, 40 get marked; of 23,317 words the engine read
+# right, about 32 (0.14%) get marked for nothing.
+JOINED = {
+    "part_min_count": 20,     # each of the two words at least this common in the lexicon
+    "joined_max_count": 50,   # a joined form more common than this is left alone, unless marked
+    "mark_margin": 4.0,       # the model's preference for the two words, to mark the word / offer them first
+    "offer_margin": 2.0,      # for a word marked anyway: to offer the two words (last)
+}
+
+# Two-letter words that stand alone; for a word not marked otherwise, a two-letter part must be
+# one of these (otherwise "ובשברים" is offered as "וב שברים": prefixes are two-letter forms too).
+SHORT_WORDS = {"של", "על", "כי", "לא", "כל", "מה", "אל", "זה", "הם", "הן", "גם", "אם", "כן", "יש", "לו",
+               "לה", "בו", "בה", "רע", "די", "כד", "לי", "עד", "אך", "את", "או", "מי", "זו", "לך", "בי",
+               "פה", "שם", "אז", "נא", "מן", "דע", "חי", "בן", "בת", "אב", "אח", "יד", "דם", "עם", "רב", "טוב"}
+
 FINAL = {"כ": "ך", "מ": "ם", "נ": "ן", "פ": "ף", "צ": "ץ"}
 MEDIAL = {v: k for k, v in FINAL.items()}
 LETTERS = set("אבגדהוזחטיכךלמםנןסעפףצץקרשת")
@@ -108,6 +124,8 @@ def splits(word: str, index: SplitIndex, *, near: bool = False, abbrev: bool = T
     for cut in range(2, len(pos) - 1):
         a, b = w[:pos[cut]], w[pos[cut]:]
         if letters(a) < 2 or letters(b) < 2:
+            continue
+        if not abbrev and any(letters(p) == 2 and with_final(p) not in SHORT_WORDS for p in (a, b)):
             continue
         ea, eb = index.exact(with_final(a), abbrev), index.exact(b, abbrev)
         found = []
