@@ -198,6 +198,41 @@ class LanguageModel:
         return [(sum(s) / len(s), min(s), len(s)) for s in out]
 
 
+def candidate_scores_fast(lm: LanguageModel, words: list[str], i: int, cands: list[str], prev: str, nxt: str) -> list[float]:
+    """candidate_scores with one pass of the model per number of word pieces, not one per
+    piece of every candidate: the word's place is masked once for each length, and each
+    candidate of that length is scored by the log-probabilities of its pieces at the masked
+    places (the mean). About ten times fewer passes (profile-doubt, 13.12.2026: the
+    suggestions were 84 of 116 seconds on a page)."""
+    tok, torch = lm.tok, lm.torch
+    before = tok.tokenize(prev)[-60:]
+    after = tok.tokenize(nxt)[:60]
+    left = [t for w in words[:i] for t in (tok.tokenize(w) or [tok.unk_token])]
+    right = [t for w in words[i + 1:] for t in (tok.tokenize(w) or [tok.unk_token])]
+    pieces = [tok.tokenize(c) or [tok.unk_token] for c in cands]
+    lengths = sorted({len(p) for p in pieces})
+    seqs = []
+    for n in lengths:
+        seq = [tok.cls_token] + before + left + [tok.mask_token] * n + right + after + [tok.sep_token]
+        seqs.append(torch.tensor(tok.convert_tokens_to_ids(seq)))
+    width = max(len(x) for x in seqs)
+    pad = torch.full((len(seqs), width), tok.pad_token_id)
+    att = torch.zeros((len(seqs), width), dtype=torch.long)
+    for r, x in enumerate(seqs):
+        pad[r, :len(x)] = x
+        att[r, :len(x)] = 1
+    with torch.no_grad():
+        lp = torch.log_softmax(lm.model(input_ids=pad, attention_mask=att).logits, -1)
+    start = 1 + len(before) + len(left)
+    row = {n: r for r, n in enumerate(lengths)}
+    out = []
+    for p in pieces:
+        r = row[len(p)]
+        ids = tok.convert_tokens_to_ids(p)
+        out.append(sum(lp[r, start + j, t].item() for j, t in enumerate(ids)) / len(ids))
+    return out
+
+
 def candidate_scores(lm: LanguageModel, words: list[str], i: int, cands: list[str], prev: str, nxt: str) -> list[float]:
     """For each candidate reading of word `i` of a line, how well it fits there: the mean
     log-probability of its sub-tokens, each masked in turn, the rest of the line as the engine
@@ -256,7 +291,7 @@ def fill_guesses(lm: LanguageModel, words: list[str], i: int, prev: str, nxt: st
 
 
 def alternatives_for(lm: LanguageModel, words: list[str], i: int, word: str, prev: str, nxt: str,
-                     index, own: dict[str, int] | None, n: int = 3, guesses: bool = True) -> list[str]:
+                     index, own: dict[str, int] | None, n: int = 3, guesses: bool = True, fast: bool = True) -> list[str]:
     """Up to n readings to offer for a marked word, best first (suggest.py): forms of the
     lexicon and of the manuscript's approved lines within two letters, and BEREL's own guesses
     for the word within two letters (fill_guesses), ranked by the language model with a penalty
@@ -287,7 +322,8 @@ def alternatives_for(lm: LanguageModel, words: list[str], i: int, word: str, pre
                 added += 1
     if len(rows) < 2:
         return []
-    lms = candidate_scores(lm, words, i, [w for w, _, _ in rows], prev, nxt)
+    scorer = candidate_scores_fast if fast and lm is not None and hasattr(lm, "tok") else candidate_scores
+    lms = scorer(lm, words, i, [w for w, _, _ in rows], prev, nxt)
     return [w for w, _ in sg.rank(rows, lms, freq=0.0, dist=1.0) if w != word][:n]
 
 
