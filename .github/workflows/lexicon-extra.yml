@@ -65,7 +65,8 @@ jobs:
           ms = requests.get(base + "/v1/manuscripts", headers=h, timeout=120).json()
           ms = ms if isinstance(ms, list) else ms.get("manuscripts", [])
           slug = next(m["slug"] for m in ms if m.get("pages"))
-          p = requests.get(f"{base}/v1/manuscripts/{slug}/pages/1", headers=h, timeout=120); p.raise_for_status(); p = p.json()
+          n = requests.get(f"{base}/v1/manuscripts/{slug}/pages", headers=h, timeout=120).json()[0]["page"]
+          p = requests.get(f"{base}/v1/manuscripts/{slug}/pages/{n}", headers=h, timeout=120); p.raise_for_status(); p = p.json()
           print("page 1 of one manuscript: known_words" , "present" if "known_words" in p else "MISSING", len(p.get("known_words", [])))
           assert "known_words" in p
           PY
