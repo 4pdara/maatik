@@ -854,7 +854,7 @@ def localfix(seed: int = 7, first: int = 0, context: bool = False) -> dict:
         lms = doubt.candidate_scores(lm, words, i, [r[0] for r in rows], prev, nxt)
         return [x for x, _ in sg.rank(rows, lms, freq=0.0, dist=1.0) if x != w][:3]
 
-    V = ["stored", "lex", "lex_own", "berel", "all"]
+    V = ["stored", "lex", "lex_own", "berel", "all", "prod"]
     res = {v: {"top1": 0, "top3": 0} for v in V}
     wrong_words = 0
     for slug, label, l, mk, _img in cand:
@@ -873,7 +873,10 @@ def localfix(seed: int = 7, first: int = 0, context: bool = False) -> dict:
                    "lex": ranked(forms, k, forms[k], None, [], pv, nx),
                    "lex_own": ranked(forms, k, forms[k], own_by.get(slug), [], pv, nx),
                    "berel": ranked(forms, k, forms[k], None, guesses, pv, nx),
-                   "all": ranked(forms, k, forms[k], own_by.get(slug), guesses, pv, nx)}
+                   "all": ranked(forms, k, forms[k], own_by.get(slug), guesses, pv, nx),
+                   # What the engine does now (doubt.alternatives_for, with its candidate and
+                   # context limits), the manuscript's own forms included.
+                   "prod": [doubt.form(a) for a in doubt.alternatives_for(lm, forms, k, forms[k], pv, nx, index, own_by.get(slug), 3)]}
             for v in V:
                 res[v]["top1"] += bool(got[v]) and got[v][0] == truth
                 res[v]["top3"] += truth in got[v][:3]
@@ -1063,6 +1066,8 @@ def main(step: str = "inventory", slug: str = "", budget: str = "60", epochs: in
         r = gemini.remote(int(budget), 25, 7, "claude")
     elif step == "localfix-context":
         r = {"claude_lines": localfix.remote(7, 20, True), "all_lines": localfix.remote(7, 0, True)}
+    elif step == "localfix-prod":
+        r = {"all_lines": localfix.remote(7, 0, True)}
     elif step == "localfix":
         r = {"claude_lines": localfix.remote(7, 20), "all_lines": localfix.remote(7, 0)}
     elif step == "proofcheck":
