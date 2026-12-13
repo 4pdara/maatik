@@ -249,6 +249,24 @@ body {
   .mscard-chip { font-size: 12.5px; line-height: 18px; padding: 1px 9px; border-radius: 10px; background: var(--accent-tint); color: var(--accent); font-weight: 500; white-space: nowrap; }
   .mscard-chip.done { background: var(--approved-bg); font-weight: 600; }
   .mscard-chip.idle { background: none; border: 1px solid var(--line-strong); color: var(--ink-muted); }
+  /* The same list as rows (data-view="rows": a small scan at the start; "list": no scan), one line
+     each: name and details, then progress and state at the end (MsViewSwitch). */
+  .mscards:is([data-view="rows"], [data-view="list"]) { grid-template-columns: minmax(0, 1fr); gap: 0; border: 1px solid var(--line); background: var(--surface); }
+  .mscards:is([data-view="rows"], [data-view="list"]) .mscard { grid-template-rows: none; grid-template-columns: 88px minmax(0, 1fr); border: 0; border-block-end: 1px solid var(--line); }
+  .mscards:is([data-view="rows"], [data-view="list"]) .mscard:last-child { border-block-end: 0; }
+  .mscards:is([data-view="rows"], [data-view="list"]) .mscard:hover { background: var(--paper); }
+  .mscards[data-view="list"] .mscard { grid-template-columns: minmax(0, 1fr); }
+  .mscards[data-view="list"] .mscard-scan { display: none; }
+  .mscards[data-view="rows"] .mscard-scan { aspect-ratio: auto; height: 100%; min-height: 60px; border-block-end: 0; border-inline-end: 1px solid var(--line); order: 0; }
+  .mscards:is([data-view="rows"], [data-view="list"]) .mscard-body {
+    grid-template-columns: minmax(0, 1fr) 220px; grid-template-areas: "head bar" "meta foot" "alert foot";
+    column-gap: 28px; row-gap: 2px; align-items: center; padding: 8px 16px; }
+  .mscards:is([data-view="rows"], [data-view="list"]) .mscard-head { grid-area: head; }
+  .mscards:is([data-view="rows"], [data-view="list"]) .mscard-head .mscard-link { font-size: 18px; line-height: 26px; }
+  .mscards:is([data-view="rows"], [data-view="list"]) .mscard-meta { grid-area: meta; }
+  .mscards:is([data-view="rows"], [data-view="list"]) .mscard-alert { grid-area: alert; }
+  .mscards:is([data-view="rows"], [data-view="list"]) .mscard-bar { grid-area: bar; }
+  .mscards:is([data-view="rows"], [data-view="list"]) .mscard-foot { grid-area: foot; align-self: start; }
   .msmenu-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 0 10px; border: 0; background: none; color: var(--ink); text-align: start; text-decoration: none; font-size: 15.5px; cursor: pointer; }
   .msmenu-item:hover { background: var(--accent-tint); }
   @variant phone {
@@ -256,6 +274,12 @@ body {
     .mscard { grid-template-rows: none; grid-template-columns: minmax(0, 1fr) 96px; }
     .mscard-scan { aspect-ratio: auto; height: 100%; min-height: 112px; border-bottom: 0; border-inline-start: 1px solid var(--line); order: 2; }
     .msmenu-item { min-height: 52px; }
+    .mscards:is([data-view="rows"], [data-view="list"]) { gap: 0; }
+    .mscards[data-view="rows"] .mscard { grid-template-columns: 64px minmax(0, 1fr); }
+    .mscards[data-view="list"] .mscard { grid-template-columns: minmax(0, 1fr); }
+    .mscards[data-view="rows"] .mscard-scan { min-height: 0; order: 0; border-inline-start: 0; border-inline-end: 1px solid var(--line); }
+    .mscards:is([data-view="rows"], [data-view="list"]) .mscard-body {
+      grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "head head" "meta foot" "alert alert" "bar bar"; padding: 8px 12px 10px; }
   }
 
   /* a table that on a phone becomes one small card per row, each value with its column's name (data-k) */

@@ -6,6 +6,8 @@ import { TrainAll } from "@/components/TrainAll";
 import { ContinueCard } from "@/components/ContinueCard";
 import { TopBar } from "@/components/TopBar";
 import { ManuscriptMenu } from "@/components/ManuscriptMenu";
+import { MsViewSwitch, MS_VIEW_COOKIE, type MsView } from "@/components/MsViewSwitch";
+import { cookies } from "next/headers";
 import type { PageSummary } from "@/lib/types";
 import { thumbUrl } from "@/lib/api";
 import { engineFetch, engineJson } from "@/lib/engine-server";
@@ -51,6 +53,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
   const { deleted } = await searchParams;
   const user = await currentUser();
   if (!user) return <SignInAgain />;
+  const saved = (await cookies()).get(MS_VIEW_COOKIE)?.value;
+  const view: MsView = saved === "rows" || saved === "list" ? saved : "cards";
   let rows: Row[] = [];
   let error: string | null = null;
   try {
@@ -85,8 +89,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
         {!error && rows.length === 0 && (
           <p className="text-muted">אין עדיין כתבי יד. מעלים סריקות עם engine/scripts/engine_client.py upload.</p>
         )}
-        {rows.length > 0 && <div className="mb-2.5 text-[13px] font-semibold text-muted">כל כתבי היד · <span className="num">{rows.length}</span></div>}
-        <ul className="mscards">
+        {rows.length > 0 && (
+          <div className="mb-2.5 flex items-center gap-3">
+            <span className="flex-1 text-[13px] font-semibold text-muted">כל כתבי היד · <span className="num">{rows.length}</span></span>
+            <MsViewSwitch initial={view} listId="mslist" />
+          </div>
+        )}
+        <ul className="mscards" id="mslist" data-view={view}>
           {rows.map((r, i) => {
             const p = prog[i];
             const st = stateOf(p);
@@ -100,22 +109,22 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
                   )}
                 </div>
                 <div className="mscard-body">
-                  <div className="flex items-start gap-1">
+                  <div className="mscard-head flex items-start gap-1">
                     {/* The whole card opens the manuscript; the ⋮ sits above that link. */}
                     <Link href={`/m/${r.slug}`} className="mscard-link font-text text-[20px] font-medium leading-7 text-ink no-underline">{r.name ?? r.slug}</Link>
                     <ManuscriptMenu slug={r.slug} name={r.name ?? r.slug} pages={r.pages} isAdmin={user.role === "admin"} />
                   </div>
-                  <span className="eyebrow num text-[13.5px]">{r.pages === 1 ? "עמוד אחד" : `${r.pages} עמודים`} · {modelLabel(r)}</span>
+                  <span className="mscard-meta eyebrow num text-[13.5px]">{r.pages === 1 ? "עמוד אחד" : `${r.pages} עמודים`} · {modelLabel(r)}</span>
                   {p && p.offPages.length > 0 && (
-                    <Link href={`/m/${r.slug}`} className="relative z-[1] text-[13.5px] font-medium text-danger no-underline"
+                    <Link href={`/m/${r.slug}`} className="mscard-alert relative z-[1] text-[13.5px] font-medium text-danger no-underline"
                           title="בעמודים האלה כמה שורות קיבלו טקסט של שורה אחרת: השיבוץ של התעתוק כנראה זז">
                       שיבוץ התעתוק חשוד {p.offPages.length === 1 ? `בעמוד ${p.offPages[0]}` : `ב-${p.offPages.length} עמודים`}
                     </Link>
                   )}
                   {p && p.lines > 0 && (
-                    <span className="block h-[5px] overflow-hidden rounded-full bg-line" aria-hidden="true"><span className="block h-full bg-accent" style={{ width: `${share}%` }} /></span>
+                    <span className="mscard-bar block h-[5px] overflow-hidden rounded-full bg-line" aria-hidden="true"><span className="block h-full bg-accent" style={{ width: `${share}%` }} /></span>
                   )}
-                  <span className="flex items-center justify-between gap-2 text-[13px] text-muted">
+                  <span className="mscard-foot flex items-center justify-between gap-2 text-[13px] text-muted">
                     <span className="num">{p && p.lines > 0 ? `${p.approved} / ${p.lines} שורות` : ""}</span>
                     <span className={st.cls}>{st.text}</span>
                   </span>
