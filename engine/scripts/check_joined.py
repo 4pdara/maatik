@@ -45,7 +45,7 @@ volume = modal.Volume.from_name("maatik-data")
 
 
 @app.function(image=image, volumes={DATA.as_posix(): volume}, cpu=CPU, memory=MEMORY_MIB, timeout=3600)
-def run(manuscript: str, word: str) -> dict:
+def run(manuscript: str, word: str, only_file: bool = False) -> dict:
     from maatik_engine import doubt
     from maatik_engine import joined as J
     from maatik_engine.metrics import normalize
@@ -83,7 +83,7 @@ def run(manuscript: str, word: str) -> dict:
     st = Counter()
     rng = random.Random(7)
     marked_other = []
-    for ms_dir in sorted((DATA / "manuscripts").iterdir()):
+    for ms_dir in ([] if only_file else sorted((DATA / "manuscripts").iterdir())):
         if not (ms_dir / "pages").is_dir():
             continue
         own = dict(own_of(ms_dir))
@@ -140,7 +140,9 @@ def run(manuscript: str, word: str) -> dict:
             if not (d / "pages").is_dir():
                 continue
             for f in sorted((d / "pages").glob("[0-9][0-9][0-9][0-9].json")):
-                if word in f.read_text(encoding="utf-8"):
+                page = json.loads(f.read_text(encoding="utf-8"))
+                if any(word in normalize((l.get("engine_text") or "") + " " + (l.get("text") or ""))
+                       for l in page.get("lines", [])):
                     target = d
                     break
             if target:
@@ -177,5 +179,5 @@ def run(manuscript: str, word: str) -> dict:
 
 
 @app.local_entrypoint()
-def main(manuscript: str = "", word: str = "ושבעלפך"):
-    print("CHECKJOINED " + json.dumps(run.remote(manuscript, word), ensure_ascii=False))
+def main(manuscript: str = "", word: str = "ושבעלפך", only_file: bool = False):
+    print("CHECKJOINED " + json.dumps(run.remote(manuscript, word, only_file), ensure_ascii=False))
