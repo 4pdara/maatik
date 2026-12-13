@@ -234,16 +234,41 @@ def candidate_scores(lm: LanguageModel, words: list[str], i: int, cands: list[st
     return [sum(s) / len(s) if s else -99.0 for s in out]
 
 
+def fill_guesses(lm: LanguageModel, words: list[str], i: int, prev: str, nxt: str, k: int = 300) -> list[str]:
+    """BEREL's own guesses for word `i`: the whole word masked as one token, with the line and
+    the lines around, its `k` likeliest tokens that are whole words of letters."""
+    tok, torch = lm.tok, lm.torch
+    before = tok.tokenize(prev)[-60:] if prev else []
+    after = tok.tokenize(nxt)[:60] if nxt else []
+    left = before + [t for w in words[:i] for t in (tok.tokenize(w) or [tok.unk_token])]
+    right = [t for w in words[i + 1:] for t in (tok.tokenize(w) or [tok.unk_token])] + after
+    seq = [tok.cls_token] + left + [tok.mask_token] + right + [tok.sep_token]
+    ids = torch.tensor([tok.convert_tokens_to_ids(seq)])
+    with torch.no_grad():
+        lp = torch.log_softmax(lm.model(input_ids=ids).logits[0, 1 + len(left)], -1)
+    top = torch.topk(lp, k).indices.tolist()
+    return [t for t in tok.convert_ids_to_tokens(top) if t and not t.startswith("##") and t.isalpha()]
+
+
 def alternatives_for(lm: LanguageModel, words: list[str], i: int, word: str, prev: str, nxt: str,
-                     index, own: dict[str, int] | None, n: int = 3) -> list[str]:
+                     index, own: dict[str, int] | None, n: int = 3, guesses: bool = True) -> list[str]:
     """Up to n readings to offer for a marked word, best first (suggest.py): forms of the
-    lexicon and of the manuscript's approved lines within two letters, ranked by the language
-    model with a penalty per letter changed (the ranking that did best when measured,
-    06.12.2026: the right word among the first three for 41% of the misread words). The
+    lexicon and of the manuscript's approved lines within two letters, and BEREL's own guesses
+    for the word within two letters (fill_guesses), ranked by the language model with a penalty
+    per letter changed. Measured on the approved lines of 12 manuscripts (10.12.2026,
+    experiments/ai_options localfix-context, 897 misread marked words): the right word among the
+    first three for 45.8% without the guesses, 50.3% with them; first for 36.0% and 36.3%. The
     engine's own reading is not among them: the editor shows it anyway."""
     from . import suggest as sg
 
     rows = sg.candidates(word, index, own, limit=12)
+    if guesses and lm is not None:
+        have = {r[0] for r in rows}
+        for g in fill_guesses(lm, words, i, prev, nxt):
+            d = sg.letter_distance(word, g)
+            if g not in have and d <= 2.0:
+                rows.append((g, index.counts.get(g, 0), d))
+                have.add(g)
     if len(rows) < 2:
         return []
     lms = candidate_scores(lm, words, i, [w for w, _, _ in rows], prev, nxt)

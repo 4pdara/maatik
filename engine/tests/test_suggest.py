@@ -32,3 +32,14 @@ def test_alternatives_leave_out_the_engines_own_reading(monkeypatch):
                         [0.0 if c == "דבר" else -5.0 for c in cands])
     alt = doubt.alternatives_for(None, ["רבר", "גדול"], 0, "רבר", "", "", idx, None)
     assert alt[0] == "דבר" and "רבר" not in alt and len(alt) <= 3
+
+
+def test_alternatives_take_in_berels_own_guesses(monkeypatch):
+    """A word the lexicon index has not near enough, but BEREL guesses in context, is offered."""
+    from maatik_engine import doubt
+    idx = sg.LexiconIndex({"גדול": 500}, min_count=2)
+    monkeypatch.setattr(doubt, "fill_guesses", lambda lm, words, i, prev, nxt: ["דבר", "שלום", "##ים"])
+    monkeypatch.setattr(doubt, "candidate_scores", lambda lm, words, i, cands, prev, nxt:
+                        [0.0 if c == "דבר" else -5.0 for c in cands])
+    alt = doubt.alternatives_for(object(), ["רבר", "גדול"], 0, "רבר", "", "", idx, None)
+    assert alt and alt[0] == "דבר" and "שלום" not in alt   # שלום is more than two letters off
