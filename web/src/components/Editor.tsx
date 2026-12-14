@@ -1710,7 +1710,7 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef, 
                   <span className="font-text text-[19px] leading-[30px] [overflow-wrap:anywhere]">
                     {l.region !== "main" && <span className="chip me-2 align-middle">{REGION_LABEL[l.region]}</span>}
                     {suspectPlacement(l) && <span className="chip me-2 align-middle border-danger text-danger" title="הטקסט רחוק מאוד ממה שהמודל קרא בשורה הזו: כנראה טקסט של שורה אחרת.">{l.unplaced ? "לא נמצא בתעתוק" : "שיבוץ חשוד"}</span>}
-                    {l.auto_split && l.status !== "approved" && <span className="chip me-2 align-middle" title="המנוע מצא כאן שורה אחת שחצתה את הרווח בין שני טורים, ופיצל אותה לבד לשני חלקים (כל חלק נקרא מחדש). אם זו בעצם שורה אחת: “אחד עם שורה שאבחר” מחבר אותן בחזרה.">פוצלה לבד</span>}
+                    {l.auto_added && l.status !== "approved" && <span className="chip me-2 align-middle" title="המנוע ראה כאן כתב שאף שורה לא כיסתה, הוסיף שורה וקרא אותה. אם זו לא שורה (כתם, חותמת, כתב מהצד השני של הדף): “מחק שורה”.">נוספה לבד</span>}{l.auto_split && l.status !== "approved" && <span className="chip me-2 align-middle" title="המנוע מצא כאן שורה אחת שחצתה את הרווח בין שני טורים, ופיצל אותה לבד לשני חלקים (כל חלק נקרא מחדש). אם זו בעצם שורה אחת: “אחד עם שורה שאבחר” מחבר אותן בחזרה.">פוצלה לבד</span>}
                     {l.likely && l.status !== "approved" && !suspectPlacement(l) && <span className="chip me-2 align-middle">כנראה נכון</span>}
                     <MarkedText line={l} />
                     {showModel && <ModelReading line={l} compact />}
@@ -1741,7 +1741,7 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef, 
                   {suspectPlacement(l) && (l.unplaced
                     ? <span className="chip me-2 align-middle border-danger text-danger" title="הטקסט שהתעתוק נתן לשורה הזו היה של שורה אחרת, ולכן לא נכנס. מוצג מה שהמודל קרא.">לא נמצא בתעתוק</span>
                     : <span className="chip me-2 align-middle border-danger text-danger" title="הטקסט רחוק מאוד ממה שהמודל קרא בשורה הזו: כנראה טקסט של שורה אחרת.">שיבוץ חשוד</span>)}
-                  {l.auto_split && l.status !== "approved" && <span className="chip me-2 align-middle" title="המנוע מצא כאן שורה אחת שחצתה את הרווח בין שני טורים, ופיצל אותה לבד לשני חלקים (כל חלק נקרא מחדש). אם זו בעצם שורה אחת: “אחד עם שורה שאבחר” מחבר אותן בחזרה.">פוצלה לבד</span>}
+                  {l.auto_added && l.status !== "approved" && <span className="chip me-2 align-middle" title="המנוע ראה כאן כתב שאף שורה לא כיסתה, הוסיף שורה וקרא אותה. אם זו לא שורה (כתם, חותמת, כתב מהצד השני של הדף): “מחק שורה”.">נוספה לבד</span>}{l.auto_split && l.status !== "approved" && <span className="chip me-2 align-middle" title="המנוע מצא כאן שורה אחת שחצתה את הרווח בין שני טורים, ופיצל אותה לבד לשני חלקים (כל חלק נקרא מחדש). אם זו בעצם שורה אחת: “אחד עם שורה שאבחר” מחבר אותן בחזרה.">פוצלה לבד</span>}
                   {l.likely && l.status !== "approved" && !suspectPlacement(l) && <span className="chip me-2 align-middle" title="מהתעתוק, בין שתי שורות ודאיות: כנראה נכון. מומלץ להעיף מבט ולאשר.">כנראה נכון</span>}
                   <MarkedText line={l} />
                   {showModel && <ModelReading line={l} compact />}

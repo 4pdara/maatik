@@ -314,6 +314,11 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
                         summary["columns"] = _split_columns_into(new, img, weights, model_version)
                     except Exception as e:  # noqa: BLE001 - the page as found is fine; note and go on
                         summary["columns"] = {"error": str(e)[:300]}
+                if ADD_MISSING_ON_RECOGNIZE:
+                    try:
+                        summary["missing"] = _add_missing_into(new, img, weights, model_version)
+                    except Exception as e:  # noqa: BLE001 - the page as found is fine; note and go on
+                        summary["missing"] = {"error": str(e)[:300]}
                 if SIDEWAYS_ON_RECOGNIZE:
                     try:
                         summary["sideways"] = _read_sideways_into(new, img, weights, model_version)
@@ -545,6 +550,61 @@ def _split_columns_into(page: dict, image: Path, weights: Path, model_version: s
     for line_id in ids:
         page["lines"][at[line_id]] = pj.apply_reread(page["lines"][at[line_id]], words[line_id], model_version)
     return {"split": n, "pieces": len(ids), "uncut": uncut}
+
+
+# Writing the line finder left without a line (missing.missing_lines: ink as dark as the page's
+# writing, inside the text block, in a band the height of a line): added as a line, cut around
+# its baseline and read; kept only if something was read in it. Marked, as the split pieces are.
+# Measured 14.12.2026 (by hand-added lines taken out, 13 pages): 13 of 18 found, 3 lines where
+# the proofreader added none; on 50 fully proofread pages, 4 lines where none was missing.
+ADD_MISSING_ON_RECOGNIZE = True
+
+
+def _add_missing_into(page: dict, image: Path, weights: Path, model_version: str) -> dict:
+    import tempfile
+
+    import numpy as np
+    from PIL import Image
+
+    from maatik_engine import missing
+    from maatik_engine import pagejson as pj
+    from maatik_engine.layout import reading_order
+    from maatik_engine.recognize import outlines_from_baselines, reread_lines
+
+    W, H = page["image"]["width"], page["image"]["height"]
+    with Image.open(image) as im:
+        im = im.convert("L")
+        if im.size != (W, H):
+            im = im.resize((W, H))
+        gray = np.asarray(im, dtype=np.uint8)
+    found = missing.missing_lines(page, gray)
+    if not found:
+        return {"added": 0}
+    baselines = [pj.reading_baseline(f["baseline"]) for f in found]
+    others = [l["baseline"] for l in page["lines"] if len(l.get("baseline") or []) >= 2]
+    top = max((l["order"] for l in page["lines"]), default=0)
+    new = []
+    for k, (f, bl, outline) in enumerate(zip(found, baselines, outlines_from_baselines(image, baselines, others))):
+        x0, y0, x1, y1 = f["box"]
+        line = {"id": pj.new_line_id(), "order": top + 1 + k, "region": "main", "baseline": bl,
+                "boundary": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], "text": "", "words": [], "engine_text": "",
+                "llm": None, "source": "engine", "status": "pending", "model_version": model_version, "auto_added": True}
+        try:
+            line.update(pj.baseline_geometry(line, bl, outline, W, H))
+        except ValueError:
+            pass
+        new.append(line)
+    page["lines"] += new
+    ids = [l["id"] for l in new]
+    with tempfile.TemporaryDirectory() as tmp:
+        words = reread_lines(page, ids, image, weights, Path(tmp), threads=int(WORKER_CPU))
+    at = {l["id"]: i for i, l in enumerate(page["lines"])}
+    for i in ids:
+        page["lines"][at[i]] = pj.apply_reread(page["lines"][at[i]], words[i], model_version)
+    # Nothing read in it: a speck or a stamp after all, left out.
+    empty = {i for i in ids if not (page["lines"][at[i]]["text"] or "").strip()}
+    page["lines"] = reading_order([l for l in page["lines"] if l["id"] not in empty])
+    return {"proposed": len(found), "added": len(ids) - len(empty)}
 
 
 def _poly_area(pts: list) -> float:
