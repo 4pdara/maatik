@@ -313,7 +313,15 @@ def upload(item: dict) -> None:
                                                     "source": f"הספרייה הלאומית, {item['recordid']} · {item.get('attribution','')}"[:500]}, timeout=120)
         r.raise_for_status()
         item["slug"] = r.json()["slug"]
-        m = s.put(f"{base}/v1/manuscripts/{item['slug']}/meta", json={"script_type": "moroccan", "training_permission": "public"}, timeout=120)
+        meta = {"script_type": "moroccan", "training_permission": "public"}
+        try:
+            w = writer_from_marc(marc(item["recordid"]))
+            item["writer"] = {k: w[k] for k in ("writer", "sure", "why", "author")}
+            if w["sure"]:
+                meta["writer"] = w["writer"]
+        except Exception as e:  # noqa: BLE001
+            print("writer lookup failed", item["recordid"], str(e)[:120])
+        m = s.put(f"{base}/v1/manuscripts/{item['slug']}/meta", json=meta, timeout=120)
         print("meta", m.status_code, m.text[:200])
     done = set(item.get("uploaded", []))
     for n, service in enumerate(item["pages"], start=1):
@@ -361,5 +369,83 @@ def run() -> None:
         print(f"uploaded {t} of {WANT}; looked at {len(led['items'])}")
 
 
+# ---------------------------------------------------------------- writers ---------------------
+SCRIBE = re.compile(r"מעתיק|סופר|כותב|scribe|copyist|copier|\bscr\b", re.I)
+AUTOGRAPH = re.compile(r"אוטוגרף|autograph|holograph|בכתב יד המחבר|בכתב ידו|בכתיבת ידו|כתב יד המחבר|in the author'?s hand", re.I)
+
+
+def marc_fields(xml: str) -> list[tuple[str, dict]]:
+    out = []
+    for tag, body in re.findall(r'<datafield tag="(\d{3})"[^>]*>(.*?)</datafield>', xml, re.S):
+        subs = {}
+        for code, v in re.findall(r'<subfield code="(.)">(.*?)</subfield>', body, re.S):
+            subs.setdefault(code, []).append(re.sub(r"\s+", " ", v).strip())
+        out.append((tag, subs))
+    return out
+
+
+def name_of(subs: dict) -> str:
+    n = " ".join(subs.get("a", [])).strip(" ,.")
+    n = re.sub(r"\(\(.*?\)\)", "", n).strip(" ,.")
+    if "," in n:                       # "בירדוגו, יוסף" -> "יוסף בירדוגו"
+        last, first = [x.strip() for x in n.split(",", 1)]
+        n = f"{first} {last}".strip()
+    d = " ".join(subs.get("d", [])).strip(" ,.")
+    return f"{n} ({d})" if d else n
+
+
+def writer_from_marc(xml: str) -> dict:
+    """What the catalog says about the hand: a scribe named as such, or an autograph by the
+    author. 'sure' only for those two; anything else is for the owner to decide."""
+    f = marc_fields(xml)
+    author = next((name_of(s) for t, s in f if t == "100"), None)
+    people = []
+    for t, s in f:
+        if t in ("100", "700"):
+            role = " ".join(s.get("e", []) + s.get("4", []) + re.findall(r"\(\((.*?)\)\)", " ".join(s.get("a", []))))
+            people.append({"name": name_of(s), "role": role, "tag": t})
+    notes = [" ".join(s.get("a", [])) for t, s in f if t in ("500", "561", "590", "245")]
+    scribes = [p["name"] for p in people if SCRIBE.search(p["role"])]
+    autograph = next((n for n in notes if AUTOGRAPH.search(n)), None)
+    if len(scribes) == 1:
+        return {"writer": scribes[0], "sure": True, "why": "מעתיק/סופר בקטלוג", "author": author, "people": people, "notes": notes[:4]}
+    if autograph and author:
+        return {"writer": author, "sure": True, "why": f"אוטוגרף: {autograph[:80]}", "author": author, "people": people, "notes": notes[:4]}
+    why = "כמה מעתיקים" if len(scribes) > 1 else "הקטלוג לא אומר מי כתב"
+    return {"writer": None, "sure": False, "why": why, "author": author, "people": people, "notes": notes[:4], "scribes": scribes}
+
+
+def writers() -> None:
+    """For every manuscript on the site that came from the library: who wrote it, from its
+    catalog record. Sure ones are written into the site (only where the writer is still empty);
+    the rest go to docs/nli_writers.md for the owner."""
+    s, base = engine()
+    rows = []
+    for m in s.get(f"{base}/v1/manuscripts", timeout=120).json():
+        d = s.get(f"{base}/v1/manuscripts/{m['slug']}", timeout=120).json()
+        rid = re.search(r"\b(99\d{10,}5171)\b", d.get("source") or "")
+        if not rid:
+            rows.append({"slug": m["slug"], "name": d.get("name"), "recordid": None, "writer": d.get("writer"), "sure": False,
+                         "why": "לא מהספרייה הלאומית (אין מזהה)" if not d.get("writer") else "כבר מולא באתר"})
+            continue
+        w = writer_from_marc(marc(rid.group(1)))
+        row = {"slug": m["slug"], "name": d.get("name"), "recordid": rid.group(1), **w}
+        if w["sure"] and not d.get("writer"):
+            r = s.put(f"{base}/v1/manuscripts/{m['slug']}/meta", json={"writer": w["writer"]}, timeout=120)
+            row["set"] = r.status_code
+        elif d.get("writer"):
+            row["why"] += f" (באתר כבר: {d['writer']})"
+        rows.append(row)
+        time.sleep(0.4)
+    out = ["# הכותבים של כתבי היד (מהקטלוג של הספרייה הלאומית)", "",
+           "נוצר אוטומטית על ידי engine/scripts/nli_moroccan.py writers. \"בטוח\" ומולא באתר: מעתיק או סופר שהקטלוג קורא לו כך, או כתב יד שהקטלוג אומר שהוא בכתב יד המחבר. השאר: לבעל השירות.", "",
+           "| כתב יד | באתר | מזהה | כותב | בטוח | למה | מחבר בקטלוג | אנשים בקטלוג |", "|---|---|---|---|---|---|---|---|"]
+    for r in rows:
+        ppl = "; ".join(f"{p['name']} ({p['role']})" if p.get("role") else p["name"] for p in r.get("people", []))[:200]
+        out.append(f"| {r.get('name') or ''} | {r['slug']} | {r.get('recordid') or ''} | {r.get('writer') or ''} | {'כן' if r.get('sure') else 'לא'} | {r['why']} | {r.get('author') or ''} | {ppl} |")
+    (LEDGER.parent / "nli_writers.md").write_text("\n".join(out) + "\n", encoding="utf-8")
+    print("\n".join(out))
+
+
 if __name__ == "__main__":
-    {"probe": probe, "probe2": probe2, "run": run}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    {"probe": probe, "probe2": probe2, "run": run, "writers": writers}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()

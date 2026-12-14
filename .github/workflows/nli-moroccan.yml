@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       step:
-        description: "probe | probe2 | run"
+        description: "probe | probe2 | run | writers"
         default: "run"
       want:
         description: "how many manuscripts to take"
@@ -18,7 +18,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: nli-moroccan
+  group: nli-moroccan-${{ inputs.step }}
   cancel-in-progress: false
 
 jobs:
@@ -39,11 +39,11 @@ jobs:
       - run: pip install requests==2.32.5 pillow==12.0.0 numpy==2.3.5
       - run: python engine/scripts/nli_moroccan.py ${{ inputs.step }}
       - name: keep the list (taken, and left out with the reason)
-        if: always() && inputs.step == 'run'
+        if: always() && (inputs.step == 'run' || inputs.step == 'writers')
         run: |
           git config user.name "maatik-bot"
           git config user.email "maatik-bot@users.noreply.github.com"
-          git add docs/nli_moroccan.json docs/nli_moroccan.md || true
+          git add docs/nli_moroccan.json docs/nli_moroccan.md docs/nli_writers.md 2>/dev/null || git add docs/nli_moroccan.json docs/nli_moroccan.md || true
           git diff --cached --quiet && exit 0
           git commit -m "NLI: list of Moroccan manuscripts looked at (automatic)"
           for i in 1 2 3 4; do git pull --rebase -q origin main && git push -q origin HEAD:main && exit 0; sleep $((i*5)); done
