@@ -5243,7 +5243,7 @@
    "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
    "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
    "year": 1900,
-   "status": "taken",
+   "status": "uploaded",
    "pages": [
     "https://iiif.nli.org.il/IIIFv21/FL136561784",
     "https://iiif.nli.org.il/IIIFv21/FL136561803",
@@ -5268,7 +5268,36 @@
     "Leaf [089]",
     "Leaf [099]"
    ],
-   "canvases": 119
+   "canvases": 119,
+   "slug": "ms-20261214-7981",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": "מימון בן רפאל בירדוגו (1767-1824)"
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990001136990205171": {
+   "recordid": "990001136990205171",
+   "title": "מנהגי מרוקו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001136990205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
   }
  }
 }
