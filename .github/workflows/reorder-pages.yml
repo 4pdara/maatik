@@ -1,0 +1,38 @@
+name: reorder-pages
+
+# Puts the lines of existing pages in reading order (engine/scripts/reorder_pages.py). Order
+# only, never text; a copy of every page it writes is kept in /data/backups. Dry run unless
+# "apply" is ticked. The owner chose all pages, 14.12.2026.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "write the pages (otherwise only list what would change)"
+        type: boolean
+        default: false
+      slugs:
+        description: "manuscript slugs, comma-separated (empty: all)"
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reorder-pages
+
+jobs:
+  reorder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/reorder_pages.py ${{ inputs.apply && '--apply' || '' }} --slugs "${{ inputs.slugs }}"
