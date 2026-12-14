@@ -105,17 +105,23 @@ def wrap_to_ink(gray, frame: list) -> dict | None:
         bases.append(((xa + xb) / 2, float(np.median(col_bottom))))
     if not tops:
         return None
-    pts = []
-    for xa, xb, t in reversed(tops):  # along the top, right to left
-        pts += [(xb + margin, t - margin), (xa - margin, t - margin)]
-    for xa, xb, b in bottoms:  # along the bottom, left to right
-        pts += [(xa - margin, b + margin), (xb + margin, b + margin)]
-    outline = Polygon([(x + cx0, y + cy0) for x, y in pts]).buffer(0)
+    # One point per step at its middle (the ends at the ink's ends), along the top from right to
+    # left and back along the bottom: a path that never turns back on itself. The margin is
+    # added around it afterwards.
+    mid = lambda xa, xb: (xa + xb) / 2
+    top = [(mid(xa, xb), t) for xa, xb, t in tops]
+    bot = [(mid(xa, xb), b) for xa, xb, b in bottoms]
+    if len(top) == 1:
+        top, bot = top * 2, bot * 2
+    top[0], top[-1] = (lo_x, top[0][1]), (hi_x, top[-1][1])
+    bot[0], bot[-1] = (lo_x, bot[0][1]), (hi_x, bot[-1][1])
+    pts = list(reversed(top)) + bot
+    outline = Polygon([(x + cx0, y + cy0) for x, y in pts]).buffer(0).buffer(margin, join_style="round")
     if outline.geom_type != "Polygon":
         outline = max(getattr(outline, "geoms", []), key=lambda g: g.area, default=None)
     if outline is None or outline.is_empty or outline.area < MIN_SHARE * fpoly.area:
         return None
-    outline = outline.simplify(1.0, preserve_topology=True)
+    outline = outline.simplify(max(1.0, margin / 3), preserve_topology=True)
     boundary = [[int(round(min(max(x, 0), W))), int(round(min(max(y, 0), H)))] for x, y in list(outline.exterior.coords)[:-1]]
     # Baseline: a straight line through the bottoms of the letters, from the ink's right end to
     # its left end (Hebrew writing direction).
