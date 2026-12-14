@@ -277,7 +277,7 @@ body {
   .alert-ok { border-color: var(--approved); background: var(--approved-bg); }
   .alert-info { border-color: var(--accent); background: var(--accent-tint); }
   /* ---------- the toolbox (Toolbox.tsx): every tool in one fixed column, with its name ---------- */
-  .tbx { position: sticky; top: 12px; align-self: start; max-height: calc(100dvh - 24px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); min-width: 0; }
+  .tbx { position: sticky; top: 12px; align-self: start; max-height: calc(100dvh - 150px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); min-width: 0; }
   .tbx-scroll { overflow: auto; padding: 8px; display: grid; gap: 2px; }
   .tbx-ai { display: grid; gap: 6px; padding-bottom: 10px; margin-bottom: 2px; border-bottom: 1px solid var(--line); }
   .tbx-ai-btn { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 12px; border: 1px solid var(--accent); background: var(--accent-tint); color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; border-radius: var(--radius); text-align: start; }
