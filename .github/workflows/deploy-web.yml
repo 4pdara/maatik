@@ -44,6 +44,14 @@ jobs:
           echo "ok=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         if: steps.pw.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.pw.outputs.ok == 'true'
+        with:
+          node-version: "22"
+      - name: Check every engine path the site calls is let through
+        if: steps.pw.outputs.ok == 'true'
+        working-directory: web
+        run: node --experimental-strip-types --no-warnings scripts/check-engine-routes.mts
       - uses: actions/setup-python@v7
         if: steps.pw.outputs.ok == 'true'
         with:
