@@ -1,0 +1,32 @@
+name: nli-probe
+
+# One-off look at what the National Library of Israel serves to a plain client (search page,
+# IIIF manifest, Open Library API without a key). Prints status codes and short excerpts only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      docid:
+        default: "NNL_ALEPH990003001710205171"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: probe
+        env:
+          DOCID: ${{ inputs.docid }}
+        run: |
+          UA="maatik-research/0.1 (manuscript transcription research)"
+          get() { echo "=== $1"; curl -sS -L -A "$UA" --max-time 40 -o /tmp/b -w 'status=%{http_code} type=%{content_type} size=%{size_download} url=%{url_effective}\n' "$1" || true; head -c "${2:-1500}" /tmp/b | tr -d '\000' ; echo; }
+          get "https://iiif.nli.org.il/IIIFv21/DOCID/$DOCID/manifest" 6000
+          get "https://www.nli.org.il/en/manuscripts/$DOCID/NLI" 400
+          grep -o 'https\?://[a-zA-Z0-9./_-]*api[a-zA-Z0-9./_?=&-]*' /tmp/b | sort -u | head -40
+          grep -oiE '(any purpose|commercial|public domain)[^<]{0,120}' /tmp/b | head -10
+          get "https://www.nli.org.il/en/search?q=morocco&f=materialType%3Amanuscripts" 300
+          grep -oE '"(https?:)?//[^"]*(api|search|primo)[^"]*"' /tmp/b | sort -u | head -40
+          get "https://api.nli.org.il/openlibrary/search?query=any,contains,morocco&material_type=manuscripts&output_format=json" 800
