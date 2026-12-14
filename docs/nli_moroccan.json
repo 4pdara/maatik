@@ -1,8 +1,8 @@
 {
  "seen_queries": {
-  "any,contains,מרוקו": 1,
-  "any,contains,Morocco": 1,
-  "subject,contains,Morocco": 1
+  "any,contains,מרוקו": 2,
+  "any,contains,Morocco": 2,
+  "subject,contains,Morocco": 2
  },
  "items": {
   "990000406840205171": {
@@ -255,6 +255,362 @@
    ],
    "canvases": 199,
    "slug": "ms-20261214-d406",
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990001320650205171": {
+   "recordid": "990001320650205171",
+   "title": "תקנות קהלת פאס : בלאדינו ובעברית.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001320650205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "Source: Bibliothèque Nationale de France, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990001329730205171": {
+   "recordid": "990001329730205171",
+   "title": "מנהגי שחיטה כפי מנהג פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001329730205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Michael Krupp, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001335000205171": {
+   "recordid": "990001335000205171",
+   "title": "ספור או כרוניקה על פאס : בערבית מרוקאית-יהודית.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001335000205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Michael Krupp, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001404810205171": {
+   "recordid": "990001404810205171",
+   "title": "תקנות רבני פאס בענין קידושין, משנת שנ\"ה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001404810205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "Cambridge University Library, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990001497340205171": {
+   "recordid": "990001497340205171",
+   "title": "יחס פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001497340205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "From the collections of Alliance Israelite Universelle (Paris), The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990001750950205171": {
+   "recordid": "990001750950205171",
+   "title": "מנהגי פאס בטריפות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001750950205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "From the collections of Staatsbibliothek zu Berlin Preußischer Kulturbesitz, Oriental Department, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990001757190205171": {
+   "recordid": "990001757190205171",
+   "title": "אגרת מליצה מרבני פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001757190205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "From the collections of Staatsbibliothek zu Berlin Preußischer Kulturbesitz, Oriental Department, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990001773820205171": {
+   "recordid": "990001773820205171",
+   "title": "יחס פאס (קטע).",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001773820205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/no-license-subject-to-copyright",
+   "attribution": "מאוסף הספרייה הלאומית",
+   "status": "left",
+   "why": "רישיון לא חופשי: no-license-subject-to-copyright"
+  },
+  "990001819670205171": {
+   "recordid": "990001819670205171",
+   "title": "מחזור מנהג צפון אפריקה (פאס) לכל השנה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001819670205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "From the collections of Leiden University Libraries, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990001858690205171": {
+   "recordid": "990001858690205171",
+   "title": "סדר הטרפות בקצור כפי מנהג פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001858690205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "From the collections of Leeds University Library, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990025700900205171": {
+   "recordid": "990025700900205171",
+   "title": "דברי הימים של פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025700900205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990025797020205171": {
+   "recordid": "990025797020205171",
+   "title": "תקנות חכמי פאס מהמאות ט\"ז-י\"ח.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025797020205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990032488320205171": {
+   "recordid": "990032488320205171",
+   "title": "מנהגי פאס בטריפות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990032488320205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL67507893",
+    "https://iiif.nli.org.il/IIIFv21/FL67507901",
+    "https://iiif.nli.org.il/IIIFv21/FL67507908",
+    "https://iiif.nli.org.il/IIIFv21/FL67507946",
+    "https://iiif.nli.org.il/IIIFv21/FL67507958",
+    "https://iiif.nli.org.il/IIIFv21/FL67508031",
+    "https://iiif.nli.org.il/IIIFv21/FL67508054",
+    "https://iiif.nli.org.il/IIIFv21/FL67508077",
+    "https://iiif.nli.org.il/IIIFv21/FL67508094",
+    "https://iiif.nli.org.il/IIIFv21/FL67508109"
+   ],
+   "labels": [
+    "Leaf 049",
+    "Leaf 057",
+    "Leaf 064",
+    "Leaf 072",
+    "Leaf 080",
+    "Leaf 087",
+    "Leaf 095",
+    "Leaf 103",
+    "Leaf 110",
+    "Leaf 118"
+   ],
+   "canvases": 76,
+   "slug": "ms-20261214-3242",
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990033667420205171": {
+   "recordid": "990033667420205171",
+   "title": "סדר הטרפות בקצור כפי מנהג פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990033667420205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL136561784",
+    "https://iiif.nli.org.il/IIIFv21/FL136561803",
+    "https://iiif.nli.org.il/IIIFv21/FL136561827",
+    "https://iiif.nli.org.il/IIIFv21/FL136561847",
+    "https://iiif.nli.org.il/IIIFv21/FL136562064",
+    "https://iiif.nli.org.il/IIIFv21/FL136562094",
+    "https://iiif.nli.org.il/IIIFv21/FL136562136",
+    "https://iiif.nli.org.il/IIIFv21/FL136562162",
+    "https://iiif.nli.org.il/IIIFv21/FL136562188",
+    "https://iiif.nli.org.il/IIIFv21/FL136562210"
+   ],
+   "labels": [
+    "Leaf [001]",
+    "Leaf [011]",
+    "Leaf [023]",
+    "Leaf [033]",
+    "Leaf [045]",
+    "Leaf [055]",
+    "Leaf [067]",
+    "Leaf [077]",
+    "Leaf [089]",
+    "Leaf [099]"
+   ],
+   "canvases": 119,
+   "slug": "ms-20261214-9119",
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990033667430205171": {
+   "recordid": "990033667430205171",
+   "title": "קצור מנהגי פאס הלכה למעשה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990033667430205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL136561784",
+    "https://iiif.nli.org.il/IIIFv21/FL136561803",
+    "https://iiif.nli.org.il/IIIFv21/FL136561827",
+    "https://iiif.nli.org.il/IIIFv21/FL136561847",
+    "https://iiif.nli.org.il/IIIFv21/FL136562064",
+    "https://iiif.nli.org.il/IIIFv21/FL136562094",
+    "https://iiif.nli.org.il/IIIFv21/FL136562136",
+    "https://iiif.nli.org.il/IIIFv21/FL136562162",
+    "https://iiif.nli.org.il/IIIFv21/FL136562188",
+    "https://iiif.nli.org.il/IIIFv21/FL136562210"
+   ],
+   "labels": [
+    "Leaf [001]",
+    "Leaf [011]",
+    "Leaf [023]",
+    "Leaf [033]",
+    "Leaf [045]",
+    "Leaf [055]",
+    "Leaf [067]",
+    "Leaf [077]",
+    "Leaf [089]",
+    "Leaf [099]"
+   ],
+   "canvases": 119,
+   "slug": "ms-20261214-2b64",
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990033667480205171": {
+   "recordid": "990033667480205171",
+   "title": "מנהגי פאס בטריפות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990033667480205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL136561784",
+    "https://iiif.nli.org.il/IIIFv21/FL136561803",
+    "https://iiif.nli.org.il/IIIFv21/FL136561827",
+    "https://iiif.nli.org.il/IIIFv21/FL136561847",
+    "https://iiif.nli.org.il/IIIFv21/FL136562064",
+    "https://iiif.nli.org.il/IIIFv21/FL136562094",
+    "https://iiif.nli.org.il/IIIFv21/FL136562136",
+    "https://iiif.nli.org.il/IIIFv21/FL136562162",
+    "https://iiif.nli.org.il/IIIFv21/FL136562188",
+    "https://iiif.nli.org.il/IIIFv21/FL136562210"
+   ],
+   "labels": [
+    "Leaf [001]",
+    "Leaf [011]",
+    "Leaf [023]",
+    "Leaf [033]",
+    "Leaf [045]",
+    "Leaf [055]",
+    "Leaf [067]",
+    "Leaf [077]",
+    "Leaf [089]",
+    "Leaf [099]"
+   ],
+   "canvases": 119,
+   "slug": "ms-20261214-3f0f",
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990033701450205171": {
+   "recordid": "990033701450205171",
+   "title": "פסק דין מאת רבני פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990033701450205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "These manuscripts are from the Gross Family Collection, Tel Aviv. Digitisation by Ardon Bar-Hama, The National Library of Israel. \"Ktiv\" Project",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990036708510205171": {
+   "recordid": "990036708510205171",
+   "title": "פנקס בית דין פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990036708510205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "These manuscripts are from the Gross Family Collection, Tel Aviv, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990039602780205171": {
+   "recordid": "990039602780205171",
+   "title": "שטרות מעיר פאס משנת תרע\"ב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990039602780205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Moshe Cohen, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL45262484",
+    "https://iiif.nli.org.il/IIIFv21/FL45262486",
+    "https://iiif.nli.org.il/IIIFv21/FL45262489",
+    "https://iiif.nli.org.il/IIIFv21/FL45262491",
+    "https://iiif.nli.org.il/IIIFv21/FL45262493",
+    "https://iiif.nli.org.il/IIIFv21/FL45262496",
+    "https://iiif.nli.org.il/IIIFv21/FL45262498",
+    "https://iiif.nli.org.il/IIIFv21/FL45262500",
+    "https://iiif.nli.org.il/IIIFv21/FL45262503",
+    "https://iiif.nli.org.il/IIIFv21/FL45262505"
+   ],
+   "labels": [
+    "Leaf 001",
+    "Leaf 003",
+    "Leaf 006",
+    "Leaf 008",
+    "Leaf 010",
+    "Leaf 013",
+    "Leaf 015",
+    "Leaf 017",
+    "Leaf 020",
+    "Leaf 022"
+   ],
+   "canvases": 26,
+   "slug": "ms-20261214-ec51",
    "uploaded": [
     1,
     2,
