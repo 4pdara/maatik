@@ -1,0 +1,27 @@
+name: check-wrap
+
+# Read-only: hand-adjusted frames and what the wrap to the writing would make of them (numbers only).
+# No page text leaves Modal (engine/scripts/check_wrap.py).
+
+# Run by hand. Builds its own image (kraken), so it does not need a deploy.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/check_wrap.py
