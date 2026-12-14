@@ -23,57 +23,42 @@ export interface Tool {
 
 export interface ToolGroup { title: string; tools: Tool[] }
 
-/** The editor's tools in one fixed column beside the work (the owner, 13.12.2026: no menus in
- *  menus; every tool one click away, with its name and what it does). The two AI tools come
- *  first and larger; then the groups; rare tools wait under "more tools", which opens in place,
- *  in the same column, over nothing. On a computer only: a phone keeps its bar and sheet. */
-export function Toolbox({ ai, groups, more }: { ai: Tool[]; groups: ToolGroup[]; more: Tool[] }) {
+/** The same tools as one strip across the whole width, above the page (the owner, 14.12.2026:
+ *  "the whole toolbox as a row above the pages, along the full length", so the scan gets the
+ *  column the box took). The AI tools first, then each group with its name; the rare tools open
+ *  in place at the strip's end under "more tools" (pushing the page down, covering nothing), as
+ *  in the box. It wraps to another row when the window is narrow. What a tool does is in its
+ *  tooltip. */
+export function ToolStrip({ ai, groups, more }: { ai: Tool[]; groups: ToolGroup[]; more: Tool[] }) {
   const [moreOpen, setMoreOpen] = useState(false);
-  const [hover, setHover] = useState<Tool | null>(null);
   useEffect(() => { try { setMoreOpen(localStorage.getItem("maatik-tools-more") === "1"); } catch { /* no storage */ } }, []);
   const toggleMore = () => setMoreOpen((v) => { try { localStorage.setItem("maatik-tools-more", v ? "0" : "1"); } catch { /* */ } return !v; });
-  const shown = hover ?? groups.flatMap((g) => g.tools).find((t) => t.on) ?? null;
-  const row = (t: Tool) => {
-    const cls = `tbx-tool ${t.danger ? "tbx-danger" : ""}`;
-    const inner = <>{t.icon}<span className="min-w-0 flex-1 truncate">{t.label}</span>{t.badge !== undefined && t.badge !== 0 && <span className="num tbx-badge">{t.badge}</span>}</>;
-    const hov = { onMouseEnter: () => setHover(t), onMouseLeave: () => setHover(null), onFocus: () => setHover(t), onBlur: () => setHover(null) };
+  const btn = (t: Tool, cls: string) => {
+    const inner = <>{t.icon}<span>{t.label}</span>{t.badge !== undefined && t.badge !== 0 && <span className="num tstrip-badge">{t.badge}</span>}</>;
+    const c = `${cls} ${t.danger ? "tbx-danger" : ""}`;
     return t.href
-      ? <a key={t.id} href={t.href} className={cls} title={t.hint} {...hov}>{inner}</a>
-      : <button key={t.id} type="button" className={cls} onClick={t.onClick} disabled={t.disabled} aria-pressed={t.on === undefined ? undefined : t.on} title={t.hint} {...hov}>{inner}</button>;
+      ? <a key={t.id} href={t.href} className={c} title={t.hint}>{inner}</a>
+      : <button key={t.id} type="button" className={c} onClick={t.onClick} disabled={t.disabled} aria-pressed={t.on === undefined ? undefined : t.on} title={t.hint}>{inner}</button>;
   };
+  // A group's name stays on the same row as its first tool.
+  const group = (title: string, tools: Tool[]) => tools.length > 0 && (
+    <div key={title} className="tstrip-group" role="group" aria-label={title}>
+      <span className="tstrip-lead"><span className="tstrip-title" aria-hidden="true">{title}</span>{btn(tools[0], "tstrip-tool")}</span>
+      {tools.slice(1).map((t) => btn(t, "tstrip-tool"))}
+    </div>
+  );
   return (
-    <aside className="tbx" aria-label="כלים">
-      <div className="tbx-scroll">
-        {ai.length > 0 && (
-          <div className="tbx-ai">
-            {ai.map((t) => (
-              <button key={t.id} type="button" className="tbx-ai-btn" onClick={t.onClick} disabled={t.disabled} title={t.hint}
-                      onMouseEnter={() => setHover(t)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(t)} onBlur={() => setHover(null)}>
-                {t.icon}<span>{t.label}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {groups.map((g) => g.tools.length > 0 && (
-          <div key={g.title} className="tbx-group" role="group" aria-label={g.title}>
-            <div className="tbx-title">{g.title}</div>
-            {g.tools.map(row)}
-          </div>
-        ))}
-        {more.length > 0 && (
-          <div className="tbx-group">
-            <button type="button" className="tbx-tool tbx-more" onClick={toggleMore} aria-expanded={moreOpen}>
-              {moreOpen ? <ChevronUp size={18} strokeWidth={1.5} aria-hidden="true" /> : <ChevronDown size={18} strokeWidth={1.5} aria-hidden="true" />}
-              <span className="flex-1">{moreOpen ? "פחות כלים" : "עוד כלים"}</span>
-            </button>
-            {moreOpen && more.map(row)}
-          </div>
-        )}
-      </div>
-      <div className="tbx-what" aria-live="polite">
-        {shown ? <><b>{shown.label}</b>{shown.hint}</> : <span className="text-muted">העבר את העכבר על כלי כדי לראות מה הוא עושה.</span>}
-      </div>
-    </aside>
+    <div className="tstrip gutter" role="toolbar" aria-label="כלים">
+      {ai.length > 0 && <div className="tstrip-group" role="group" aria-label="בינה מלאכותית">{ai.map((t) => btn(t, "tstrip-ai"))}</div>}
+      {groups.map((g) => group(g.title, g.tools))}
+      {more.length > 0 && <>
+        <button type="button" className="tstrip-tool tstrip-more" onClick={toggleMore} aria-expanded={moreOpen}>
+          {moreOpen ? <ChevronUp size={18} strokeWidth={1.5} aria-hidden="true" /> : <ChevronDown size={18} strokeWidth={1.5} aria-hidden="true" />}
+          <span>{moreOpen ? "פחות כלים" : "עוד כלים"}</span>
+        </button>
+        {moreOpen && <div className="tstrip-group" role="group" aria-label="עוד כלים">{more.map((t) => btn(t, "tstrip-tool"))}</div>}
+      </>}
+    </div>
   );
 }
 

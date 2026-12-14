@@ -277,27 +277,25 @@ body {
   .alert-ok { border-color: var(--approved); background: var(--approved-bg); }
   .alert-info { border-color: var(--accent); background: var(--accent-tint); }
   /* ---------- the toolbox (Toolbox.tsx): every tool in one fixed column, with its name ---------- */
-  .tbx { position: sticky; top: 12px; align-self: start; max-height: calc(100dvh - 150px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); min-width: 0; }
-  .tbx-scroll { overflow: auto; padding: 8px; display: grid; gap: 2px; }
-  .tbx-ai { display: grid; gap: 6px; padding-bottom: 10px; margin-bottom: 2px; border-bottom: 1px solid var(--line); }
-  .tbx-ai-btn { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 12px; border: 1px solid var(--accent); background: var(--accent-tint); color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; border-radius: var(--radius); text-align: start; }
-  .tbx-ai-btn:hover { background: var(--accent); color: var(--accent-ink); }
-  .tbx-ai-btn:disabled { opacity: .45; cursor: default; }
-  .tbx-group { display: grid; gap: 1px; }
-  .tbx-title { font-size: 12.5px; font-weight: 600; color: var(--ink-muted); padding: 10px 10px 3px; }
-  .tbx-tool { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-inline-start: 3px solid transparent; background: none; color: var(--ink); font: inherit; font-size: 15px; text-align: start; cursor: pointer; text-decoration: none; }
-  .tbx-tool > svg { color: var(--accent); flex: none; }
-  .tbx-tool:hover { background: var(--accent-tint); }
-  .tbx-tool[aria-pressed="true"] { background: var(--accent-tint); border-inline-start-color: var(--accent); font-weight: 600; }
-  .tbx-tool:disabled { opacity: .45; cursor: default; background: none; }
+  .tstrip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 2px; border-bottom: 1px solid var(--line); background: var(--surface); padding-block: 6px; }
+  .tstrip-group { display: contents; }
+  .tstrip-lead { display: inline-flex; align-items: center; align-self: stretch; }
+  .tstrip-title { align-self: stretch; display: inline-flex; align-items: center; font-size: 12.5px; font-weight: 600; color: var(--ink-muted); padding-inline: 10px 2px; margin-inline-start: 6px; border-inline-start: 1px solid var(--line); }
+  .tstrip-tool, .tstrip-ai { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 7px; border: 1px solid transparent; border-radius: var(--radius); background: none; color: var(--ink); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; text-decoration: none; }
+  .tstrip-tool > svg { color: var(--accent); flex: none; }
+  .tstrip-tool:hover { background: var(--accent-tint); }
+  .tstrip-tool[aria-pressed="true"] { background: var(--accent-tint); border-color: var(--accent); font-weight: 600; }
+  .tstrip-tool:disabled, .tstrip-ai:disabled { opacity: .45; cursor: default; background: none; }
+  .tstrip-ai { border-color: var(--accent); background: var(--accent-tint); color: var(--accent); font-weight: 600; }
+  .tstrip-ai + .tstrip-ai { margin-inline-start: 4px; }
+  .tstrip-ai:hover:not(:disabled) { background: var(--accent); color: var(--accent-ink); }
+  .tstrip-badge { font-size: 12.5px; color: var(--ink-muted); }
+  .tstrip-more { color: var(--ink-muted); margin-inline-start: 6px; border-inline-start: 1px solid var(--line); border-radius: 0; padding-inline-start: 10px; }
+  .tstrip-more > svg { color: var(--ink-muted); }
   .tbx-danger, .tbx-danger > svg { color: var(--danger); }
-  .tbx-badge { font-size: 12.5px; color: var(--ink-muted); }
-  .tbx-more { color: var(--ink-muted); margin-top: 4px; border-top: 1px solid var(--line); padding-top: 4px; }
-  .tbx-what { border-top: 1px solid var(--line); padding: 10px 12px; font-size: 14px; line-height: 1.5; background: var(--paper); min-height: 92px; }
-  .tbx-what b { display: block; font-weight: 600; }
   /* a line beside its own writing (the page and the scan, on a computer): the scan on the right,
      as it always was, and the text facing it in the same row (the owner, 13.12.2026) */
-  .face-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr) 28px; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding: 4px 8px; min-height: 52px; }
+  .face-row { display: grid; grid-template-columns: 34px minmax(0, 1.3fr) minmax(0, 1fr) 28px; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding: 4px 8px; min-height: 52px; }
   .face-scan { background: var(--scan-bg); display: flex; justify-content: flex-start; align-items: center; min-height: 44px; padding: 2px 6px; overflow: hidden; }
   .face-row.on { background: var(--accent-tint); align-items: start; padding-block: 8px; }
   .face-row.on .face-scan { outline: 2px solid var(--accent); outline-offset: -2px; }

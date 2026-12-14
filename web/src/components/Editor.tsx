@@ -13,7 +13,7 @@ import { REGION_LABEL } from "@/lib/types";
 import { DoubtContext, MarkedText, firstDoubtSpan, formOf, markLabel, wordMarks, type DoubtMap } from "./doubt";
 import { ScanView, boxOf, quadFrom, quadOf, type Quad } from "./ScanView";
 import { LineCrop, StripScan, useLoadedImage, useNarrow } from "./StripView";
-import { ToolBelt, Toolbox, useBars, useToolbox, type Tool, type ToolGroup } from "./Toolbox";
+import { ToolBelt, ToolStrip, useBars, useToolbox, type Tool, type ToolGroup } from "./Toolbox";
 import { createPortal } from "react-dom";
 import { LAST_KEY } from "./MobileNav";
 import { Sheet } from "./MobileMenu";
@@ -1211,7 +1211,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     { id: "export", label: "ייצוא ל-Word", icon: <Download {...T} />, onClick: () => {}, href: exportUrl(slug, "docx"), hint: "כל כתב היד ל-Word, עם כותרת לכל דף." },
     { id: "keys", label: "קיצורי מקלדת", icon: <Keyboard {...T} />, onClick: () => setKeysOpen(true), hint: "כל הקיצורים במקום אחד (גם המקש ?)." },
   ];
-  const toolbox = wide && page && <Toolbox ai={aiTools} groups={toolGroups} more={moreTools} />;
+  // The view switch is in sight beside the text, so the strip leaves it out.
+  const toolbox = wide && page && <ToolStrip ai={aiTools} groups={toolGroups.map((g) => ({ ...g, tools: g.tools.filter((t) => t.id !== "fullscan") }))} more={moreTools} />;
   // On a phone the same tools in one row above the proofreading bar (in the page view, where
   // there is no such bar, right above the bottom bar).
   const belt = bars && page && <ToolBelt ai={aiTools} groups={toolGroups} more={moreTools} low={mode === "side" || !active} />;
@@ -1356,6 +1357,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         <PageStrip slug={slug} pages={pages} current={pageNo} live={page ? { lines: lines.length, approved } : null} />
       </div>
 
+      {toolbox}
+
       {save.kind === "error" && (
         <div className="gutter flex flex-wrap items-center gap-3 border-y border-danger bg-surface py-3" role="alert">
           <span className="text-danger">{save.message}</span>
@@ -1369,7 +1372,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       {!page && !loadError && <main className="gutter py-10 text-muted">טוען את העמוד…</main>}
 
       {page && mode === "strip" && (
-        <main className={`gutter grid flex-1 items-start gap-6 py-4 phone:gap-3 bars:pb-[160px] phone:pt-3 ${wide ? "grid-cols-[minmax(0,1fr)_320px_250px]" : "lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]"}`}>
+        <main className={`gutter grid flex-1 items-start gap-6 py-4 phone:gap-3 bars:pb-[160px] phone:pt-3 ${wide ? "grid-cols-[minmax(0,1fr)_380px]" : "lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_400px]"}`}>
           <section className="grid min-w-0 gap-4" aria-label="השורה">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {active && (
@@ -1413,13 +1416,12 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                                  activeId={activeId} zoom={1} showOrder={showOrder} ordSize={ordSize} marks={showMarks} drawing={null}
                                  onPick={pickLine} onPoint={() => {}} />
                      </div>} />
-          {toolbox}
           {belt}
         </main>
       )}
 
       {page && mode === "side" && (
-        <main className={`gutter grid min-h-0 flex-1 ${facing ? "grid-cols-[minmax(0,1fr)_250px]" : wide ? "grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)_250px]" : "grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]"} gap-7 py-4 max-lg:grid-cols-1 lg:grid-rows-[minmax(0,1fr)] bars:pb-[150px]`}>
+        <main className={`gutter grid min-h-0 flex-1 ${facing ? "grid-cols-1" : "grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]"} gap-7 py-4 max-lg:grid-cols-1 lg:grid-rows-[minmax(0,1fr)] bars:pb-[150px]`}>
           <section className={`flex min-h-0 min-w-0 flex-col gap-3 max-lg:h-[48dvh] ${facing ? "hidden" : ""}`} aria-label="הסריקה">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <ViewSwitch view={view} onChange={changeView} />
@@ -1549,7 +1551,6 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                         </>
                       )} />
           </section>
-          {toolbox}
           {belt}
         </main>
       )}
@@ -1696,7 +1697,7 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef, 
               on ? (
                 <div className="face-row on">
                   <span className="num pt-1 text-end text-[15px] font-bold text-accent">{i + 1}</span>
-                  <span className="face-scan">{facing ? <LineCrop img={facing} line={l} maxHeight={96} marks={marks} label={`שורה ${i + 1} בסריקה`} /> : <span className="block h-16" />}</span>
+                  <span className="face-scan">{facing ? <LineCrop img={facing} line={l} maxHeight={130} marks={marks} label={`שורה ${i + 1} בסריקה`} /> : <span className="block h-16" />}</span>
                   <div className="grid gap-3 pb-1">{editor}</div>
                   <span />
                 </div>
@@ -1705,7 +1706,7 @@ function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef, 
                         aria-pressed={picked ? picked.has(l.id) : undefined}
                         className={`face-row w-full cursor-pointer text-start hover:bg-surface ${l.status === "approved" ? "done text-ink" : "text-muted"}`}>
                   <span className="num text-end text-[15px] text-muted">{i + 1}</span>
-                  <span className="face-scan">{facing ? <LineCrop img={facing} line={l} maxHeight={40} marks={false} label={`שורה ${i + 1} בסריקה`} /> : <span className="block h-10" />}</span>
+                  <span className="face-scan">{facing ? <LineCrop img={facing} line={l} maxHeight={60} marks={false} label={`שורה ${i + 1} בסריקה`} /> : <span className="block h-10" />}</span>
                   <span className="font-text text-[19px] leading-[30px] [overflow-wrap:anywhere]">
                     {l.region !== "main" && <span className="chip me-2 align-middle">{REGION_LABEL[l.region]}</span>}
                     {suspectPlacement(l) && <span className="chip me-2 align-middle border-danger text-danger" title="הטקסט רחוק מאוד ממה שהמודל קרא בשורה הזו: כנראה טקסט של שורה אחרת.">{l.unplaced ? "לא נמצא בתעתוק" : "שיבוץ חשוד"}</span>}
