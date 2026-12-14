@@ -320,6 +320,10 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
                 summary["page_json"] = "written"
                 if LEXICON.exists():
                     summary["doubt_job"] = doubt_pages.spawn(slug, [page]).object_id
+                # A signature found with no text: its printed reading, copied from the scan by
+                # Claude (fill_signatures; nothing approved). About 5 cents for a page.
+                if any(l.get("region") == "signature" and not (l.get("text") or "").strip() for l in new["lines"]):
+                    summary["signatures_job"] = fill_signatures.spawn(slug, [page], "auto").object_id
             else:
                 summary["page_json"] = "kept (page already proofread)"
         record.update(status="ok", summary=summary)
@@ -1372,6 +1376,60 @@ def review_page(slug: str, page: int, asked_by: str | None = None) -> dict:
     _write_json(old, review)
     volume.commit()
     return {"review": review, "usd": usd, "month_usd": round(spent + usd, 4), "cap_usd": asst.CAP_USD}
+
+
+@app.function(image=assistant_image, volumes={DATA.as_posix(): volume},
+              secrets=[modal.Secret.from_name(ASSISTANT_SECRET_NAME)], cpu=1.0, memory=2048, timeout=600)
+def fill_signatures(slug: str, pages: list[int] | None = None, asked_by: str | None = None) -> dict:
+    """The printed reading of each empty signature, copied by Claude from the scan
+    (maatik_engine/signatures.py), on the given pages (all when None). Nothing is approved.
+    Counts in the assistant's monthly cap and usage log, page by page."""
+    import os
+
+    import anthropic
+
+    from maatik_engine import assistant as asst
+    from maatik_engine import signatures as sg
+
+    volume.reload()
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        return {"error": "לא הוגדר מפתח של Claude למנוע."}
+    client = anthropic.Anthropic()
+    files = sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))
+    if pages is not None:
+        files = [f for f in files if int(f.stem) in set(pages)]
+    done, total_usd = [], 0.0
+    for f in files:
+        spent = asst.month_spent(ASSISTANT_USAGE)
+        if spent >= asst.CAP_USD:
+            done.append({"page": int(f.stem), "error": "הגיע לתקרה החודשית של Claude"}); break
+        pg = _read_json(f)
+        if not pg or not sg.empty_signatures(pg):
+            continue
+        t0 = time.monotonic()
+        readings, use, error = sg.ask(client, pg, _page_dir(slug) / pg["image"]["file"])
+        usd = use.get("usd", 0.0)
+        total_usd += usd
+        row = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "kind": "signatures", "slug": slug,
+               "page": int(f.stem), "by": asked_by, "seconds": round(time.monotonic() - t0, 1), "usd": usd,
+               "input_tokens": use.get("input_tokens"), "output_tokens": use.get("output_tokens"), "model": sg.MODEL, "error": error}
+        ASSISTANT_USAGE.parent.mkdir(parents=True, exist_ok=True)
+        with ASSISTANT_USAGE.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        _log_run(slug, row)
+        n = 0
+        if readings:
+            # The page as it is now (the editor may have saved while Claude was reading).
+            volume.reload()
+            cur = _read_json(f) or pg
+            n = sg.apply(cur, readings, row["at"], asked_by)
+            if n:
+                cur["revision"] += 1
+                _write_json(f, cur)
+        volume.commit()
+        done.append({"page": int(f.stem), "filled": n, "asked": len(sg.empty_signatures(pg)),
+                     "unsure": sum(1 for r in readings if not r["sure"]), "usd": usd, "error": error})
+    return {"pages": done, "usd": round(total_usd, 4)}
 
 
 @app.function(
@@ -2975,6 +3033,22 @@ def api():
         if conv is None:
             raise HTTPException(status_code=404, detail="השיחה לא נמצאה.")
         return conv
+
+    @web.post("/v1/manuscripts/{slug}/signatures")
+    async def start_signatures(slug: str, request: Request):
+        """Copy the printed reading of every empty signature on these pages (body: {"pages": [..]},
+        or none for the whole manuscript) from the scan into its line. Admin; nothing approved."""
+        check_slug(slug)
+        if load_users().get(actor(request) or "", {}).get("role") != "admin":
+            raise HTTPException(status_code=403, detail="רק מנהל")
+        try:
+            body = await request.json()
+        except Exception:  # noqa: BLE001
+            body = {}
+        pages = body.get("pages") if isinstance(body, dict) else None
+        if pages is not None and not (isinstance(pages, list) and all(isinstance(p, int) for p in pages)):
+            raise HTTPException(status_code=422, detail="pages: a list of page numbers")
+        return {"job_id": fill_signatures.spawn(slug, pages, actor(request)).object_id}
 
     @web.post("/v1/manuscripts/{slug}/pages/{page}/review")
     def start_review(slug: str, page: int, request: Request):
