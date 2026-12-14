@@ -170,8 +170,10 @@ MOROCCO = ["מרוקו", "Morocco", "Maroc", "פאס", "Fez", "Fès", "מכנא�
            "סלא", "Salé", "טנג'יר", "Tangier", "קזבלנקה", "Casablanca", "דבדו", "Debdou", "תארודנט", "Taroudant",
            "דמנאת", "Demnat", "אגדיר", "Agadir", "תאפילאלת", "Tafilalet", "ספי", "Safi", "אזמור", "Azemmour", "וואזאן", "Ouezzane"]
 QUERIES = ["any,contains,מרוקו", "any,contains,Morocco", "subject,contains,Morocco"] + \
-          [f"any,contains,{c}" for c in ("פאס", "מכנאס", "מראכש", "תיטואן", "מוגדור", "צפרו", "רבאט", "סלא", "דבדו", "תארודנט", "טנגייר", "Fez", "Meknes", "Marrakesh", "Tetouan", "Mogador", "Sefrou")]
-SKIP_LABEL = re.compile(r"cover|spine|binding|edge|fly|paste|ruler|color|colour|chart|blank|כריכה|שדרה|ריק", re.I)
+          [f"any,contains,{c}" for c in ("פאס", "מכנאס", "מראכש", "תיטואן", "מוגדור", "צפרו", "רבאט", "סלא", "דבדו", "תארודנט", "טנגייר", "Fez", "Meknes", "Marrakesh", "Tetouan", "Mogador", "Sefrou",
+                                                    "Maroc", "Marrakech", "Fès", "Rabat", "Salé", "Safi", "Tangier", "Debdou", "Tafilalet",
+                                                    "Casablanca", "Essaouira", "Taroudant", "רבאט", "טנג'יר", "קזבלנקה", "תאפילאלת", "דמנאת", "אזמור", "וואזאן")]
+SKIP_LABEL = re.compile(r"cover|spine|binding|edge|fly|paste|ruler|color|colour|chart|blank|description|label|note|slip|כריכה|שדרה|ריק|תיאור", re.I)
 
 
 def load_ledger() -> dict:
