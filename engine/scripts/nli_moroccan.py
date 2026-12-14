@@ -3,7 +3,11 @@
 allow use for any purpose. Runs in GitHub Actions (the library refuses the Claude cloud), with
 the key in NLI_API_KEY. Steps:
 
-  probe   what the search API answers and how the scans are reached (prints structure only)
+  probe, probe2   what the search API answers and how the scans are reached (structure only)
+  run             collect, check rights and colour, choose 10 written pages, upload. Resumes from
+                  docs/nli_moroccan.json (every manuscript looked at: taken, or left out and why).
+                  Uploading does not read the pages (PUT /image only stores them), so this costs
+                  almost nothing on Modal; reading is a separate decision.
 
 Nothing here approves text or trains on the engine's reading (CLAUDE.md rules 3-4)."""
 from __future__ import annotations
@@ -150,5 +154,212 @@ def probe2() -> None:
             print("  download HEAD", g.status_code, g.headers.get("content-type"), g.headers.get("content-length"))
 
 
+# ---------------------------------------------------------------- the run (resumable) ---------
+import io
+import re
+import time
+from pathlib import Path
+
+LEDGER = Path(__file__).resolve().parents[2] / "docs" / "nli_moroccan.json"
+REPORT = LEDGER.with_suffix(".md")
+WANT = int(os.environ.get("NLI_WANT", "50"))
+PAGES = 10
+FREE = ("public-domain-free-use",)
+MOROCCO = ["מרוקו", "Morocco", "Maroc", "פאס", "Fez", "Fès", "מכנאס", "Meknes", "מראכש", "Marrakesh", "Marrakech",
+           "תיטואן", "תטואן", "Tetouan", "Tétouan", "מוגדור", "Mogador", "Essaouira", "צפרו", "Sefrou", "רבאט", "Rabat",
+           "סלא", "Salé", "טנג'יר", "Tangier", "קזבלנקה", "Casablanca", "דבדו", "Debdou", "תארודנט", "Taroudant",
+           "דמנאת", "Demnat", "אגדיר", "Agadir", "תאפילאלת", "Tafilalet", "ספי", "Safi", "אזמור", "Azemmour", "וואזאן", "Ouezzane"]
+QUERIES = ["any,contains,מרוקו", "any,contains,Morocco", "subject,contains,Morocco"] + \
+          [f"any,contains,{c}" for c in ("פאס", "מכנאס", "מראכש", "תיטואן", "מוגדור", "צפרו", "רבאט", "סלא", "דבדו", "תארודנט", "טנגייר", "Fez", "Meknes", "Marrakesh", "Tetouan", "Mogador", "Sefrou")]
+SKIP_LABEL = re.compile(r"cover|spine|binding|edge|fly|paste|ruler|color|colour|chart|blank|כריכה|שדרה|ריק", re.I)
+
+
+def load_ledger() -> dict:
+    if LEDGER.exists():
+        return json.loads(LEDGER.read_text(encoding="utf-8"))
+    return {"seen_queries": {}, "items": {}}
+
+
+def save_ledger(led: dict) -> None:
+    LEDGER.parent.mkdir(parents=True, exist_ok=True)
+    LEDGER.write_text(json.dumps(led, ensure_ascii=False, indent=1), encoding="utf-8")
+    taken = [i for i in led["items"].values() if i["status"] in ("taken", "uploaded")]
+    left = [i for i in led["items"].values() if i["status"] == "left"]
+    lines = ["# כתבי יד מרוקאים מהספרייה הלאומית", "",
+             "נוצר אוטומטית על ידי engine/scripts/nli_moroccan.py. כל כתב יד שנבדק: נלקח, או לא נלקח ולמה.", "",
+             f"נלקחו: {len(taken)}. לא נלקחו: {len(left)}.", "", "## נלקחו", "",
+             "| כתב יד | מזהה | רישיון | עמודים שנבחרו | באתר |", "|---|---|---|---|---|"]
+    for i in taken:
+        lines.append(f"| {i['title'][:60]} | {i['recordid']} | {i.get('license','').split('/')[-1]} | {', '.join(i.get('labels', [])[:10])} | {i.get('slug','')} |")
+    lines += ["", "## לא נלקחו", "", "| כתב יד | מזהה | סיבה |", "|---|---|---|"]
+    for i in left:
+        lines.append(f"| {i['title'][:60]} | {i['recordid']} | {i['why']} |")
+    REPORT.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def get(url: str, **kw) -> requests.Response:
+    for attempt in range(4):
+        try:
+            r = requests.get(url, headers=UA, timeout=120, **kw)
+            if r.status_code in (429, 500, 502, 503, 504):
+                raise requests.HTTPError(str(r.status_code))
+            time.sleep(0.4)
+            return r
+        except Exception:  # noqa: BLE001
+            if attempt == 3:
+                raise
+            time.sleep(5 * (attempt + 1))
+    raise RuntimeError("unreachable")
+
+
+def image(service: str, size: str):
+    from PIL import Image
+    r = get(f"{service}/full/{size}/0/default.jpg")
+    r.raise_for_status()
+    return Image.open(io.BytesIO(r.content)).convert("RGB"), r.content
+
+
+def colour(img) -> float:
+    """How far from grey the scan is (a microfilm or grey scan is about 0; paper is warm)."""
+    import numpy as np
+    a = np.asarray(img).astype(int)
+    return float((abs(a[..., 0] - a[..., 1]) + abs(a[..., 1] - a[..., 2])).mean())
+
+
+def ink(img) -> float:
+    """The share of dark strokes on the page's middle (writing), ignoring the margins."""
+    import numpy as np
+    g = np.asarray(img.convert("L")).astype(int)
+    h, w = g.shape
+    mid = g[int(h * .1):int(h * .9), int(w * .1):int(w * .9)]
+    med = np.median(mid)
+    return float((mid < med - 45).mean())
+
+
+def candidates(led: dict):
+    for q in QUERIES:
+        start = led["seen_queries"].get(q, 0)
+        for page in range(start + 1, 41):
+            try:
+                recs = search(q, page=page, size=100, material_type="manuscripts", availability_type="online_and_api_access")
+            except Exception as e:  # noqa: BLE001
+                print("search fail", q, page, str(e)[:120]); break
+            if not recs:
+                break
+            for r in recs:
+                if "/manuscripts/" in r.get("@id", "") and "heb" in ";".join(val(r, "language")):
+                    yield r
+            led["seen_queries"][q] = page
+            if len(recs) < 100:
+                break
+
+
+def check(r: dict) -> dict:
+    """Rights, Moroccan, colour and enough written pages; the item's ledger entry."""
+    rid = val(r, "recordid")[0]
+    item = {"recordid": rid, "title": (val(r, "title") or ["?"])[0], "url": r.get("@id")}
+    man = next((x for x in val(r, "relation") if "manifest" in x), None)
+    if not man:
+        return {**item, "status": "left", "why": "אין סריקה (manifest)"}
+    g = get(man)
+    if not g.ok:
+        return {**item, "status": "left", "why": f"manifest {g.status_code}"}
+    j = g.json()
+    lic = " ".join(j.get("license") if isinstance(j.get("license"), list) else [j.get("license") or ""])
+    item.update(license=lic, attribution=" ".join(j.get("attribution") or []) if isinstance(j.get("attribution"), list) else (j.get("attribution") or ""))
+    if not any(f in lic for f in FREE):
+        return {**item, "status": "left", "why": f"רישיון לא חופשי: {lic.split('/')[-1] or 'לא צוין'}"}
+    meta = json.dumps(j.get("metadata"), ensure_ascii=False) + item["title"]
+    if not any(m in meta for m in MOROCCO):
+        return {**item, "status": "left", "why": "לא מזוהה כמרוקאי במטא-דאטה"}
+    canv = (j.get("sequences") or [{}])[0].get("canvases", [])
+    pages = [(c.get("label") or "", c["images"][0]["resource"]["service"]["@id"]) for c in canv
+             if c.get("images") and not SKIP_LABEL.search(str(c.get("label") or ""))]
+    if len(pages) < PAGES:
+        return {**item, "status": "left", "why": f"רק {len(pages)} עמודים (צריך {PAGES})"}
+    # Colour: three pages across the manuscript.
+    cols = []
+    for k in (len(pages) // 4, len(pages) // 2, 3 * len(pages) // 4):
+        cols.append(colour(image(pages[k][1], "200,")[0]))
+    if sorted(cols)[1] < 6:
+        return {**item, "status": "left", "why": f"לא צילום צבעוני (גוון {sorted(cols)[1]:.1f})"}
+    # Written pages: look at up to 40 spread across, keep those with writing, choose 10 spread out.
+    step = max(1, len(pages) // 40)
+    looked = []
+    for idx in range(0, len(pages), step):
+        f = ink(image(pages[idx][1], "300,")[0])
+        looked.append((idx, f))
+    written = [i for i, f in looked if 0.012 <= f <= 0.30]
+    if len(written) < PAGES:
+        return {**item, "status": "left", "why": f"רק {len(written)} עמודים עם כתב מתוך {len(looked)} שנבדקו"}
+    pick = [written[round(k * (len(written) - 1) / (PAGES - 1))] for k in range(PAGES)]
+    return {**item, "status": "taken", "pages": [pages[i][1] for i in pick], "labels": [str(pages[i][0]) for i in pick],
+            "canvases": len(canv)}
+
+
+def engine():
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from engine_client import session
+    s, base = session()
+    s.headers["x-maatik-user"] = os.environ.get("MAATIK_ADMIN_USER", "uri")
+    return s, base
+
+
+def upload(item: dict) -> None:
+    from PIL import Image
+    s, base = engine()
+    if not item.get("slug"):
+        r = s.post(f"{base}/v1/manuscripts", json={"name": item["title"].rstrip(".")[:190],
+                                                    "source": f"הספרייה הלאומית, {item['recordid']} · {item.get('attribution','')}"[:500]}, timeout=120)
+        r.raise_for_status()
+        item["slug"] = r.json()["slug"]
+        m = s.put(f"{base}/v1/manuscripts/{item['slug']}/meta", json={"script_type": "moroccan", "training_permission": "public"}, timeout=120)
+        print("meta", m.status_code, m.text[:200])
+    done = set(item.get("uploaded", []))
+    for n, service in enumerate(item["pages"], start=1):
+        if n in done:
+            continue
+        _, raw = image(service, "!4000,4000")
+        if not raw.startswith(b"\xff\xd8"):
+            buf = io.BytesIO(); Image.open(io.BytesIO(raw)).convert("RGB").save(buf, "JPEG", quality=92); raw = buf.getvalue()
+        r = s.put(f"{base}/v1/manuscripts/{item['slug']}/pages/{n}/image", data=raw, headers={"Content-Type": "image/jpeg"}, timeout=300)
+        if r.status_code not in (200, 409):
+            raise RuntimeError(f"upload {item['slug']} p{n}: {r.status_code} {r.text[:200]}")
+        done.add(n)
+        item["uploaded"] = sorted(done)
+    item["status"] = "uploaded"
+
+
+def run() -> None:
+    led = load_ledger()
+    deadline = time.time() + float(os.environ.get("NLI_SECONDS", "19800"))
+    try:
+        # First finish uploads that were cut off.
+        for item in led["items"].values():
+            if item["status"] == "taken" and time.time() < deadline:
+                upload(item); save_ledger(led)
+        taken = sum(i["status"] in ("taken", "uploaded") for i in led["items"].values())
+        for r in candidates(led):
+            if taken >= WANT or time.time() > deadline:
+                break
+            rid = val(r, "recordid")[0]
+            if rid in led["items"]:
+                continue
+            try:
+                item = check(r)
+            except Exception as e:  # noqa: BLE001
+                item = {"recordid": rid, "title": (val(r, "title") or ["?"])[0], "status": "left", "why": f"שגיאה בבדיקה: {str(e)[:80]}"}
+            led["items"][rid] = item
+            print(item["status"], rid, item["title"][:50], item.get("why", ""))
+            if item["status"] == "taken":
+                upload(item)
+                taken += 1
+            save_ledger(led)
+    finally:
+        save_ledger(led)
+        t = sum(i["status"] == "uploaded" for i in led["items"].values())
+        print(f"uploaded {t} of {WANT}; looked at {len(led['items'])}")
+
+
 if __name__ == "__main__":
-    {"probe": probe, "probe2": probe2}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    {"probe": probe, "probe2": probe2, "run": run}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()

@@ -2,27 +2,49 @@ name: nli-moroccan
 
 # Moroccan manuscripts from the National Library of Israel (engine/scripts/nli_moroccan.py).
 # The library refuses the Claude cloud, so this runs here. NLI_API_KEY is a repository secret.
+# "run" resumes from docs/nli_moroccan.json and commits it (and the readable list) when it stops.
 
 on:
   workflow_dispatch:
     inputs:
       step:
-        description: "probe"
-        default: "probe"
+        description: "probe | probe2 | run"
+        default: "run"
+      want:
+        description: "how many manuscripts to take"
+        default: "50"
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: nli-moroccan
+  cancel-in-progress: false
 
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 350
     env:
       NLI_API_KEY: ${{ secrets.NLI_API_KEY }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      MAATIK_ENGINE_URL: https://pdara--maatik-engine-api.us-east.modal.run
+      NLI_WANT: ${{ inputs.want }}
+      NLI_SECONDS: "19000"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install requests==2.32.5
+      - run: pip install requests==2.32.5 pillow==12.0.0 numpy==2.3.5
       - run: python engine/scripts/nli_moroccan.py ${{ inputs.step }}
+      - name: keep the list (taken, and left out with the reason)
+        if: always() && inputs.step == 'run'
+        run: |
+          git config user.name "maatik-bot"
+          git config user.email "maatik-bot@users.noreply.github.com"
+          git add docs/nli_moroccan.json docs/nli_moroccan.md || true
+          git diff --cached --quiet && exit 0
+          git commit -m "NLI: list of Moroccan manuscripts looked at (automatic)"
+          for i in 1 2 3 4; do git pull --rebase -q origin main && git push -q origin HEAD:main && exit 0; sleep $((i*5)); done
+          exit 1
