@@ -1,8 +1,8 @@
 {
  "seen_queries": {
-  "any,contains,מרוקו": 3,
-  "any,contains,Morocco": 3,
-  "subject,contains,Morocco": 3,
+  "any,contains,מרוקו": 4,
+  "any,contains,Morocco": 4,
+  "subject,contains,Morocco": 4,
   "any,contains,פאס": 1,
   "any,contains,מכנאס": 1,
   "any,contains,מראכש": 1,
@@ -4526,6 +4526,749 @@
    "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
    "status": "left",
    "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990000402890205171": {
+   "recordid": "990000402890205171",
+   "title": "העתקי נוסח הסכמת נדבת ירושלים מתוך תקנות מגורשי קשטיליה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000402890205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1842,
+   "status": "left",
+   "why": "רק 8 עמודים (צריך 10)"
+  },
+  "990000417740205171": {
+   "recordid": "990000417740205171",
+   "title": "פנקס נדבות של בית-כנסת בצפון אפריקה : שמות המנדבים והסכומים של כל שבוע, רשום הולדת בנים, מילתם והנדבות שנאספו באותה הזדמנות. נכתב ע\"י הגבאי או הרב שמעון אסולין (68ב).",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000417740205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1902,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001000670205171": {
+   "recordid": "990001000670205171",
+   "title": "אילן יוחסין.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001000670205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001381170205171": {
+   "recordid": "990001381170205171",
+   "title": "מגלה על הנס שאירע בשנת תר\"ד : \"נעשו לנו נסים ונפלאות מהאדון ה'\".",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001381170205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "These manuscripts are from the Gross Family Collection, Tel Aviv, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990001756900205171": {
+   "recordid": "990001756900205171",
+   "title": "אגרת אל רבני דאדש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001756900205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "From the collections of Staatsbibliothek zu Berlin Preußischer Kulturbesitz, Oriental Department, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990043935990205171": {
+   "recordid": "990043935990205171",
+   "title": "חדושים.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990043935990205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Menachem Feldman, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL62533409",
+    "https://iiif.nli.org.il/IIIFv21/FL62533413",
+    "https://iiif.nli.org.il/IIIFv21/FL62533418",
+    "https://iiif.nli.org.il/IIIFv21/FL62533425",
+    "https://iiif.nli.org.il/IIIFv21/FL62533431",
+    "https://iiif.nli.org.il/IIIFv21/FL62533437",
+    "https://iiif.nli.org.il/IIIFv21/FL62533445",
+    "https://iiif.nli.org.il/IIIFv21/FL62533463",
+    "https://iiif.nli.org.il/IIIFv21/FL62533482",
+    "https://iiif.nli.org.il/IIIFv21/FL62533509"
+   ],
+   "labels": [
+    "Leaf 002",
+    "Leaf 004",
+    "Leaf 007",
+    "Leaf 009",
+    "Leaf 011",
+    "Leaf 014",
+    "Leaf 016",
+    "Leaf 018",
+    "Leaf 021",
+    "Leaf 024"
+   ],
+   "canvases": 29,
+   "slug": "ms-20261214-5647",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "997009829587705171": {
+   "recordid": "997009829587705171",
+   "title": "תשובות ופסקים מרבני מרוקו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997009829587705171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1700,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL191469182",
+    "https://iiif.nli.org.il/IIIFv21/FL191469204",
+    "https://iiif.nli.org.il/IIIFv21/FL191469221",
+    "https://iiif.nli.org.il/IIIFv21/FL191469475",
+    "https://iiif.nli.org.il/IIIFv21/FL191469523",
+    "https://iiif.nli.org.il/IIIFv21/FL191469584",
+    "https://iiif.nli.org.il/IIIFv21/FL191469623",
+    "https://iiif.nli.org.il/IIIFv21/FL191469671",
+    "https://iiif.nli.org.il/IIIFv21/FL191469723",
+    "https://iiif.nli.org.il/IIIFv21/FL191469774"
+   ],
+   "labels": [
+    "Leaf 001",
+    "Leaf 022",
+    "Leaf 037",
+    "Leaf 055",
+    "Leaf 070",
+    "Leaf 091",
+    "Leaf 106",
+    "Leaf 124",
+    "Leaf 139",
+    "Leaf 156"
+   ],
+   "canvases": 206,
+   "slug": "ms-20261214-de23",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "997009877384405171": {
+   "recordid": "997009877384405171",
+   "title": "תשובות ופסקים מרבני מרוקו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997009877384405171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1700,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL196890103",
+    "https://iiif.nli.org.il/IIIFv21/FL196890118",
+    "https://iiif.nli.org.il/IIIFv21/FL196890133",
+    "https://iiif.nli.org.il/IIIFv21/FL196890151",
+    "https://iiif.nli.org.il/IIIFv21/FL196890167",
+    "https://iiif.nli.org.il/IIIFv21/FL196890182",
+    "https://iiif.nli.org.il/IIIFv21/FL196890197",
+    "https://iiif.nli.org.il/IIIFv21/FL196890216",
+    "https://iiif.nli.org.il/IIIFv21/FL196890231",
+    "https://iiif.nli.org.il/IIIFv21/FL196890248"
+   ],
+   "labels": [
+    "Leaf 001",
+    "Leaf 016",
+    "Leaf 031",
+    "Leaf 049",
+    "Leaf 064",
+    "Leaf 079",
+    "Leaf 094",
+    "Leaf 111",
+    "Leaf 126",
+    "Descriptio"
+   ],
+   "canvases": 149,
+   "slug": "ms-20261214-aa41",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "997009877386205171": {
+   "recordid": "997009877386205171",
+   "title": "תשובות ופסקים.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997009877386205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1800,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL197299460",
+    "https://iiif.nli.org.il/IIIFv21/FL197299478",
+    "https://iiif.nli.org.il/IIIFv21/FL197299493",
+    "https://iiif.nli.org.il/IIIFv21/FL197299508",
+    "https://iiif.nli.org.il/IIIFv21/FL197299523",
+    "https://iiif.nli.org.il/IIIFv21/FL197299535",
+    "https://iiif.nli.org.il/IIIFv21/FL197299550",
+    "https://iiif.nli.org.il/IIIFv21/FL197299565",
+    "https://iiif.nli.org.il/IIIFv21/FL197299580",
+    "https://iiif.nli.org.il/IIIFv21/FL197299595"
+   ],
+   "labels": [
+    "Leaf 012",
+    "Leaf 030",
+    "Leaf 045",
+    "Leaf 060",
+    "Leaf 075",
+    "Leaf 087",
+    "Leaf 102",
+    "Leaf 117",
+    "Leaf 132",
+    "Leaf 147"
+   ],
+   "canvases": 161,
+   "slug": "ms-20261214-a4ae",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": "יעקב בן ראובן אבן צור (1673-1752)"
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "997011017072105171": {
+   "recordid": "997011017072105171",
+   "title": "שטר מודעה מפאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011017072105171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1700,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "997011017072505171": {
+   "recordid": "997011017072505171",
+   "title": "צוואת שכיב מרע של שלמה הצרפתי.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011017072505171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1750,
+   "status": "left",
+   "why": "רק 3 עמודים (צריך 10)"
+  },
+  "997011017075405171": {
+   "recordid": "997011017075405171",
+   "title": "צוואת שכיב מרע של רפאל עובד אבן צור.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011017075405171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1769,
+   "status": "left",
+   "why": "רק 3 עמודים (צריך 10)"
+  },
+  "997011017079305171": {
+   "recordid": "997011017079305171",
+   "title": "שטר מפאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011017079305171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1761,
+   "status": "left",
+   "why": "רק 3 עמודים (צריך 10)"
+  },
+  "997011017081905171": {
+   "recordid": "997011017081905171",
+   "title": "שטר חלוקת ירושה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011017081905171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1762,
+   "status": "left",
+   "why": "רק 3 עמודים (צריך 10)"
+  },
+  "997011017083605171": {
+   "recordid": "997011017083605171",
+   "title": "שטר מכירה מפאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011017083605171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1744,
+   "status": "left",
+   "why": "רק 3 עמודים (צריך 10)"
+  },
+  "997011038262505171": {
+   "recordid": "997011038262505171",
+   "title": "קבלת עדות בבית דין.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011038262505171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1789,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "997011038263405171": {
+   "recordid": "997011038263405171",
+   "title": "פסק דין.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011038263405171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1730,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "997011038266505171": {
+   "recordid": "997011038266505171",
+   "title": "שטר משכונה מפאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011038266505171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1701,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "997011043368705171": {
+   "recordid": "997011043368705171",
+   "title": "שטר מכירת חצר.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011043368705171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1784,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "997011043369205171": {
+   "recordid": "997011043369205171",
+   "title": "שטרות מכר.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011043369205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1738,
+   "status": "left",
+   "why": "רק 4 עמודים (צריך 10)"
+  },
+  "997011043372505171": {
+   "recordid": "997011043372505171",
+   "title": "שטר שבועה בבית דין.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011043372505171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1800,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "997011045269905171": {
+   "recordid": "997011045269905171",
+   "title": "פסק דין מפאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011045269905171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1729,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "997011045272405171": {
+   "recordid": "997011045272405171",
+   "title": "שטרות מפאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011045272405171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1748,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "997011045273105171": {
+   "recordid": "997011045273105171",
+   "title": "פסק דין מפאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011045273105171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1754,
+   "status": "left",
+   "why": "רק 3 עמודים (צריך 10)"
+  },
+  "997011052042005171": {
+   "recordid": "997011052042005171",
+   "title": "שטר משכונה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011052042005171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1863,
+   "status": "left",
+   "why": "רק 3 עמודים (צריך 10)"
+  },
+  "997011052047505171": {
+   "recordid": "997011052047505171",
+   "title": "שטר פקדון.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011052047505171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1818,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "997011052055805171": {
+   "recordid": "997011052055805171",
+   "title": "שטר התחייבות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011052055805171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1822,
+   "status": "left",
+   "why": "רק 3 עמודים (צריך 10)"
+  },
+  "997011052055905171": {
+   "recordid": "997011052055905171",
+   "title": "שטר מחאה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011052055905171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1804,
+   "status": "left",
+   "why": "רק 3 עמודים (צריך 10)"
+  },
+  "997011052060905171": {
+   "recordid": "997011052060905171",
+   "title": "שטר מודעה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011052060905171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1782,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "997011052064305171": {
+   "recordid": "997011052064305171",
+   "title": "שטר התחייבות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011052064305171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1733,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "997011052066405171": {
+   "recordid": "997011052066405171",
+   "title": "שטר מכירת חצר בפאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011052066405171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1833,
+   "status": "left",
+   "why": "רק 3 עמודים (צריך 10)"
+  },
+  "990000405470205171": {
+   "recordid": "990000405470205171",
+   "title": "מחזור מנהג צפון אפריקה (פאס) לימים נוראים.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000405470205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1700,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990000432930205171": {
+   "recordid": "990000432930205171",
+   "title": "שאלות ותשובות : שו\"ת בסדר השו\"ע, לר' רפאל הצרפתי איש פאס, רב בעיר אוזדא [=אוגדא] ומאזאגאן.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000432930205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1930,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990000437530205171": {
+   "recordid": "990000437530205171",
+   "title": "חדושים : קבץ שטרות, תקנות רבני המערב, מנהגים, תשובות, סדר הגט, חדושים, חשבון הלוח ופיוטים.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000437530205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990000621330205171": {
+   "recordid": "990000621330205171",
+   "title": "אהבת הקדמונים : \"סדר מנהג התושבים שבק\"ק פאס יע\"א\" כולל רק את הפיוטים במנהג פאס הקדום שאינם במחזורים המאוחרים שנקבעו בהשפעת מגורשי ספרד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000621330205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "מכון שוקן למחקר היהדות - JTS, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990000624540205171": {
+   "recordid": "990000624540205171",
+   "title": "מחזור מנהג צפון אפריקה (פאס) ליום כפור.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000624540205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "The Provost and Fellows of Worcester College,Oxford, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990000631330205171": {
+   "recordid": "990000631330205171",
+   "title": "שימושי בית דין בקהילת פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000631330205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1600,
+   "status": "left",
+   "why": "לפני 1700 (מאה י\"ז-י\"ח.)"
+  },
+  "990000638880205171": {
+   "recordid": "990000638880205171",
+   "title": "מחזור מנהג צפון אפריקה (פאס) לימים נוראים.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000638880205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "מכון שוקן למחקר היהדות - JTS, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990000676400205171": {
+   "recordid": "990000676400205171",
+   "title": "תקנות, פסקים ודינים מחכמי פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000676400205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "מכון שוקן למחקר היהדות - JTS, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990000694710205171": {
+   "recordid": "990000694710205171",
+   "title": "מחזור מנהג צפון אפריקה (פאס) לימים נוראים.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000694710205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "מכון שוקן למחקר היהדות - JTS, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990000694830205171": {
+   "recordid": "990000694830205171",
+   "title": "מחזור מנהג צפון אפריקה (פאס) לימים נוראים.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000694830205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "מכון שוקן למחקר היהדות - JTS, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990000847150205171": {
+   "recordid": "990000847150205171",
+   "title": "קצור מנהגי פאס הלכה למעשה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000847150205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1700,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001000490205171": {
+   "recordid": "990001000490205171",
+   "title": "פסקים ושו\"ת ברובם מחכמי פאס במאה הי\"ח.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001000490205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001000850205171": {
+   "recordid": "990001000850205171",
+   "title": "דינים, פסקים ושו\"ת בענייני טריפה מאת רבני פאס מן המאות י\"ז-י\"ח.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001000850205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1700,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001001310205171": {
+   "recordid": "990001001310205171",
+   "title": "דיני גטין מאת חכמי פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001001310205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001137590205171": {
+   "recordid": "990001137590205171",
+   "title": "שאלות ותשובות מאת רבני פאס בענין ירושת נדוניא.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001137590205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1700,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001240820205171": {
+   "recordid": "990001240820205171",
+   "title": "הלכות טרפות כפי מנהג פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001240820205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "From the collections of: THE BRITISH LIBRARY, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1600,
+   "status": "left",
+   "why": "לפני 1700 (מאה י\"ז-י\"ח.)"
+  },
+  "990001244280205171": {
+   "recordid": "990001244280205171",
+   "title": "פסקים, תשובות והלכות טרפות ובשר וחלב כמנהג פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001244280205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "From the collections of: THE BRITISH LIBRARY, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1784,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001323040205171": {
+   "recordid": "990001323040205171",
+   "title": "דברי הימים : תולדות קהילת פאס וקהלות אחרות במרוקו עד שנת תרל\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001323040205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "Source: Bibliothèque Nationale de France, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990001486640205171": {
+   "recordid": "990001486640205171",
+   "title": "קצור מנהגי פאס הלכה למעשה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001486640205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001486730205171": {
+   "recordid": "990001486730205171",
+   "title": "מנהגים מחודשים על מנהגי פאס : בהלכות טרפות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001486730205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001757150205171": {
+   "recordid": "990001757150205171",
+   "title": "הסכמה של רבני פאס שלא לשלם לשליחי א\"י יותר מהסכום שקצבו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001757150205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "From the collections of Staatsbibliothek zu Berlin Preußischer Kulturbesitz, Oriental Department, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990001758600205171": {
+   "recordid": "990001758600205171",
+   "title": "מודעה בענין חוב של קהלת פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001758600205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "From the collections of Staatsbibliothek zu Berlin Preußischer Kulturbesitz, Oriental Department, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990001778060205171": {
+   "recordid": "990001778060205171",
+   "title": "הלכות, דינים, שאלות ותשובות ותקנות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001778060205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "These fragment are from the collection of the Biblioteca Estense Universitaria of Modena, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990025789810205171": {
+   "recordid": "990025789810205171",
+   "title": "פיוטים ובקשות של שבת, מנהג פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025789810205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1900,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990033667410205171": {
+   "recordid": "990033667410205171",
+   "title": "הלכות טרפות כפי מנהג פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990033667410205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1900,
+   "status": "taken",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL136561784",
+    "https://iiif.nli.org.il/IIIFv21/FL136561803",
+    "https://iiif.nli.org.il/IIIFv21/FL136561827",
+    "https://iiif.nli.org.il/IIIFv21/FL136561847",
+    "https://iiif.nli.org.il/IIIFv21/FL136562064",
+    "https://iiif.nli.org.il/IIIFv21/FL136562094",
+    "https://iiif.nli.org.il/IIIFv21/FL136562136",
+    "https://iiif.nli.org.il/IIIFv21/FL136562162",
+    "https://iiif.nli.org.il/IIIFv21/FL136562188",
+    "https://iiif.nli.org.il/IIIFv21/FL136562210"
+   ],
+   "labels": [
+    "Leaf [001]",
+    "Leaf [011]",
+    "Leaf [023]",
+    "Leaf [033]",
+    "Leaf [045]",
+    "Leaf [055]",
+    "Leaf [067]",
+    "Leaf [077]",
+    "Leaf [089]",
+    "Leaf [099]"
+   ],
+   "canvases": 119
   }
  }
 }
