@@ -12,6 +12,7 @@ export const ALLOWED: Record<string, RegExp[]> = {
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/(image|thumb)$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/review$`),
+    new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/writer-guess$`),
     /^v1\/jobs\/fc-[A-Za-z0-9]+$/,
     /^v1\/(stats|users|shared-models|lexicon|invites)$/,
     /^v1\/assistant\/usage$/,

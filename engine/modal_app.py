@@ -1432,6 +1432,49 @@ def fill_signatures(slug: str, pages: list[int] | None = None, asked_by: str | N
     return {"pages": done, "usd": round(total_usd, 4)}
 
 
+WRITER_INDEX = SHARED / "writers" / "index.json"
+
+
+@app.function(volumes={DATA.as_posix(): volume}, cpu=4.0, memory=4096, timeout=1800)
+def build_writer_index(started_by: str | None = None) -> dict:
+    """The writer finder's references (maatik_engine/writers.py): a fingerprint of every page
+    whose writer is known. Built again when a writer is set (about 2 minutes, about 1 cent)."""
+    from maatik_engine import writers as wr
+
+    t0 = time.monotonic()
+    volume.reload()
+    idx = wr.build_index(DATA / "manuscripts")
+    idx["built_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    WRITER_INDEX.parent.mkdir(parents=True, exist_ok=True)
+    _write_json(WRITER_INDEX, idx)
+    seconds = round(time.monotonic() - t0, 1)
+    rec = {"kind": "writer_index", "started_at": idx["built_at"], "started_by": started_by, "pages": len(idx["pages"]),
+           "writers": len(idx["writers"]), "threshold": idx["threshold"], "seconds": seconds,
+           "estimated_usd": _estimate_usd(seconds, 4.0, 4096)}
+    with (WRITER_INDEX.parent / "runs.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    volume.commit()
+    return rec
+
+
+@app.function(volumes={DATA.as_posix(): volume}, cpu=1.0, memory=2048, timeout=300)
+def writer_guess(slug: str, page: int) -> dict:
+    """Who probably wrote this page, from its hand, against the pages whose writer is known."""
+    from maatik_engine import writers as wr
+
+    volume.reload()
+    idx = _read_json(WRITER_INDEX)
+    if not idx or not idx.get("pages"):
+        return {"writer": None, "closeness": "none", "candidates": [], "note": "אין עדיין עמודים עם כותב ידוע"}
+    pg = _read_json(_page_dir(slug) / f"{page:04d}.json")
+    if not pg:
+        return {"writer": None, "closeness": "none", "candidates": [], "note": "העמוד עוד לא זוהה"}
+    feat = wr.page_features(_page_dir(slug) / pg["image"]["file"], pg)
+    if feat is None:
+        return {"writer": None, "closeness": "none", "candidates": [], "note": "אין בעמוד מספיק שורות כתב"}
+    return {**wr.guess(idx, feat, skip=(slug, page)), "known_writers": len(idx["writers"]), "built_at": idx.get("built_at")}
+
+
 @app.function(
     volumes={DATA.as_posix(): volume},
     secrets=[modal.Secret.from_name(API_SECRET_NAME, required_keys=["MAATIK_API_TOKEN"])],
@@ -1858,6 +1901,8 @@ def api():
             m["page_labels"] = {str(int(k)): v for k, v in labels.items()}
         _write_json(path, m)
         volume.commit()
+        if "writer" in body or "page_writers" in body:
+            build_writer_index.spawn(actor(request))
         return {"name": m.get("name"), "page_labels": m.get("page_labels", {}), "script_type": m.get("script_type"),
                 "training_permission": m.get("training_permission", "none"), "writer": m.get("writer"),
                 "page_writers": m.get("page_writers", {})}
@@ -3070,6 +3115,17 @@ def api():
         if conv is None:
             raise HTTPException(status_code=404, detail="השיחה לא נמצאה.")
         return conv
+
+    @web.get("/v1/manuscripts/{slug}/pages/{page}/writer-guess")
+    def get_writer_guess(slug: str, page: int):
+        """Who probably wrote this page (our own writer finder, not an AI service)."""
+        check(slug, page)
+        return writer_guess.remote(slug, page)
+
+    @web.post("/v1/writers/rebuild")
+    def rebuild_writers(request: Request):
+        """Build the writer finder's references again (after writers were set)."""
+        return {"job_id": build_writer_index.spawn(actor(request)).object_id}
 
     @web.post("/v1/manuscripts/{slug}/signatures")
     async def start_signatures(slug: str, request: Request):

@@ -614,6 +614,18 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const [writerOpen, setWriterOpen] = useState(false);
   const [writerDraft, setWriterDraft] = useState("");
   const pageWriter = pageWriters[String(pageNo)] ?? null;
+  // Our writer finder's guess for this page (writers.py; not an AI service), asked for when the
+  // page has no writer, or when the owner opens "the page's writer".
+  type WriterGuess = { writer: string | null; closeness: "very" | "close" | "unknown" | "none"; note?: string;
+    candidates: { writer: string; distance: number }[]; known_writers?: number };
+  const [guessW, setGuessW] = useState<WriterGuess | null>(null);
+  const askGuess = useCallback(async () => {
+    try {
+      const r = await fetch(`/api/engine/v1/manuscripts/${slug}/pages/${pageNo}/writer-guess`);
+      if (r.ok) setGuessW(await r.json());
+    } catch { /* no guess, nothing shown */ }
+  }, [slug, pageNo]);
+  useEffect(() => { setGuessW(null); if (!pageWriters[String(pageNo)] && !manuscript.writer) void askGuess(); }, [pageNo]); // eslint-disable-line react-hooks/exhaustive-deps
   async function saveWriter(name: string) {
     const r = await fetch(`/api/engine/v1/manuscripts/${slug}/meta`, { method: "PUT", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ page_writers: { [String(pageNo)]: name } }) });
@@ -1174,6 +1186,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         hint: "מחלק מחדש את קובץ התעתוק בין השורות של העמוד, לפי מה שהמנוע קרא." }] : []),
       { id: "order", label: "סדר את השורות", icon: <ListOrdered {...T} />, onClick: () => startOrder(null), on: tool === "order",
         hint: "השורות לא בסדר הקריאה: לוחצים עליהן לפי הסדר הנכון." },
+    { id: "writer", label: pageWriter ?? manuscript.writer ? `כותב העמוד: ${pageWriter ?? manuscript.writer}`
+        : guessW?.writer ? `כותב משוער: ${guessW.writer}` : "כותב העמוד: לא ידוע", icon: <PenLine {...T} />,
+      onClick: () => { setWriterDraft(pageWriter ?? manuscript.writer ?? guessW?.writer ?? ""); setWriterOpen(true); if (!guessW) void askGuess(); },
+      hint: "מי כתב את העמוד הזה. כשבכתב היד יש כמה כותבים (אגרות, מסמכים), קובעים לכל עמוד. ממנו המודל לומד לזהות כותבים." },
       { id: "search", label: "חיפוש והחלפה", icon: <Search {...T} />, onClick: openSearch,
         hint: "מחפשים מילה בכל כתב היד ומחליפים אותה (Alt+F)." },
       ...(mode === "side" ? [{ id: "fullscan", label: fullScan ? "שורה מול שורה" : "עמוד מול עמוד", icon: <FileText {...T} />, onClick: () => changeFullScan(!fullScan),
@@ -1181,9 +1197,6 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     ] },
   ];
   const moreTools: Tool[] = [
-    { id: "writer", label: `כותב העמוד: ${pageWriter ?? manuscript.writer ?? "לא ידוע"}`, icon: <PenLine {...T} />,
-      onClick: () => { setWriterDraft(pageWriter ?? manuscript.writer ?? ""); setWriterOpen(true); },
-      hint: "מי כתב את העמוד הזה. כשבכתב היד יש כמה כותבים (אגרות, מסמכים), קובעים לכל עמוד. ממנו המודל לומד לזהות כותבים." },
     { id: "paste", label: "הדבק תעתוק לעמוד", icon: <ClipboardPaste {...T} />, onClick: () => setPasteOpen(true), hint: "מדביקים את התעתוק של העמוד הזה, והוא מתחלק בין השורות." },
     { id: "sideways", label: sidewaysBusy ? "קורא כתב לרוחב…" : "קרא כתב לרוחב", icon: <ScanLine {...T} />, onClick: readSidewaysNow, disabled: sidewaysBusy, hint: "כתב בשוליים שנכתב לאורך העמוד ונשאר ככתמים." },
     ...(twoColumns || gutter !== null ? [{ id: "cols", label: "סדר לפי הטורים", icon: <ListOrdered {...T} />, onClick: orderByColumns, hint: "מסדר את השורות: הטור הימני ואחריו השמאלי." }] : []),
@@ -1601,6 +1614,26 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
           <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); void saveWriter(writerDraft); }}>
             <input className="field text-[18px]" autoFocus value={writerDraft} maxLength={200} onChange={(e) => setWriterDraft(e.target.value)}
                    placeholder="למשל: ר' יוסף בירדוגו" aria-label="שם הכותב" />
+            {guessW && (
+              <div className={`alert ${guessW.writer ? "alert-info" : ""} grid gap-1.5`}>
+                {guessW.writer ? (
+                  <>
+                    <span>המודל משער: <b>{guessW.writer}</b> · {guessW.closeness === "very" ? "דומה מאוד" : "דומה"}</span>
+                    <span className="flex flex-wrap gap-2">
+                      <button type="button" className="btn" onClick={() => void saveWriter(guessW.writer!)}>זה הכותב</button>
+                      {guessW.candidates.slice(1, 3).map((c) => (
+                        <button key={c.writer} type="button" className="btn btn-quiet" onClick={() => setWriterDraft(c.writer)}>אולי {c.writer}</button>
+                      ))}
+                    </span>
+                  </>
+                ) : (
+                  <span>{guessW.note ?? (guessW.closeness === "unknown"
+                    ? `הכתב לא דומה מספיק לאף אחד מ-${guessW.known_writers ?? "ה"} הכותבים המוכרים: כנראה כותב חדש.` : "אין ניחוש.")}
+                    {guessW.candidates[0] && guessW.closeness === "unknown" ? ` הכי קרוב: ${guessW.candidates[0].writer}.` : ""}</span>
+                )}
+                <span className="eyebrow">הניחוש מהמודל שלנו, לפי צורת הכתב. כל אישור מלמד אותו עוד.</span>
+              </div>
+            )}
             <p className="eyebrow m-0">
               {manuscript.writer ? `הכותב של כתב היד כולו: ${manuscript.writer}. ` : ""}כותב שונה לעמוד הזה נשמר רק לו. ריק: חל הכותב של כתב היד.
             </p>

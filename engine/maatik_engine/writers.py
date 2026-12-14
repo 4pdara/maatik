@@ -109,3 +109,58 @@ def distance(a: np.ndarray, b: np.ndarray) -> float:
 
 def writer_of(manuscript: dict, page: int) -> str | None:
     return (manuscript.get("page_writers") or {}).get(str(page)) or manuscript.get("writer") or None
+
+
+# ---------------------------------------------------------------- the index on the volume ------
+def build_index(ms_root: Path) -> dict:
+    """Features of every page whose writer is known, and the threshold for "close enough": the
+    distance that keeps 90% of right answers when another page of the same manuscript is known
+    (measured 14.12.2026: 131 of 138 right, threshold 0.373)."""
+    import json
+
+    rows, feats = [], []
+    for d in sorted(ms_root.iterdir()):
+        mf = d / "manuscript.json"
+        if not mf.exists() or d.name.startswith("synthetic-"):
+            continue
+        m = json.loads(mf.read_text(encoding="utf-8"))
+        for f in sorted((d / "pages").glob("[0-9][0-9][0-9][0-9].json")):
+            n = int(f.stem)
+            w = writer_of(m, n)
+            if not w:
+                continue
+            page = json.loads(f.read_text(encoding="utf-8"))
+            img = d / "pages" / page["image"]["file"]
+            feat = page_features(img, page) if img.exists() else None
+            if feat is not None:
+                rows.append({"slug": d.name, "page": n, "writer": w})
+                feats.append(feat.tolist())
+    thr = None
+    if len(feats) >= 4:
+        X = np.asarray(feats)
+        D = np.sqrt(((X[:, None, :] - X[None, :, :]) ** 2).sum(-1))
+        np.fill_diagonal(D, np.inf)
+        near = D.argmin(1)
+        right = [D[i, near[i]] for i in range(len(rows)) if rows[near[i]]["writer"] == rows[i]["writer"]]
+        thr = float(np.percentile(right, 90)) if right else None
+    return {"pages": rows, "features": feats, "threshold": thr, "writers": sorted({r["writer"] for r in rows})}
+
+
+def guess(index: dict, feat: np.ndarray, skip: tuple[str, int] | None = None) -> dict:
+    """The nearest known writer for a page's features: name, distance, and how close it is
+    ("very" under 70% of the threshold, "close" under the threshold, else unknown)."""
+    best = {}
+    for r, f in zip(index["pages"], index["features"]):
+        if skip and (r["slug"], r["page"]) == skip:
+            continue
+        dist = distance(feat, np.asarray(f))
+        if r["writer"] not in best or dist < best[r["writer"]]:
+            best[r["writer"]] = dist
+    if not best:
+        return {"writer": None, "closeness": "none", "candidates": []}
+    order = sorted(best.items(), key=lambda kv: kv[1])
+    thr = index.get("threshold") or 0.0
+    w, d = order[0]
+    closeness = "very" if thr and d <= 0.7 * thr else "close" if thr and d <= thr else "unknown"
+    return {"writer": w if closeness != "unknown" else None, "closeness": closeness, "distance": round(d, 4),
+            "threshold": round(thr, 4), "candidates": [{"writer": a, "distance": round(b, 4)} for a, b in order[:3]]}
