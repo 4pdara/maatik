@@ -1081,12 +1081,28 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // work on it (drawing, splitting, a line's bounds, ordering) or when asked for.
   const wide = useToolbox();
   const scanImg = useLoadedImage(scanSrc);
-  const [fullScan, setFullScan] = useState(false);
-  useEffect(() => { try { setFullScan(localStorage.getItem("maatik-full-scan") === "1"); } catch { /* no storage */ } }, []);
-  const changeFullScan = (on: boolean) => { setFullScan(on); try { localStorage.setItem("maatik-full-scan", on ? "1" : "0"); } catch { /* */ } };
+  // "The page and the scan" opens as the whole page beside the whole scan (what its name says).
+  // "Line facing line" is a choice beside it, remembered. A new key, so the old default (line
+  // facing line, 13.12) does not stay with people who never chose it.
+  // On a phone nothing changed: a card for each line stays the first view there (13.12).
+  const [sideView, setSideView] = useState<"page" | "lines" | null>(null);
+  useEffect(() => { try { const v = localStorage.getItem("maatik-side-view"); if (v === "page" || v === "lines") setSideView(v); } catch { /* no storage */ } }, []);
+  const changeFullScan = (on: boolean) => { setSideView(on ? "page" : "lines"); try { localStorage.setItem("maatik-side-view", on ? "page" : "lines"); } catch { /* */ } };
   const scanWork = drawing !== null || tool === "split" || tool === "order" || !!boxEdit;
   const bars = useBars();
+  const fullScan = sideView ? sideView === "page" : !bars;
   const facing = (wide || bars) && mode === "side" && !fullScan && !scanWork;
+  // The two ways to see "the page and the scan", always in sight (not only in the tools).
+  const sideViewSwitch = (wide || bars) && mode === "side" && (
+    <div className="flex" role="group" aria-label="תצוגת הדף והסריקה">
+      {([[true, "עמוד מול עמוד", "כל הסריקה מול כל התעתוק"], [false, "שורה מול שורה", "כל שורה: החיתוך שלה מהסריקה והטקסט שלה צמודים"]] as const).map(([on, label, hint]) => (
+        <button key={label} type="button" title={hint} aria-pressed={fullScan === on} onClick={() => changeFullScan(on)} disabled={scanWork && !on}
+                className={`btn min-h-9 px-3 text-[15px] ${fullScan === on ? "border-accent bg-accent-tint font-semibold" : ""} ${on ? "rounded-e-none" : "rounded-s-none border-s-0"}`}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
   const T = { size: 18, strokeWidth: 1.5, "aria-hidden": true } as const;
   const aiTools: Tool[] = isAdmin ? [
     { id: "ai-review", label: "בדיקת AI לעמוד", icon: <ScanSearch {...T} />, onClick: () => setReviewOpen(true),
@@ -1131,8 +1147,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         hint: "השורות לא בסדר הקריאה: לוחצים עליהן לפי הסדר הנכון." },
       { id: "search", label: "חיפוש והחלפה", icon: <Search {...T} />, onClick: openSearch,
         hint: "מחפשים מילה בכל כתב היד ומחליפים אותה (Alt+F)." },
-      ...(mode === "side" ? [{ id: "fullscan", label: "הסריקה המלאה", icon: <FileText {...T} />, onClick: () => changeFullScan(!fullScan), on: fullScan,
-        hint: "כל הסריקה מול רשימת השורות, במקום שורה מול שורה. חוזרת לבד כשמציירים, מפצלים או מסדרים." }] : []),
+      ...(mode === "side" ? [{ id: "fullscan", label: fullScan ? "שורה מול שורה" : "עמוד מול עמוד", icon: <FileText {...T} />, onClick: () => changeFullScan(!fullScan),
+        hint: fullScan ? "כל שורה: החיתוך שלה מהסריקה והטקסט שלה צמודים." : "כל הסריקה מול כל התעתוק. חוזרת לבד כשמציירים, מפצלים או מסדרים." }] : []),
     ] },
   ];
   const moreTools: Tool[] = [
@@ -1407,7 +1423,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
           <section className="flex min-h-0 min-w-0 flex-col gap-3" aria-label="התעתוק">
             {/* One bar above the lines (the page's tools in one menu), so the text stays level with the scan. */}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <span className="subtitle">{facing ? "שורה מול שורה" : "התעתוק"}</span>
+              {sideViewSwitch || <span className="subtitle">התעתוק</span>}
               {twoColumns && <span className="eyebrow">שני טורים: ימין לפני שמאל</span>}
               <span className="flex-1" />
               {facing && <ViewSwitch view={view} onChange={changeView} />}
