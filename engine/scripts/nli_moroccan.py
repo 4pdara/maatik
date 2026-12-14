@@ -448,4 +448,4 @@ def writers() -> None:
 
 
 if __name__ == "__main__":
-    {"probe": probe, "probe2": probe2, "run": run, "writers": writers}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    {"probe": probe, "probe2": probe2, "run": run, "writers": writers, "marcraw": lambda: print(marc(os.environ.get("NLI_RID", "990001219350205171"))[:6000])}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
