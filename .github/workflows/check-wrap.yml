@@ -6,6 +6,11 @@ name: check-wrap
 # Run by hand. Builds its own image (kraken), so it does not need a deploy.
 on:
   workflow_dispatch:
+    inputs:
+      show:
+        description: "slug/page/line,… to picture"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -18,6 +23,7 @@ jobs:
       MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
       MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
       PYTHONPATH: ${{ github.workspace }}/engine
+      SHOW: ${{ inputs.show }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

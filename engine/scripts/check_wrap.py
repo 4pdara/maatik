@@ -14,6 +14,9 @@ import modal
 DATA = Path("/data")
 SINCE = os.environ.get("SINCE", "2026-12-12")
 LIMIT = int(os.environ.get("LIMIT", "30"))
+# "slug/page/line,…": also a picture of those lines (crop of the scan, outline now in orange,
+# wrap in green), as base64 PNG in the log. The manuscripts are public domain (09.12.2026).
+SHOW = [s for s in os.environ.get("SHOW", "").split(",") if s]
 app = modal.App("maatik-check-wrap")
 image = (modal.Image.debian_slim(python_version="3.12")
          .uv_pip_install("torch==2.14.0", "torchvision==0.29.1", index_url="https://download.pytorch.org/whl/cpu")
@@ -24,7 +27,7 @@ volume = modal.Volume.from_name("maatik-data")
 
 
 @app.function(image=image, volumes={DATA.as_posix(): volume}, cpu=1.0, memory=2048, timeout=1800)
-def check(since: str, limit: int) -> dict:
+def check(since: str, limit: int, show: list) -> dict:
     from shapely.geometry import Polygon
 
     from maatik_engine.wrap import wrap_frame
@@ -73,12 +76,37 @@ def check(since: str, limit: int) -> dict:
             row["error"] = err
         if w:
             after = poly(w["boundary"])
+            if f"{slug}/{page}/{order.get(line_id)}" in show:
+                row["png"] = _picture(img, line["boundary"], w["boundary"])
             row.update(area_vs_now=round(after.area / max(before.area, 1), 2), into_neighbours_pct_wrapped=into(after),
                        outside_now_pct=round(100 * after.difference(before).area / max(after.area, 1), 1))
         rows.append(row)
     return {"rows": rows, "seconds": round(time.time() - t0, 1)}
 
 
+def _picture(img, now, wrapped) -> str:
+    import base64
+    import io
+
+    from PIL import Image, ImageDraw
+
+    xs = [p[0] for p in now + wrapped]
+    ys = [p[1] for p in now + wrapped]
+    m = 40
+    with Image.open(img) as im:
+        box = (max(0, min(xs) - m), max(0, min(ys) - 3 * m), min(im.width, max(xs) + m), min(im.height, max(ys) + 3 * m))
+        c = im.convert("RGB").crop(box)
+    d = ImageDraw.Draw(c)
+    for pts, col in ((now, (230, 120, 0)), (wrapped, (0, 160, 0))):
+        q = [(x - box[0], y - box[1]) for x, y in pts]
+        d.line(q + [q[0]], fill=col, width=3)
+    if c.width > 1400:
+        c = c.resize((1400, int(c.height * 1400 / c.width)))
+    b = io.BytesIO()
+    c.save(b, "PNG")
+    return base64.b64encode(b.getvalue()).decode()
+
+
 @app.local_entrypoint()
 def main():
-    print("WRAP " + json.dumps(check.remote(SINCE, LIMIT), ensure_ascii=False))
+    print("WRAP " + json.dumps(check.remote(SINCE, LIMIT, SHOW), ensure_ascii=False))
