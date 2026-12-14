@@ -15,8 +15,17 @@ interface Layer {
   estimate_all: { lines: number; epochs: number; seconds: number; usd: number };
   job: null | { status: string; started_at: string; holdout: string[]; estimate: { usd: number; seconds: number }; error?: string };
 }
+interface LineCounts { lines: number; right: number; cut: number; merged: number; split: number; missing: number; extra: number }
+interface SigCounts { signatures: number; found: number; missing: number; extra: number; swallowed: number }
+interface LineFinderVersion {
+  version: string; created_at: string | null; started_by: string | null; train_pages: number | null; test_pages: number | null;
+  seconds: number | null; promoted: boolean | null;
+  before: { all: LineCounts | null; signatures: SigCounts | null } | null;
+  after: { all: LineCounts | null; signatures: SigCounts | null } | null;
+}
 export interface SharedSummary {
   layers: Layer[];
+  line_finder?: { active: string | null; since: string | null; reason: string | null; versions: LineFinderVersion[] };
   manuscripts: { slug: string; name: string | null; script_type: string | null; training_permission: string }[];
 }
 
@@ -43,6 +52,7 @@ export function SharedModels({ data }: { data: SharedSummary }) {
         )}
       </section>
       {data.layers.map((l) => <LayerCard key={l.layer} layer={l} names={names} />)}
+      {data.line_finder && <LineFinderCard lf={data.line_finder} />}
     </div>
   );
 }
@@ -150,6 +160,50 @@ function LayerCard({ layer, names }: { layer: Layer; names: Record<string, strin
         )
       )}
       {msg && <p className={`m-0 ${msg.ok ? "" : "text-danger"}`} role="status">{msg.text}</p>}
+    </section>
+  );
+}
+
+/** The line finder: the model that finds where each line is on the scan and frames it (and,
+ *  from v5, the signatures). Separate from the reading models above, which read the letters. */
+function LineFinderCard({ lf }: { lf: NonNullable<SharedSummary["line_finder"]> }) {
+  const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("he-IL") : "—");
+  const share = (c: LineCounts | null | undefined) => (c && c.lines ? `${Math.round((100 * c.right) / c.lines)}%` : "—");
+  return (
+    <section className="grid gap-3 border border-line bg-surface p-5 phone:p-4" aria-labelledby="lf-title">
+      <h2 id="lf-title" className="subtitle m-0">מוצא השורות</h2>
+      <p className="m-0 max-w-[75ch]">
+        המודל שמוצא איפה כל שורה בסריקה ומשרטט סביבה מסגרת. מגרסה 5 הוא מוצא גם חתימות. מודל הקריאה (למעלה) קורא את האותיות בתוך כל שורה.
+      </p>
+      <p className="m-0">
+        בשימוש: <b>{lf.active ?? "ברירת המחדל של Kraken"}</b>{lf.since ? <> · מ-<span className="num">{day(lf.since)}</span></> : null}
+        {lf.reason ? <span className="eyebrow block">{lf.reason}</span> : null}
+      </p>
+      {lf.versions.length > 0 && (
+        <div className="overflow-x-auto phone:overflow-visible">
+          <table className="vtable num w-full border-collapse text-[16px]">
+            <thead>
+              <tr className="text-[15px] text-muted">
+                {["גרסה", "נוצרה", "עמודי אימון", "עמודי מבחן", "שורות נכונות לפני", "אחרי", "חתימות שנמצאו", "הוחלפה"].map((h) => <th key={h} className="border-b border-line p-2 text-start font-medium">{h}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {[...lf.versions].reverse().map((v) => (
+                <tr key={v.version} className={v.version === lf.active ? "bg-[var(--approved-bg)]" : ""}>
+                  <td data-k="גרסה" className="border-b border-line p-2 font-semibold">{v.version}{v.version === lf.active ? " · בשימוש" : ""}</td>
+                  <td data-k="נוצרה" className="border-b border-line p-2">{day(v.created_at)}</td>
+                  <td data-k="עמודי אימון" className="border-b border-line p-2">{v.train_pages ?? "—"}</td>
+                  <td data-k="עמודי מבחן" className="border-b border-line p-2">{v.test_pages ?? "—"}</td>
+                  <td data-k="שורות נכונות לפני" className="border-b border-line p-2">{share(v.before?.all)}{v.before?.all ? ` (${v.before.all.right} מ-${v.before.all.lines})` : ""}</td>
+                  <td data-k="אחרי" className="border-b border-line p-2">{share(v.after?.all)}{v.after?.all ? ` (${v.after.all.right} מ-${v.after.all.lines})` : ""}</td>
+                  <td data-k="חתימות שנמצאו" className="border-b border-line p-2">{v.after?.signatures?.signatures ? `${v.after.signatures.found} מ-${v.after.signatures.signatures}` : "—"}</td>
+                  <td data-k="הוחלפה" className="border-b border-line p-2">{v.promoted ? "כן, לבד" : v.version === lf.active ? "ידנית" : "לא"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }

@@ -60,6 +60,8 @@ export interface Manuscript {
   page_labels: Record<string, string>;
   script_type?: string | null;
   training_permission?: string;
+  /** Who wrote it (the hand on the pages); teaches the writer finder. */
+  writer?: string | null;
   /** Pages moved aside (maatik_engine/pagestore.py); they can be restored. */
   deleted_pages?: DeletedPage[];
   /** A transcription file was brought in (the editor can split it over a page again). */

@@ -6,7 +6,7 @@ import { PERMISSIONS, SCRIPT_TYPES } from "@/lib/labels";
 
 export { PERMISSIONS, SCRIPT_TYPES };
 
-type Saved = { name?: string; script_type?: string | null; training_permission?: string };
+type Saved = { name?: string; script_type?: string | null; training_permission?: string; writer?: string | null };
 
 /** Saves and returns what the engine now holds, or the error text. */
 async function saveMeta(slug: string, patch: Record<string, unknown>): Promise<{ saved: Saved } | { error: string }> {
@@ -54,9 +54,12 @@ export function RenameForm({ slug, name, onDone }: { slug: string; name: string;
 
 /** Script type (which shared model reads it) and whether it may teach the shared models.
  *  Each change is saved at once. */
-export function ScriptForm({ slug, scriptType, permission, isAdmin, onSaved }: {
+export function ScriptForm({ slug, scriptType, permission, isAdmin, onSaved, writer = null }: {
   slug: string; scriptType: string | null; permission: string; isAdmin: boolean; onSaved?: (saved: Saved) => void;
+  /** Who wrote it (the hand on the pages); teaches the writer finder. */
+  writer?: string | null;
 }) {
+  const [wr, setWr] = useState(writer ?? "");
   const router = useRouter();
   const [st, setSt] = useState(scriptType ?? "");
   const [perm, setPerm] = useState(permission);
@@ -66,10 +69,11 @@ export function ScriptForm({ slug, scriptType, permission, isAdmin, onSaved }: {
     if ("error" in res) { setMsg({ ok: false, text: res.error }); return false; }
     // What the engine answers it now holds, so a save that did not take is not shown as saved.
     const got = res.saved;
-    const took = Object.entries(patch).every(([k, v]) => (got as Record<string, unknown>)[k] === v);
+    const took = Object.entries(patch).every(([k, v]) => (got as Record<string, unknown>)[k] === (v === "" ? null : v));
     setMsg(took ? { ok: true, text: "נשמר." } : { ok: false, text: "השמירה לא נקלטה. נסה שוב." });
     if (got.script_type !== undefined) setSt(got.script_type ?? "");
     if (got.training_permission !== undefined) setPerm(got.training_permission);
+    if (got.writer !== undefined) setWr(got.writer ?? "");
     onSaved?.(got);
     router.refresh();
     return took;
@@ -94,6 +98,13 @@ export function ScriptForm({ slug, scriptType, permission, isAdmin, onSaved }: {
         <span className="eyebrow">
           {isAdmin ? "רק מנהל קובע. הטקסט עצמו לא מוצג לאף לקוח אחר: רק המודל לומד ממנו." : "רק מנהל יכול לשנות."}
         </span>
+      </label>
+      <label className="grid gap-1.5">
+        <span className="font-medium">מי כתב את כתב היד</span>
+        <input className="field text-[17px]" value={wr} maxLength={200} placeholder="למשל: ר' יוסף בירדוגו"
+               onChange={(e) => setWr(e.target.value)}
+               onBlur={() => { if (wr.trim() !== (writer ?? "")) void save({ writer: wr.trim() }); }} />
+        <span className="eyebrow">היד שכתבה את הדפים, לא תמיד המחבר: מעתיק שכתב ספר של אחר הוא הכותב. ממנו המודל לומד לזהות כותבים. ריק: לא ידוע.</span>
       </label>
       {msg && <p className={`m-0 ${msg.ok ? "text-muted" : "text-danger"}`} role="status">{msg.text}</p>}
     </div>

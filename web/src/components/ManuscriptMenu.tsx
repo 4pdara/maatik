@@ -95,7 +95,7 @@ export function ManuscriptMenu({ slug, name, pages, isAdmin }: { slug: string; n
       {panel === "rename" && <Modal title="שינוי שם" onClose={() => setPanel(null)}><RenameForm slug={slug} name={name} onDone={() => setPanel(null)} /></Modal>}
       {panel === "script" && (
         <Modal title="סוג כתב והרשאת אימון" onClose={() => setPanel(null)}>
-          {ms ? <ScriptForm slug={slug} scriptType={ms.script_type ?? null} permission={ms.training_permission ?? "none"} isAdmin={isAdmin}
+          {ms ? <ScriptForm slug={slug} scriptType={ms.script_type ?? null} permission={ms.training_permission ?? "none"} isAdmin={isAdmin} writer={ms.writer ?? null}
                             onSaved={(saved) => setMs((m) => (m ? { ...m, ...saved } : m))} />
               : <p className="m-0 text-muted">{loadError ? `לא הצלחתי לקרוא את ההגדרות: ${loadError}` : "טוען…"}</p>}
         </Modal>

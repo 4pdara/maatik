@@ -1790,7 +1790,7 @@ def api():
         return {"slug": slug, "name": m.get("name"), "source": m.get("source"),
                 "active_model": m.get("active_model"), "split": m.get("split"),
                 "page_labels": m.get("page_labels", {}), "script_type": m.get("script_type"),
-                "training_permission": m.get("training_permission", "none"),
+                "training_permission": m.get("training_permission", "none"), "writer": m.get("writer"),
                 "deleted_pages": [d for d in m.get("deleted_pages", []) if not d.get("restored_at")],
                 "has_transcription": any((d / "transcription").glob("*")),
                 "transcription_marks": m.get("transcription_marks") or {},
@@ -1828,6 +1828,13 @@ def api():
                 raise HTTPException(status_code=422, detail="הרשאה לא מוכרת")
             m["training_permission"] = body["training_permission"]
             m["training_permission_set"] = {"by": actor(request), "at": datetime.now(timezone.utc).isoformat()}
+        if "writer" in body:
+            # Who wrote it, in the hand on the pages (not always the author: a copyist writes
+            # another's book). Teaches the writer finder (writers.py); empty when unknown.
+            w = " ".join(body["writer"].split()) if isinstance(body["writer"], str) else ""
+            if len(w) > 200:
+                raise HTTPException(status_code=422, detail="שם הכותב: עד 200 תווים")
+            m["writer"] = w or None
         if "page_labels" in body:
             labels = body["page_labels"]
             if not isinstance(labels, dict) or not all(
@@ -1837,7 +1844,7 @@ def api():
         _write_json(path, m)
         volume.commit()
         return {"name": m.get("name"), "page_labels": m.get("page_labels", {}), "script_type": m.get("script_type"),
-                "training_permission": m.get("training_permission", "none")}
+                "training_permission": m.get("training_permission", "none"), "writer": m.get("writer")}
 
     @web.post("/v1/manuscripts/{slug}/recognize-all")
     def recognize_all(slug: str, request: Request):
@@ -2805,6 +2812,20 @@ def api():
         out["manuscripts"] = [{"slug": s, "name": m.get("name"), "script_type": m.get("script_type"),
                                "training_permission": m.get("training_permission", "none")} for s, m in mss.items()
                               if not s.startswith("synthetic-")]
+        # The line finder (segtrain.py): which version recognition uses, and each version's
+        # measurement on the pages set aside (lines right, merged, cut, missing; signatures found).
+        from maatik_engine import segtrain
+        reg = segtrain.registry(SHARED).get(segtrain.SEG_LAYER) or {}
+        lf = []
+        for d in sorted((SHARED / segtrain.SEG_LAYER).glob("v*"), key=lambda p: int(p.name[1:]) if p.name[1:].isdigit() else 0):
+            m = _read_json(d / "metrics.json")
+            if not m:
+                continue
+            pick = lambda r: r and {"all": r.get("all"), "signatures": r.get("signatures")}  # noqa: E731
+            lf.append({"version": m.get("version", d.name), "created_at": m.get("created_at"), "started_by": m.get("started_by"),
+                       "train_pages": m.get("train_pages"), "test_pages": m.get("test_pages"), "seconds": m.get("seconds"),
+                       "before": pick(m.get("before")), "after": pick(m.get("after")), "promoted": m.get("promoted")})
+        out["line_finder"] = {"active": reg.get("active"), "since": reg.get("since"), "reason": reg.get("reason"), "versions": lf}
         return out
 
     @web.post("/v1/shared-models/{layer}/train")
