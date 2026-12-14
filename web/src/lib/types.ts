@@ -28,6 +28,9 @@ export interface Line {
   /** From the transcription, not sure on its own but between two lines whose split is sure:
    *  "likely right", for a quick look and approval together. */
   likely?: boolean;
+  /** Cut by the engine right after reading, at the gap between two columns (a line of each
+   *  column read as one): shown until approved, so a wrong cut is seen and merged back. */
+  auto_split?: boolean;
   /** Corrections made by the AI review (or taken from it by the owner), with the words they replaced. */
   ai_fixes?: { from: string; to: string; kind: string; at: string; by: string }[];
   /** The split of the transcription gave this line text very far from what the engine read

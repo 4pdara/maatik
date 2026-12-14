@@ -308,7 +308,9 @@ def split_across(page: dict) -> int:
         pieces = (split_line(l, X) if X is not None and l.get("status") == "pending" and l.get("source") == "engine"
                   and (l.get("text") or "") == (l.get("engine_text") or "") else None)
         if pieces:
-            out += pieces
+            # Marked, so the editor shows the cut until the line is approved (on documents with
+            # stamps or large letters about a third of the cuts were one line, 14.12.2026).
+            out += [dict(p, auto_split=True) for p in pieces]
             n += 1
         else:
             out.append(l)
