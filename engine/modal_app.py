@@ -414,7 +414,8 @@ def _active_weights(slug: str) -> tuple[Path, str]:
 def reread_line(slug: str, page: int, line_id: str, box: list, revision: int,
                 started_by: str | None = None) -> dict:
     """A line's box was changed in the editor: store the new outline and read that line again
-    with the manuscript's current model. Only this line changes."""
+    with the manuscript's current model. Only this line changes. A moved baseline is cut around
+    as the line finder cuts; a frame drawn by hand is wrapped to the writing inside it."""
     import tempfile
 
     from maatik_engine import pagejson as pj
@@ -434,18 +435,33 @@ def reread_line(slug: str, page: int, line_id: str, box: list, revision: int,
     W, H = current["image"]["width"], current["image"]["height"]
     # A box [x0, y0, x1, y1], a free frame of four corners [[x, y], ...], or an outline the
     # person drew ({"polygon": [[x, y], ...]}).
+    wrapped = False
     if isinstance(box, dict) and "baseline" in box:
         # The person moved the baseline: the line is cut around it as the line finder cuts.
         from maatik_engine.recognize import outline_from_baseline
         others = [l["baseline"] for i, l in enumerate(current["lines"]) if i != idx and len(l.get("baseline") or []) >= 2]
         outline = outline_from_baseline(_page_dir(slug) / current["image"]["file"], box["baseline"], others)
         geo = pj.baseline_geometry(current["lines"][idx], box["baseline"], outline, W, H)
-    elif isinstance(box, dict):
-        geo = pj.polygon_geometry(current["lines"][idx], box["polygon"], W, H)
-    elif isinstance(box[0], list):
-        geo = pj.quad_geometry(current["lines"][idx], box, W, H)
     else:
-        geo = pj.rect_geometry(current["lines"][idx], *box, W, H)
+        if isinstance(box, dict):
+            geo = pj.polygon_geometry(current["lines"][idx], box["polygon"], W, H)
+        elif isinstance(box[0], list):
+            geo = pj.quad_geometry(current["lines"][idx], box, W, H)
+        else:
+            geo = pj.rect_geometry(current["lines"][idx], *box, W, H)
+        # The frame was drawn by hand, loosely: it is wrapped to the writing inside it
+        # (maatik_engine.wrap). A frame with no writing of its own stays as drawn.
+        from maatik_engine.wrap import wrap_frame
+        others = [l["baseline"] for i, l in enumerate(current["lines"]) if i != idx and len(l.get("baseline") or []) >= 2]
+        try:
+            w = wrap_frame(_page_dir(slug) / current["image"]["file"], geo["boundary"], others)
+        except Exception as e:  # noqa: BLE001 - the frame as drawn is still read
+            print("wrap failed:", str(e)[:300])
+            w = None
+        if w:
+            geo = {"baseline": pj.reading_baseline(pj.clamp_points(w["baseline"], W, H)),
+                   "boundary": pj.clamp_points(w["boundary"], W, H)}
+        wrapped = bool(w)
     line = dict(current["lines"][idx], **geo)
     current["lines"][idx] = line
     weights, model_version = _active_weights(slug)
@@ -468,7 +484,7 @@ def reread_line(slug: str, page: int, line_id: str, box: list, revision: int,
         record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds))
         _log_run(slug, record)
         volume.commit()
-    return {"status": "ok", "revision": current["revision"], "line": current["lines"][idx]}
+    return {"status": "ok", "revision": current["revision"], "line": current["lines"][idx], "wrapped": wrapped}
 
 
 # reread_cut_lines: a cut outline more than this many times the drawn one is not used (13.12.2026:

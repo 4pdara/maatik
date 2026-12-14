@@ -828,7 +828,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       const { job_id } = await rereadLineBox(slug, pageNo, boxEdit.id, rev,
         boxEdit.kind === "line" && boxEdit.bl ? { baseline: boxEdit.bl }
           : boxEdit.outline ? { polygon: boxEdit.outline } : boxOf(boxEdit.box) ?? boxEdit.box);
-      const r = await waitForJob<{ status: string; revision: number; line?: Line }>(job_id);
+      const r = await waitForJob<{ status: string; revision: number; line?: Line; wrapped?: boolean }>(job_id);
       if (r.status === "conflict" || !r.line) {
         toast.show("העמוד השתנה בינתיים ממקום אחר. טוען אותו מחדש; נסה שוב.", 6000);
         await reload();
@@ -840,7 +840,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       setPage(next);
       history.current = []; // the new box is stored in the engine; an undo could not bring the old one back
       setBoxEdit(null);
-      toast.show(r.line.engine_text ? `השורה נקראה מחדש: ${r.line.engine_text}` : "השורה נשמרה, אבל המנוע לא קרא בה מילים.", 7000);
+      const how = boxEdit.kind === "frame" ? (r.wrapped ? "המסגרת נעטפה לפי הכתב. " : "לא מצאתי כתב בתוך המסגרת, אז היא נשארה כמו שציירת. ") : "";
+      toast.show(how + (r.line.engine_text ? `השורה נקראה מחדש: ${r.line.engine_text}` : "המנוע לא קרא בה מילים."), 8000);
       focusField();
     } catch (e) {
       toast.show(`הקריאה מחדש נכשלה: ${(e as Error).message}`, 7000);
@@ -1225,14 +1226,14 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       {boxEdit && (
         <div className="flex flex-wrap items-center gap-3 border border-accent bg-accent-tint px-3 py-2 text-[15px]" role="status">
           <span className="min-w-0 flex-[1_1_260px]">
-            {boxBusy ? (boxEdit.kind === "line" ? "חותך את השורה מחדש וקורא אותה עם המודל של כתב היד…" : "קורא את השורה מחדש עם המודל של כתב היד…")
+            {boxBusy ? (boxEdit.kind === "line" ? "חותך את השורה מחדש וקורא אותה עם המודל של כתב היד…" : "עוטף את המסגרת לפי הכתב וקורא את השורה עם המודל של כתב היד…")
               : boxEdit.kind === "line"
                 ? "גרור את קצה קו הכתיבה (העיגול בתחילת השורה או בסופה) עד אחרי המילה שחסרה. כשתשמור, המנוע יחתוך את השורה מחדש סביב הקו, כמו שהוא מוצא שורות, בלי לעלות על השורות שמעל ומתחת."
               : boxEdit.draw === "add"
-                ? "צייר עם העכבר (או באצבע) לולאה סביב המילה שחסרה: התחל בתוך השורה, הקף את המילה וחזור. השורה נשארת כמו שהיא, ורק השטח שציירת מתווסף לה. אפשר לצייר כמה תוספות."
+                ? "צייר עם העכבר (או באצבע) לולאה סביב המילה שחסרה: התחל בתוך השורה, הקף את המילה וחזור. השטח שציירת מתווסף לשורה, וכשתשמור הכל ייעטף לפי הכתב. אפשר לצייר כמה תוספות."
                 : boxEdit.draw === "remove"
                 ? "צייר לולאה סביב החלק שלא שייך לשורה, למשל מה שנכנס מהשורה שמעל או מתחת. הוא יוצא מהשורה, והשאר נשאר כמו שהוא."
-                : "המסגרת נטויה לפי השורה. גרור את הקצוות או הפינות כך שכל השורה בתוכה, ורק היא; כל פינה זזה לבד. מילה שנשארה בחוץ? \"צייר תוספת\". נכנס חלק משורה אחרת? \"צייר הסרה\". החצים מזיזים קצה שנבחר."}
+                : "המסגרת נטויה לפי השורה. גרור את הקצוות או הפינות כך שכל השורה בתוכה; כל פינה זזה לבד. כשתשמור, המסגרת תיעטף לפי הכתב שבתוכה. מילה שנשארה בחוץ? \"צייר תוספת\". נכנס חלק משורה אחרת? \"צייר הסרה\". החצים מזיזים קצה שנבחר."}
           </span>
           {boxEdit.kind === "line" ? (
             <button className="btn" onClick={() => setBoxEdit((x) => (x ? { ...x, kind: "frame" } : x))} disabled={boxBusy}><Crop {...ICON} /> עריכה ידנית של המסגרת</button>
@@ -1249,7 +1250,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             </button>
           )}
           <button className="btn btn-primary" onClick={saveBox} disabled={boxBusy || (boxEdit.kind === "line" && !boxEdit.ends?.some(Boolean))}>
-            <Check {...ICON} /> {boxBusy ? "קורא…" : boxEdit.kind === "line" ? "שמור, חתוך וקרא מחדש" : "שמור וקרא את השורה מחדש"}
+            <Check {...ICON} /> {boxBusy ? "קורא…" : boxEdit.kind === "line" ? "שמור, חתוך וקרא מחדש" : "שמור, עטוף לפי הכתב וקרא"}
           </button>
           <button className="link" onClick={() => setBoxEdit(null)} disabled={boxBusy}>ביטול</button>
         </div>
