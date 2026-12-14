@@ -53,12 +53,14 @@ def run() -> dict:
     root = DATA / "manuscripts"
     model = segtrain.active_model(DATA / "models")
     _, test = segtrain.pages_for_training(root, HOLDOUT)
-    variants = {"loose": dict(max_gap=1.1, ink_share=0.012, min_run=1),
-                "gap0.6": dict(max_gap=0.6, ink_share=0.012, min_run=1),
-                "gap0.4": dict(max_gap=0.4, ink_share=0.02, min_run=1),
-                "gap0.4_run2": dict(max_gap=0.4, ink_share=0.02, min_run=2),
-                "gap0.3_run2": dict(max_gap=0.3, ink_share=0.03, min_run=2),
-                "gap0.25_run3": dict(max_gap=0.25, ink_share=0.03, min_run=3)}
+    # 14.12.2026: the best of 09.12 (gap0.4_run2) again, now stopped at the fold, at the gap
+    # between columns, and (edgeN) N line heights past the edge of the text block.
+    variants = {"gap0.4_run2": dict(max_gap=0.4, ink_share=0.02, min_run=2),
+                "cols": dict(max_gap=0.4, ink_share=0.02, min_run=2, lim=None),
+                "cols_edge1": dict(max_gap=0.4, ink_share=0.02, min_run=2, lim=1.0),
+                "cols_edge0.5": dict(max_gap=0.4, ink_share=0.02, min_run=2, lim=0.5),
+                "cols_edge0": dict(max_gap=0.4, ink_share=0.02, min_run=2, lim=0.0),
+                "loose_edge0.5": dict(max_gap=0.6, ink_share=0.012, min_run=1, lim=0.5)}
     acc = {k: {"scores": [], "gains": [], "over": []} for k in ["found", *variants]}
     with tempfile.TemporaryDirectory() as tmp:
         for slug, n in test:
@@ -74,6 +76,9 @@ def run() -> dict:
                 fake = {"image": page["image"], "lines": [json.loads(json.dumps(l)) for l in found]}
                 for l in fake["lines"]:
                     l["region"] = l.get("region") or "main"
+                prm = dict(prm)
+                if "lim" in prm:
+                    prm["limits"] = extend.walk_limits(fake["lines"], page["image"]["width"], prm.pop("lim"))
                 rep = extend.extend_baselines(fake, gray, **prm)
                 acc[k]["scores"].append(segtrain.line_scores(true, fake["lines"]))
                 acc[k]["over"] += _overshoot(true, fake["lines"], segtrain)

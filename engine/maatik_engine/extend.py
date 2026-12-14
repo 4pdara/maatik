@@ -43,8 +43,45 @@ def _others_mask(lines, skip_id, W, H):
     return np.asarray(mk) > 0
 
 
+def walk_limits(lines: list[dict], page_width: int, edge: float | None = None) -> dict[str, tuple[float, float]]:
+    """How far each line's ends may be stretched, as (lowest x, highest x): never across the fold
+    of a scan of two pages or the gap between two columns (where the 09.12 stretches ran on into
+    the other page or column), and with `edge` (in typical line heights) no further than that
+    past the edge of the text block the line stands in (the margin, where notes and catchwords
+    are)."""
+    from .columns import column_gaps
+    from .layout import fold
+
+    main = [l for l in lines if l.get("region") == "main" and len(l.get("baseline") or []) >= 2]
+    cuts = [x for x, _ in column_gaps(lines, page_width)]
+    X = fold(main)
+    if X is not None:
+        cuts.append(X)
+    span = lambda l: (min(p[0] for p in l["baseline"]), max(p[0] for p in l["baseline"]))
+    def cell(l):
+        lo, hi = span(l)
+        c = (lo + hi) / 2
+        return (max([x for x in cuts if x <= c], default=0.0), min([x for x in cuts if x > c], default=float(page_width)))
+    out = {l["id"]: cell(l) for l in lines if len(l.get("baseline") or []) >= 2}
+    if edge is None or not main:
+        return out
+    hs = sorted(max(p[1] for p in l["boundary"]) - min(p[1] for p in l["boundary"]) for l in main if len(l.get("boundary") or []) >= 3)
+    th = hs[len(hs) // 2] if hs else 40
+    edges = {}
+    for key in set(out.values()):
+        mine = [span(l) for l in main if out.get(l["id"]) == key]
+        if len(mine) < 3:
+            continue
+        lefts, rights = sorted(a for a, _ in mine), sorted(b for _, b in mine)
+        edges[key] = (lefts[len(lefts) // 10], rights[(len(rights) * 9) // 10])
+    for i, key in out.items():
+        if key in edges:
+            out[i] = (max(key[0], edges[key][0] - edge * th), min(key[1], edges[key][1] + edge * th))
+    return out
+
+
 def extend_baselines(page: dict, gray, *, max_gap: float = MAX_GAP, ink_share: float = INK_SHARE,
-                     min_run: int = 1) -> dict:
+                     min_run: int = 1, limits: dict[str, tuple[float, float]] | None = None) -> dict:
     """Stretch baselines, in place, to writing that runs on past their ends. `gray` is the page
     as a 2-D uint8 numpy array. max_gap, ink_share: as MAX_GAP and INK_SHARE; min_run: how many
     steps of writing in a row it takes to count (a lone speck past the end does not). Returns {"extended": n, "gains": [line heights gained, ...],
@@ -85,9 +122,10 @@ def extend_baselines(page: dict, gray, *, max_gap: float = MAX_GAP, ink_share: f
             slope = max(-0.35, min(0.35, slope))
             x, y = end[0], end[1]
             last_x, last_y, gap, run = None, None, 0.0, 0
+            lo, hi = (limits or {}).get(l["id"], (0, W))
             while gap <= max_gap * lh:
                 nx = x + side * step
-                if nx < 0 or nx >= W:
+                if nx < max(0, lo) or nx >= min(W, hi):
                     break
                 ny = y + side * step * slope
                 a, b = (int(nx), int(x)) if side < 0 else (int(x), int(nx))
