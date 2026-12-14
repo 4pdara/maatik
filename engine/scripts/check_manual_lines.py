@@ -1,6 +1,9 @@
 """Read-only: lines added by hand in the editor that the engine never read (source "manual",
 nothing read), and what "cut and read" (reread_cut_lines, dry run: nothing is saved) does with
-them now. 
+them now.
+WRITE="slug/page,..." (only when the owner asked): on those pages only, the cut and the reading are
+saved (not a dry run), as the editor does after "חסרה כאן שורה". Text someone typed and approved
+lines are never changed. Only those pages are handled then.
 For each line: the outline's area against the box drawn by the two clicks, how much of the
 outline runs into the neighbouring lines before and after, how many words and characters the
 engine read, and the character error rate against the text typed in the line, if any.
@@ -18,6 +21,7 @@ import modal
 DATA = Path("/data")
 CPU, MEMORY_MIB = 0.25, 512
 LIMIT = int(os.environ.get("LIMIT", "12"))
+WRITE = {w.strip() for w in os.environ.get("WRITE", "").split(",") if w.strip()}
 app = modal.App("maatik-check-manual-lines")
 image = modal.Image.debian_slim(python_version="3.12").uv_pip_install("shapely==2.1.2").add_local_python_source("maatik_engine")
 volume = modal.Volume.from_name("maatik-data")
@@ -67,11 +71,15 @@ def main():
     reread = modal.Function.from_name("maatik-engine", "reread_cut_lines")
     poly = lambda pts: Polygon(pts).buffer(0)
     rows = []
-    for p in find.remote(LIMIT):
+    pages = find.remote(LIMIT if not WRITE else 10_000)
+    if WRITE:
+        pages = [p for p in pages if f"{p['ms']}/{p['page']}" in WRITE]
+        print(f"WRITE: saving on {len(pages)} of {len(WRITE)} pages asked")
+    for p in pages:
         order = {l["id"]: i + 1 for i, l in enumerate(sorted(p["all"], key=lambda l: l["order"]))}
         items = [{"id": l["id"], "baseline": l["baseline"]} for l in p["lines"]]
         try:
-            r = reread.remote(p["ms"], p["page"], items, p["revision"], "check_manual_lines", dry_run=True)
+            r = reread.remote(p["ms"], p["page"], items, p["revision"], "check_manual_lines", dry_run=not WRITE)
         except Exception as e:  # noqa: BLE001
             rows.append({"ms": p["ms"], "page": p["page"], "error": str(e)[:300]})
             continue
@@ -91,6 +99,7 @@ def main():
                 "words_read": len(n["words"]), "chars_read": len(n["engine_text"]),
                 "chars_typed": len((l.get("text") or "").strip()), "status": l.get("status"),
                 "cer_vs_typed": cer(n["engine_text"], l.get("text") or ""),
+                "saved": bool(WRITE), "text_now_chars": len((n.get("text") or "").strip()),
             })
     secs = round(time.time() - t0, 1)
     print("MANUAL " + json.dumps({"rows": rows, "seconds": secs}, ensure_ascii=False))

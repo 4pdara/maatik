@@ -1,11 +1,16 @@
 name: check-manual-lines
 
-# Read-only: hand-added lines that were never read, cut and read as a dry run (numbers only).
+# Read-only by default: hand-added lines that were never read, cut and read as a dry run (numbers only).
 # No page text leaves Modal (engine/scripts/check_manual_lines.py).
 
 # Run by hand after deploy-engine (it calls the deployed reread_cut_lines).
 on:
   workflow_dispatch:
+    inputs:
+      write:
+        description: 'Only when the owner asked: "slug/page,..." pages whose hand-added lines are cut, read and SAVED'
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -25,3 +30,5 @@ jobs:
           python-version: "3.12"
       - run: pip install modal==1.6.4 shapely==2.1.2
       - run: modal run engine/scripts/check_manual_lines.py
+        env:
+          WRITE: ${{ inputs.write }}
