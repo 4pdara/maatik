@@ -1,8 +1,25 @@
 {
  "seen_queries": {
-  "any,contains,מרוקו": 2,
-  "any,contains,Morocco": 2,
-  "subject,contains,Morocco": 2
+  "any,contains,מרוקו": 3,
+  "any,contains,Morocco": 3,
+  "subject,contains,Morocco": 3,
+  "any,contains,פאס": 1,
+  "any,contains,מכנאס": 1,
+  "any,contains,מראכש": 1,
+  "any,contains,תיטואן": 1,
+  "any,contains,מוגדור": 1,
+  "any,contains,צפרו": 1,
+  "any,contains,רבאט": 1,
+  "any,contains,סלא": 1,
+  "any,contains,דבדו": 1,
+  "any,contains,תארודנט": 1,
+  "any,contains,טנגייר": 1,
+  "any,contains,Fez": 1,
+  "any,contains,Meknes": 1,
+  "any,contains,Marrakesh": 1,
+  "any,contains,Tetouan": 1,
+  "any,contains,Mogador": 1,
+  "any,contains,Sefrou": 1
  },
  "items": {
   "990000406840205171": {
@@ -182,7 +199,7 @@
    "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001219350205171",
    "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
    "attribution": "From the collections of: THE BRITISH LIBRARY, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
-   "status": "uploaded",
+   "status": "left",
    "pages": [
     "https://iiif.nli.org.il/IIIFv21/FL36735102",
     "https://iiif.nli.org.il/IIIFv21/FL36735212",
@@ -220,7 +237,9 @@
     8,
     9,
     10
-   ]
+   ],
+   "year": 1400,
+   "why": "לפני 1700 (מאה ט\"ו.); הועלה לפני הבדיקה (ms-20261214-3885), לבעל השירות: למחוק מהאתר"
   },
   "990001240830205171": {
    "recordid": "990001240830205171",
@@ -228,7 +247,7 @@
    "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001240830205171",
    "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
    "attribution": "From the collections of: THE BRITISH LIBRARY, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
-   "status": "uploaded",
+   "status": "left",
    "pages": [
     "https://iiif.nli.org.il/IIIFv21/FL78203464",
     "https://iiif.nli.org.il/IIIFv21/FL78203480",
@@ -266,7 +285,9 @@
     8,
     9,
     10
-   ]
+   ],
+   "year": 1600,
+   "why": "לפני 1700 (מאה י\"ז-י\"ח.); הועלה לפני הבדיקה (ms-20261214-d406), לבעל השירות: למחוק מהאתר"
   },
   "990001320650205171": {
    "recordid": "990001320650205171",
@@ -420,7 +441,8 @@
     8,
     9,
     10
-   ]
+   ],
+   "year": 1900
   },
   "990033667420205171": {
    "recordid": "990033667420205171",
@@ -466,7 +488,8 @@
     8,
     9,
     10
-   ]
+   ],
+   "year": 1900
   },
   "990033667430205171": {
    "recordid": "990033667430205171",
@@ -512,7 +535,8 @@
     8,
     9,
     10
-   ]
+   ],
+   "year": 1900
   },
   "990033667480205171": {
    "recordid": "990033667480205171",
@@ -558,7 +582,8 @@
     8,
     9,
     10
-   ]
+   ],
+   "year": 1900
   },
   "990033701450205171": {
    "recordid": "990033701450205171",
@@ -622,7 +647,3868 @@
     8,
     9,
     10
+   ],
+   "year": 1912
+  },
+  "990025794480205171": {
+   "recordid": "990025794480205171",
+   "title": "קינות מנהג צפון אפריקה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025794480205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "997009840879905171": {
+   "recordid": "997009840879905171",
+   "title": "שטרות שכירות מפאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997009840879905171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1866,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL200032389",
+    "https://iiif.nli.org.il/IIIFv21/FL200032397",
+    "https://iiif.nli.org.il/IIIFv21/FL200032405",
+    "https://iiif.nli.org.il/IIIFv21/FL200032415",
+    "https://iiif.nli.org.il/IIIFv21/FL200032425",
+    "https://iiif.nli.org.il/IIIFv21/FL200032433",
+    "https://iiif.nli.org.il/IIIFv21/FL200032444",
+    "https://iiif.nli.org.il/IIIFv21/FL200032455",
+    "https://iiif.nli.org.il/IIIFv21/FL200032467",
+    "https://iiif.nli.org.il/IIIFv21/FL200032483"
+   ],
+   "labels": [
+    "Fol. 001",
+    "Leaf 008",
+    "Leaf 014",
+    "Leaf 021",
+    "Leaf 028",
+    "Leaf 034",
+    "Leaf 041",
+    "Leaf 050",
+    "Leaf 056",
+    "Description"
+   ],
+   "canvases": 76,
+   "slug": "ms-20261214-f75b",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
    ]
+  },
+  "997009840880305171": {
+   "recordid": "997009840880305171",
+   "title": "שטרות, תשובות ופסקים ממרוקו מאה י\"ח-י\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997009840880305171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1700,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL187051385",
+    "https://iiif.nli.org.il/IIIFv21/FL187051430",
+    "https://iiif.nli.org.il/IIIFv21/FL187051482",
+    "https://iiif.nli.org.il/IIIFv21/FL187051539",
+    "https://iiif.nli.org.il/IIIFv21/FL187051562",
+    "https://iiif.nli.org.il/IIIFv21/FL187051584",
+    "https://iiif.nli.org.il/IIIFv21/FL187051604",
+    "https://iiif.nli.org.il/IIIFv21/FL187051624",
+    "https://iiif.nli.org.il/IIIFv21/FL187051651",
+    "https://iiif.nli.org.il/IIIFv21/FL187051667"
+   ],
+   "labels": [
+    "Leaf 001",
+    "Leaf 013",
+    "Leaf 027",
+    "Leaf 044",
+    "Leaf 060",
+    "Leaf 077",
+    "Leaf 089",
+    "Leaf 108",
+    "Description 001",
+    "Description 017"
+   ],
+   "canvases": 181,
+   "slug": "ms-20261214-7516",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "997011017082005171": {
+   "recordid": "997011017082005171",
+   "title": "שטר מינוי מורשה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011017082005171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1744,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "997011038265805171": {
+   "recordid": "997011038265805171",
+   "title": "שטר מכירת בית כנסת בפאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011038265805171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1711,
+   "status": "left",
+   "why": "רק 3 עמודים (צריך 10)"
+  },
+  "997011043370305171": {
+   "recordid": "997011043370305171",
+   "title": "שטר משכונה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011043370305171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1792,
+   "status": "left",
+   "why": "רק 3 עמודים (צריך 10)"
+  },
+  "997011052061205171": {
+   "recordid": "997011052061205171",
+   "title": "שטר חלוקת רכוש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011052061205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1800,
+   "status": "left",
+   "why": "רק 3 עמודים (צריך 10)"
+  },
+  "997012527171005171": {
+   "recordid": "997012527171005171",
+   "title": "שטרות מצפון אפריקה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997012527171005171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel",
+   "year": 1832,
+   "status": "left",
+   "why": "רק 6 עמודים (צריך 10)"
+  },
+  "990044114160205171": {
+   "recordid": "990044114160205171",
+   "title": "שטרי שכירות בעיר פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990044114160205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1887,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL136519062",
+    "https://iiif.nli.org.il/IIIFv21/FL136519087",
+    "https://iiif.nli.org.il/IIIFv21/FL136519099",
+    "https://iiif.nli.org.il/IIIFv21/FL136519114",
+    "https://iiif.nli.org.il/IIIFv21/FL136519126",
+    "https://iiif.nli.org.il/IIIFv21/FL136519138",
+    "https://iiif.nli.org.il/IIIFv21/FL136519150",
+    "https://iiif.nli.org.il/IIIFv21/FL136519164",
+    "https://iiif.nli.org.il/IIIFv21/FL136519176",
+    "https://iiif.nli.org.il/IIIFv21/FL136519233"
+   ],
+   "labels": [
+    "Leaf 001",
+    "Leaf 013",
+    "Leaf 024b",
+    "Leaf 036",
+    "Leaf",
+    "Leaf 059",
+    "Leaf 071",
+    "Leaf 086",
+    "Leaf 098",
+    "Frag."
+   ],
+   "canvases": 172,
+   "slug": "ms-20261214-a61c",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990048049950205171": {
+   "recordid": "990048049950205171",
+   "title": "אגרת לשלמה די פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990048049950205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1700,
+   "status": "left",
+   "why": "רק 4 עמודים (צריך 10)"
+  },
+  "997009538749805171": {
+   "recordid": "997009538749805171",
+   "title": "סדר הטרפות בקצור כפי מנהג פאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997009538749805171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Moshe Cohen, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1834,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL57116843",
+    "https://iiif.nli.org.il/IIIFv21/FL57116868",
+    "https://iiif.nli.org.il/IIIFv21/FL57116893",
+    "https://iiif.nli.org.il/IIIFv21/FL57116913",
+    "https://iiif.nli.org.il/IIIFv21/FL57116938",
+    "https://iiif.nli.org.il/IIIFv21/FL57116963",
+    "https://iiif.nli.org.il/IIIFv21/FL57116988",
+    "https://iiif.nli.org.il/IIIFv21/FL57117008",
+    "https://iiif.nli.org.il/IIIFv21/FL57117484",
+    "https://iiif.nli.org.il/IIIFv21/FL57117726"
+   ],
+   "labels": [
+    "Leaf 001",
+    "Leaf 026",
+    "Leaf 051",
+    "Leaf 071",
+    "Leaf 096",
+    "Leaf 121",
+    "Leaf 146",
+    "Leaf 166",
+    "Leaf 196",
+    "Leaf 221"
+   ],
+   "canvases": 233,
+   "slug": "ms-20261214-90c6",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": "יוסף בן אהרן צרפתי"
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990000406670205171": {
+   "recordid": "990000406670205171",
+   "title": "קצור תקנות מכנאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000406670205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990000429980205171": {
+   "recordid": "990000429980205171",
+   "title": "פיוטים : פיוטים לר' שלמה חלוואה מחכמי מכנאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000429980205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1700,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990000607330205171": {
+   "recordid": "990000607330205171",
+   "title": "שאלות ותשובות ופסקים, כנראה מבית הדין במכנאס : בין השנים תקנ\"ב-תקע\"ז.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000607330205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1700,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001031740205171": {
+   "recordid": "990001031740205171",
+   "title": "שירים ופיוטים.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001031740205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990001064870205171": {
+   "recordid": "990001064870205171",
+   "title": "כתובה. מקנס, מרוקו. תרי\"ז.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001064870205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1857,
+   "status": "left",
+   "why": "רק 9 עמודים (צריך 10)"
+  },
+  "990001064880205171": {
+   "recordid": "990001064880205171",
+   "title": "כתובה. מקנס, מרוקו. תקצ\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001064880205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1831,
+   "status": "left",
+   "why": "רק 9 עמודים (צריך 10)"
+  },
+  "990001064890205171": {
+   "recordid": "990001064890205171",
+   "title": "כתובה. מקנס, מרוקו. תק\"ס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001064890205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "left",
+   "why": "רק 9 עמודים (צריך 10)"
+  },
+  "990001064900205171": {
+   "recordid": "990001064900205171",
+   "title": "כתובה. מקנס, מרוקו. תקפ\"ב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001064900205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1834,
+   "status": "left",
+   "why": "רק 9 עמודים (צריך 10)"
+  },
+  "990001064910205171": {
+   "recordid": "990001064910205171",
+   "title": "כתובה. מקנס, מרוקו. תקע\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001064910205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1814,
+   "status": "left",
+   "why": "רק 8 עמודים (צריך 10)"
+  },
+  "990001064920205171": {
+   "recordid": "990001064920205171",
+   "title": "כתובה. מקנס, מרוקו. תקפ\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001064920205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1824,
+   "status": "left",
+   "why": "רק 9 עמודים (צריך 10)"
+  },
+  "990001064930205171": {
+   "recordid": "990001064930205171",
+   "title": "כתובה. מקנס, מרוקו. תקצ\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001064930205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1836,
+   "status": "left",
+   "why": "רק 9 עמודים (צריך 10)"
+  },
+  "990001064940205171": {
+   "recordid": "990001064940205171",
+   "title": "כתובה. מקנס, מרוקו. תקנ\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001064940205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1791,
+   "status": "left",
+   "why": "רק 9 עמודים (צריך 10)"
+  },
+  "990001064950205171": {
+   "recordid": "990001064950205171",
+   "title": "כתובה. מקנס, מרוקו. תקפ\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001064950205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1829,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001079870205171": {
+   "recordid": "990001079870205171",
+   "title": "מחזור מנהג צפון אפריקה (מכנאס) לימים נוראים.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001079870205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": null,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001364500205171": {
+   "recordid": "990001364500205171",
+   "title": "דרשות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001364500205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Rare Book & Manuscript, Columbia University. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990001404580205171": {
+   "recordid": "990001404580205171",
+   "title": "תקנות, הסכמות ופסקי דין מאת חכמי פאס ומכנאס מן המאות הט\"ז-י\"ח.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001404580205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "Cambridge University Library, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990043826720205171": {
+   "recordid": "990043826720205171",
+   "title": "קובץ.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990043826720205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Moshe Cohen, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL57116843",
+    "https://iiif.nli.org.il/IIIFv21/FL57116868",
+    "https://iiif.nli.org.il/IIIFv21/FL57116893",
+    "https://iiif.nli.org.il/IIIFv21/FL57116913",
+    "https://iiif.nli.org.il/IIIFv21/FL57116938",
+    "https://iiif.nli.org.il/IIIFv21/FL57116963",
+    "https://iiif.nli.org.il/IIIFv21/FL57116988",
+    "https://iiif.nli.org.il/IIIFv21/FL57117008",
+    "https://iiif.nli.org.il/IIIFv21/FL57117484",
+    "https://iiif.nli.org.il/IIIFv21/FL57117726"
+   ],
+   "labels": [
+    "Leaf 001",
+    "Leaf 026",
+    "Leaf 051",
+    "Leaf 071",
+    "Leaf 096",
+    "Leaf 121",
+    "Leaf 146",
+    "Leaf 166",
+    "Leaf 196",
+    "Leaf 221"
+   ],
+   "canvases": 233,
+   "slug": "ms-20261214-29d7",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "997011017071405171": {
+   "recordid": "997011017071405171",
+   "title": "שטר מכירה ממכנאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011017071405171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1736,
+   "status": "left",
+   "why": "רק 3 עמודים (צריך 10)"
+  },
+  "990000600610205171": {
+   "recordid": "990000600610205171",
+   "title": "מנהגי שחיטה וטרפות כפי מנהג מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000600610205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף כתבי היד של אוניברסיטת בר-אילן, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990000611300205171": {
+   "recordid": "990000611300205171",
+   "title": "מנהגי שחיטה וטרפות כפי מנהג מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000611300205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1902,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001011850205171": {
+   "recordid": "990001011850205171",
+   "title": "שאלות ותשובות מאת חכמי מרוקו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001011850205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/no-license-subject-to-copyright",
+   "attribution": "Manfred and Anne Lehmann Foundation, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: no-license-subject-to-copyright"
+  },
+  "990001036690205171": {
+   "recordid": "990001036690205171",
+   "title": "מנהגי שחיטה וטרפות כפי מנהג מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001036690205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001125720205171": {
+   "recordid": "990001125720205171",
+   "title": "מנהגים של שחיטה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001125720205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990001240610205171": {
+   "recordid": "990001240610205171",
+   "title": "הלכות טרפות כפי מנהג מראכש : על הלכות טרפות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001240610205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "From the collections of: THE BRITISH LIBRARY, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1700,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001336480205171": {
+   "recordid": "990001336480205171",
+   "title": "שחיטות ובדיקות מנהג מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001336480205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Michael Krupp, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1936,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001362420205171": {
+   "recordid": "990001362420205171",
+   "title": "מנהגי שחיטה וטרפות כפי מנהג מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001362420205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Rare Book & Manuscript, Columbia University. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1700,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001416140205171": {
+   "recordid": "990001416140205171",
+   "title": "מנהגי הלכות שחיטה וטרפות כפי ק\"ק מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001416140205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית",
+   "year": 1800,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001758550205171": {
+   "recordid": "990001758550205171",
+   "title": "אגרת תנחומים על פטירתו של ר' יעקב ן' צור מאת רבני מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001758550205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "From the collections of Staatsbibliothek zu Berlin Preußischer Kulturbesitz, Oriental Department, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990001828660205171": {
+   "recordid": "990001828660205171",
+   "title": "פיוטים.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001828660205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "מכון שוקן למחקר היהדות - JTS, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003001750205171": {
+   "recordid": "990003001750205171",
+   "title": "כתובה. מרכש, מרוקו. תר\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003001750205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1849,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003009750205171": {
+   "recordid": "990003009750205171",
+   "title": "כתובה. מרכש, מרוקו. תרמ\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003009750205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1883,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003009790205171": {
+   "recordid": "990003009790205171",
+   "title": "כתובה. מרכש, מרוקו. תרכ\"ז.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003009790205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1867,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003018570205171": {
+   "recordid": "990003018570205171",
+   "title": "כתובה. מרכש, מרוקו. ת\"ש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018570205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1940,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "990003018580205171": {
+   "recordid": "990003018580205171",
+   "title": "כתובה. מרכש, מרוקו. ת\"ש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018580205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1940,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "990003018590205171": {
+   "recordid": "990003018590205171",
+   "title": "כתובה. מרכש, מרוקו. ת\"ש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018590205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1940,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "990025219210205171": {
+   "recordid": "990025219210205171",
+   "title": "מנהגי שחיטה שנוהגים בעיר מראכש : על השלחן ערוך סימן לה-מד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025219210205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1882,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL77907647",
+    "https://iiif.nli.org.il/IIIFv21/FL77907662",
+    "https://iiif.nli.org.il/IIIFv21/FL77907677",
+    "https://iiif.nli.org.il/IIIFv21/FL77907692",
+    "https://iiif.nli.org.il/IIIFv21/FL77907707",
+    "https://iiif.nli.org.il/IIIFv21/FL77907725",
+    "https://iiif.nli.org.il/IIIFv21/FL77907740",
+    "https://iiif.nli.org.il/IIIFv21/FL77907755",
+    "https://iiif.nli.org.il/IIIFv21/FL77907770",
+    "https://iiif.nli.org.il/IIIFv21/FL77907785"
+   ],
+   "labels": [
+    "Leaf 001",
+    "Leaf 016",
+    "Leaf 031",
+    "Leaf 046",
+    "Leaf 061",
+    "Leaf 079",
+    "Leaf 094",
+    "Leaf 109",
+    "Leaf 123",
+    "Leaf 138"
+   ],
+   "canvases": 144,
+   "slug": "ms-20261214-25f4",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990025239610205171": {
+   "recordid": "990025239610205171",
+   "title": "מנהגי שחיטה וטרפות כפי מנהג מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025239610205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1910,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990025279280205171": {
+   "recordid": "990025279280205171",
+   "title": "מנהגי שחיטה כפי מנהג מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025279280205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1946,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL137759043",
+    "https://iiif.nli.org.il/IIIFv21/FL137759055",
+    "https://iiif.nli.org.il/IIIFv21/FL137759065",
+    "https://iiif.nli.org.il/IIIFv21/FL137759073",
+    "https://iiif.nli.org.il/IIIFv21/FL137759083",
+    "https://iiif.nli.org.il/IIIFv21/FL137759093",
+    "https://iiif.nli.org.il/IIIFv21/FL137759180",
+    "https://iiif.nli.org.il/IIIFv21/FL137759192",
+    "https://iiif.nli.org.il/IIIFv21/FL137759207",
+    "https://iiif.nli.org.il/IIIFv21/FL137759221"
+   ],
+   "labels": [
+    "Leaf 001",
+    "Leaf 013",
+    "Leaf 023",
+    "Leaf 031",
+    "Leaf 041",
+    "Leaf 051",
+    "Leaf 061",
+    "Leaf 069",
+    "Leaf 079",
+    "Leaf 089"
+   ],
+   "canvases": 96,
+   "slug": "ms-20261214-baf6",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": "מנחם אוחנה"
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990025590380205171": {
+   "recordid": "990025590380205171",
+   "title": "פנקס עדויות, התחיבויות ועוד בבית הדין במראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025590380205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1932,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL90235895",
+    "https://iiif.nli.org.il/IIIFv21/FL90235911",
+    "https://iiif.nli.org.il/IIIFv21/FL90235931",
+    "https://iiif.nli.org.il/IIIFv21/FL90235947",
+    "https://iiif.nli.org.il/IIIFv21/FL90235963",
+    "https://iiif.nli.org.il/IIIFv21/FL90235983",
+    "https://iiif.nli.org.il/IIIFv21/FL90235999",
+    "https://iiif.nli.org.il/IIIFv21/FL90236015",
+    "https://iiif.nli.org.il/IIIFv21/FL90236035",
+    "https://iiif.nli.org.il/IIIFv21/FL90236051"
+   ],
+   "labels": [
+    "Fol. 003v",
+    "Fol. 011v",
+    "Fol. 021v",
+    "Fol. 030v",
+    "Fol. 038v",
+    "Fol. 048v",
+    "Fol. 056v",
+    "Fol. 064v",
+    "Fol. 074v",
+    "Frag. 004v"
+   ],
+   "canvases": 163,
+   "slug": "ms-20261214-785b",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990025590420205171": {
+   "recordid": "990025590420205171",
+   "title": "פנקס עדויות, של בית הדין במראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025590420205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1948,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL88448226",
+    "https://iiif.nli.org.il/IIIFv21/FL88448241",
+    "https://iiif.nli.org.il/IIIFv21/FL88448256",
+    "https://iiif.nli.org.il/IIIFv21/FL88448299",
+    "https://iiif.nli.org.il/IIIFv21/FL88448442",
+    "https://iiif.nli.org.il/IIIFv21/FL88448485",
+    "https://iiif.nli.org.il/IIIFv21/FL88448515",
+    "https://iiif.nli.org.il/IIIFv21/FL88448547",
+    "https://iiif.nli.org.il/IIIFv21/FL88448731",
+    "https://iiif.nli.org.il/IIIFv21/FL88449097"
+   ],
+   "labels": [
+    "Frag. 001r",
+    "Frag. 008v",
+    "Frag. 016r",
+    "Frag. 025r",
+    "Frag. 032v",
+    "Frag. 040r",
+    "Frag. 047v",
+    "Frag. 056v",
+    "Frag. 064r",
+    "Frag. 071v"
+   ],
+   "canvases": 143,
+   "slug": "ms-20261214-adc9",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990025590460205171": {
+   "recordid": "990025590460205171",
+   "title": "פנקס רשום שטרות של בית הדין במראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025590460205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1927,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL88448928",
+    "https://iiif.nli.org.il/IIIFv21/FL88449264",
+    "https://iiif.nli.org.il/IIIFv21/FL88449365",
+    "https://iiif.nli.org.il/IIIFv21/FL88449436",
+    "https://iiif.nli.org.il/IIIFv21/FL88449533",
+    "https://iiif.nli.org.il/IIIFv21/FL88449611",
+    "https://iiif.nli.org.il/IIIFv21/FL88449679",
+    "https://iiif.nli.org.il/IIIFv21/FL88449769",
+    "https://iiif.nli.org.il/IIIFv21/FL88450018",
+    "https://iiif.nli.org.il/IIIFv21/FL88450232"
+   ],
+   "labels": [
+    "Frag. 001r",
+    "Frag. 011r",
+    "Frag. 021r",
+    "Frag. 029r",
+    "Frag. 039r",
+    "Frag. 049r",
+    "Frag. 059r",
+    "Frag. 067r",
+    "Frag. 077r",
+    "Frag. 087r"
+   ],
+   "canvases": 174,
+   "slug": "ms-20261214-69b9",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990025590490205171": {
+   "recordid": "990025590490205171",
+   "title": "פנקס רשום שטרות בבית הדין במראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025590490205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1919,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990025590570205171": {
+   "recordid": "990025590570205171",
+   "title": "פנקס שטרות-עדות,של בית הדין במראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025590570205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1952,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL88448461",
+    "https://iiif.nli.org.il/IIIFv21/FL88448494",
+    "https://iiif.nli.org.il/IIIFv21/FL88448538",
+    "https://iiif.nli.org.il/IIIFv21/FL88448764",
+    "https://iiif.nli.org.il/IIIFv21/FL88449248",
+    "https://iiif.nli.org.il/IIIFv21/FL88449295",
+    "https://iiif.nli.org.il/IIIFv21/FL88449359",
+    "https://iiif.nli.org.il/IIIFv21/FL88449426",
+    "https://iiif.nli.org.il/IIIFv21/FL88449502",
+    "https://iiif.nli.org.il/IIIFv21/FL88449566"
+   ],
+   "labels": [
+    "Frag. 001r",
+    "Frag. 011v",
+    "Frag. 026r",
+    "Frag. 036r",
+    "Frag. 053r",
+    "Frag. 061r",
+    "Frag. 074v",
+    "Frag. 088",
+    "Frag. 108",
+    "Frag. 123"
+   ],
+   "canvases": 166,
+   "slug": "ms-20261214-4c25",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990025590600205171": {
+   "recordid": "990025590600205171",
+   "title": "פנקס שטרות של בית הדין במראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025590600205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1920,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990025590810205171": {
+   "recordid": "990025590810205171",
+   "title": "פנקס שטרות של הקהלה במראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025590810205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1962,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990025590860205171": {
+   "recordid": "990025590860205171",
+   "title": "פנקס רשימות של נימולים ממראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025590860205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1940,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990025626380205171": {
+   "recordid": "990025626380205171",
+   "title": "מנהגי שחיטה וטרפות כפי מנהג מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025626380205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990029185600205171": {
+   "recordid": "990029185600205171",
+   "title": "מנהגי שחיטה וטרפות כפי מנהג מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990029185600205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1850,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990031479910205171": {
+   "recordid": "990031479910205171",
+   "title": "מנהגי שחיטה של מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990031479910205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1800,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL137248251",
+    "https://iiif.nli.org.il/IIIFv21/FL137248263",
+    "https://iiif.nli.org.il/IIIFv21/FL137248275",
+    "https://iiif.nli.org.il/IIIFv21/FL137248287",
+    "https://iiif.nli.org.il/IIIFv21/FL137248299",
+    "https://iiif.nli.org.il/IIIFv21/FL137248313",
+    "https://iiif.nli.org.il/IIIFv21/FL137248327",
+    "https://iiif.nli.org.il/IIIFv21/FL137248359",
+    "https://iiif.nli.org.il/IIIFv21/FL137248376",
+    "https://iiif.nli.org.il/IIIFv21/FL137248390"
+   ],
+   "labels": [
+    "Leaf 001",
+    "Leaf 013",
+    "Leaf 025",
+    "Leaf 037",
+    "Leaf 049",
+    "Leaf 063",
+    "Leaf 073",
+    "Leaf 086",
+    "Leaf 100",
+    "Leaf"
+   ],
+   "canvases": 143,
+   "slug": "ms-20261214-b668",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990032488310205171": {
+   "recordid": "990032488310205171",
+   "title": "מנהגי מראכש בהלכות טרפות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990032488310205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1900,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL67507893",
+    "https://iiif.nli.org.il/IIIFv21/FL67507901",
+    "https://iiif.nli.org.il/IIIFv21/FL67507908",
+    "https://iiif.nli.org.il/IIIFv21/FL67507946",
+    "https://iiif.nli.org.il/IIIFv21/FL67507958",
+    "https://iiif.nli.org.il/IIIFv21/FL67508031",
+    "https://iiif.nli.org.il/IIIFv21/FL67508054",
+    "https://iiif.nli.org.il/IIIFv21/FL67508077",
+    "https://iiif.nli.org.il/IIIFv21/FL67508094",
+    "https://iiif.nli.org.il/IIIFv21/FL67508109"
+   ],
+   "labels": [
+    "Leaf 049",
+    "Leaf 057",
+    "Leaf 064",
+    "Leaf 072",
+    "Leaf 080",
+    "Leaf 087",
+    "Leaf 095",
+    "Leaf 103",
+    "Leaf 110",
+    "Leaf 118"
+   ],
+   "canvases": 76,
+   "slug": "ms-20261214-26f9",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990033615140205171": {
+   "recordid": "990033615140205171",
+   "title": "מנהגי שחיטה וטרפות כפי מנהג מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990033615140205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Moshe Cohen, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1927,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL10206775",
+    "https://iiif.nli.org.il/IIIFv21/FL10206799",
+    "https://iiif.nli.org.il/IIIFv21/FL10206769",
+    "https://iiif.nli.org.il/IIIFv21/FL10206780",
+    "https://iiif.nli.org.il/IIIFv21/FL10206787",
+    "https://iiif.nli.org.il/IIIFv21/FL10206785",
+    "https://iiif.nli.org.il/IIIFv21/FL10206794",
+    "https://iiif.nli.org.il/IIIFv21/FL10206779",
+    "https://iiif.nli.org.il/IIIFv21/FL10206770",
+    "https://iiif.nli.org.il/IIIFv21/FL10206800"
+   ],
+   "labels": [
+    "Page 1",
+    "Page 5",
+    "Page 9",
+    "Page 12",
+    "Page 16",
+    "Page 20",
+    "Page 24",
+    "Page 27",
+    "Page 31",
+    "Page 36"
+   ],
+   "canvases": 38,
+   "slug": "ms-20261214-aa74",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990034545660205171": {
+   "recordid": "990034545660205171",
+   "title": "מנהגי שחיטה וטרפות כפי מנהג מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990034545660205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL137368979",
+    "https://iiif.nli.org.il/IIIFv21/FL137369014",
+    "https://iiif.nli.org.il/IIIFv21/FL137369060",
+    "https://iiif.nli.org.il/IIIFv21/FL137369100",
+    "https://iiif.nli.org.il/IIIFv21/FL137369140",
+    "https://iiif.nli.org.il/IIIFv21/FL137369183",
+    "https://iiif.nli.org.il/IIIFv21/FL137369204",
+    "https://iiif.nli.org.il/IIIFv21/FL137369236",
+    "https://iiif.nli.org.il/IIIFv21/FL137369440",
+    "https://iiif.nli.org.il/IIIFv21/FL137369560"
+   ],
+   "labels": [
+    "Fol. 001",
+    "Leaf 013",
+    "Leaf 029",
+    "Leaf 039",
+    "Leaf 051",
+    "Leaf 066",
+    "Leaf [076]",
+    "Leaf [088]",
+    "Leaf [103]",
+    "Leaf [115]"
+   ],
+   "canvases": 122,
+   "slug": "ms-20261214-8573",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990034798260205171": {
+   "recordid": "990034798260205171",
+   "title": "שארית יוסף.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990034798260205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990034999360205171": {
+   "recordid": "990034999360205171",
+   "title": "כתובה. מרכש, מרוקו. תשי\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990034999360205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1951,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990035574840205171": {
+   "recordid": "990035574840205171",
+   "title": "פנקס בית דין מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990035574840205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Moshe Cohen, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1936,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL5325946",
+    "https://iiif.nli.org.il/IIIFv21/FL5327150",
+    "https://iiif.nli.org.il/IIIFv21/FL5327954",
+    "https://iiif.nli.org.il/IIIFv21/FL5328014",
+    "https://iiif.nli.org.il/IIIFv21/FL5327820",
+    "https://iiif.nli.org.il/IIIFv21/FL5327882",
+    "https://iiif.nli.org.il/IIIFv21/FL5325750",
+    "https://iiif.nli.org.il/IIIFv21/FL5326322",
+    "https://iiif.nli.org.il/IIIFv21/FL5328070",
+    "https://iiif.nli.org.il/IIIFv21/FL5327697"
+   ],
+   "labels": [
+    "Page 6",
+    "Page 13",
+    "Page 20",
+    "Page 23",
+    "Page 26",
+    "Page 29",
+    "Page 32",
+    "Page 40",
+    "Page 49",
+    "Page 53"
+   ],
+   "canvases": 53,
+   "slug": "ms-20261214-c38e",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990036202950205171": {
+   "recordid": "990036202950205171",
+   "title": "מנהגי מראכש בהלכות שחיטות וטריפות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990036202950205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "These manuscripts are from the Gross Family Collection, Tel Aviv, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990037002290205171": {
+   "recordid": "990037002290205171",
+   "title": "מנהגי שחיטה וטרפות כפי מנהג מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990037002290205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Michael Krupp, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990037438320205171": {
+   "recordid": "990037438320205171",
+   "title": "מנהגי מראכש בהלכות טרפות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990037438320205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Michael Krupp, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1896,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990038966800205171": {
+   "recordid": "990038966800205171",
+   "title": "מנהגי שחיטה וטרפות כפי מנהג מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990038966800205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Michael Krupp, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1890,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL50219231",
+    "https://iiif.nli.org.il/IIIFv21/FL50219238",
+    "https://iiif.nli.org.il/IIIFv21/FL50219245",
+    "https://iiif.nli.org.il/IIIFv21/FL50219252",
+    "https://iiif.nli.org.il/IIIFv21/FL50219259",
+    "https://iiif.nli.org.il/IIIFv21/FL50219267",
+    "https://iiif.nli.org.il/IIIFv21/FL50219274",
+    "https://iiif.nli.org.il/IIIFv21/FL50219281",
+    "https://iiif.nli.org.il/IIIFv21/FL50219288",
+    "https://iiif.nli.org.il/IIIFv21/FL50219296"
+   ],
+   "labels": [
+    "Leaf 001",
+    "Leaf 008",
+    "Leaf 015",
+    "Leaf 022",
+    "Leaf 029",
+    "Leaf 037",
+    "Leaf 044",
+    "Leaf 051",
+    "Leaf 058",
+    "Leaf 066"
+   ],
+   "canvases": 70,
+   "slug": "ms-20261214-6cc2",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990044101480205171": {
+   "recordid": "990044101480205171",
+   "title": "פנקס בית דין מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990044101480205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית",
+   "year": 1947,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL60325728",
+    "https://iiif.nli.org.il/IIIFv21/FL60325738",
+    "https://iiif.nli.org.il/IIIFv21/FL60325746",
+    "https://iiif.nli.org.il/IIIFv21/FL60325756",
+    "https://iiif.nli.org.il/IIIFv21/FL60325766",
+    "https://iiif.nli.org.il/IIIFv21/FL60325774",
+    "https://iiif.nli.org.il/IIIFv21/FL60325850",
+    "https://iiif.nli.org.il/IIIFv21/FL60325925",
+    "https://iiif.nli.org.il/IIIFv21/FL60325950",
+    "https://iiif.nli.org.il/IIIFv21/FL60326041"
+   ],
+   "labels": [
+    "Leaf 001",
+    "Leaf 011",
+    "Leaf 019",
+    "Leaf 029",
+    "Leaf 039",
+    "Leaf 047",
+    "Leaf 057",
+    "Leaf 067",
+    "Leaf 075",
+    "Frag. [002]"
+   ],
+   "canvases": 87,
+   "slug": "ms-20261214-edba",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "997010744025205171": {
+   "recordid": "997010744025205171",
+   "title": "כתובה. מרכש, מרוקו. תרפ\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997010744025205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/no-license-subject-to-copyright",
+   "attribution": "מאוסף הספרייה הלאומית",
+   "status": "left",
+   "why": "רישיון לא חופשי: no-license-subject-to-copyright"
+  },
+  "997011052066605171": {
+   "recordid": "997011052066605171",
+   "title": "פסק דין ממראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011052066605171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1768,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "997013289067705171": {
+   "recordid": "997013289067705171",
+   "title": "פנקס בית הכנסת במראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997013289067705171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית",
+   "year": 1959,
+   "status": "left",
+   "why": "רק 6 עמודים (צריך 10)"
+  },
+  "997013289067905171": {
+   "recordid": "997013289067905171",
+   "title": "פנקס בית דין מראכש.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997013289067905171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית",
+   "year": 1959,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL260327091",
+    "https://iiif.nli.org.il/IIIFv21/FL260327123",
+    "https://iiif.nli.org.il/IIIFv21/FL260327152",
+    "https://iiif.nli.org.il/IIIFv21/FL260327175",
+    "https://iiif.nli.org.il/IIIFv21/FL260327263",
+    "https://iiif.nli.org.il/IIIFv21/FL260327289",
+    "https://iiif.nli.org.il/IIIFv21/FL260327339",
+    "https://iiif.nli.org.il/IIIFv21/FL260327366",
+    "https://iiif.nli.org.il/IIIFv21/FL260327392",
+    "https://iiif.nli.org.il/IIIFv21/FL260327418"
+   ],
+   "labels": [
+    "Fol. 001",
+    "Leaf 013",
+    "Leaf 025",
+    "Leaf 037",
+    "Leaf 049",
+    "Leaf 061",
+    "Leaf 073",
+    "Leaf 085",
+    "Leaf 097",
+    "Leaf 109"
+   ],
+   "canvases": 112,
+   "slug": "ms-20261214-e21d",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990000429720205171": {
+   "recordid": "990000429720205171",
+   "title": "פיוטים : פנקס פיוטים ממרוקו הספרדית, שרבים מהם לא נדפסו. נכתב ע\"י יעקב הלוי מטיטואן, שגם חיבר מקצת מן הפיוטים.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000429720205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1870,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990000540590205171": {
+   "recordid": "990000540590205171",
+   "title": "כתובה. תיטואן, מרוקו. תקצ\"ח.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000540590205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/no-license-subject-to-copyright",
+   "attribution": "מאוסף הספרייה הלאומית",
+   "status": "left",
+   "why": "רישיון לא חופשי: no-license-subject-to-copyright"
+  },
+  "990001065290205171": {
+   "recordid": "990001065290205171",
+   "title": "העתק תעודת ירושה מ\"טיטואן\".",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001065290205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990001685050205171": {
+   "recordid": "990001685050205171",
+   "title": "טופסי שטרות ונתינת הגט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001685050205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "Mendel Gottesman Library, Yeshiva University, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990001758580205171": {
+   "recordid": "990001758580205171",
+   "title": "אגרת מאת רבני טיטואן אל רבני פאס בענין פסק דין של הרב אברהם אאורי.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001758580205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "From the collections of Staatsbibliothek zu Berlin Preußischer Kulturbesitz, Oriental Department, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003005830205171": {
+   "recordid": "990003005830205171",
+   "title": "כתובה. תיטואן, מרוקו. תרכ\"ב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003005830205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1861,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003013190205171": {
+   "recordid": "990003013190205171",
+   "title": "כתובה. תיטואן, מרוקו. תרי\"ב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003013190205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "These manuscripts are from the Gross Family Collection, Tel Aviv, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003013290205171": {
+   "recordid": "990003013290205171",
+   "title": "כתובה. תיטואן, מרוקו. תר\"ם.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003013290205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "These manuscripts are from the Gross Family Collection, Tel Aviv, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003013360205171": {
+   "recordid": "990003013360205171",
+   "title": "כתובה. תיטואן, מרוקו. תרע\"ג.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003013360205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "These manuscripts are from the Gross Family Collection, Tel Aviv, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003016630205171": {
+   "recordid": "990003016630205171",
+   "title": "כתובה. תיטואן, מרוקו. תש\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003016630205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1943,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003017900205171": {
+   "recordid": "990003017900205171",
+   "title": "כתובה. תיטואן, מרוקו. תר\"ס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003017900205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003017910205171": {
+   "recordid": "990003017910205171",
+   "title": "כתובה. תיטואן, מרוקו. תרס\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003017910205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003017920205171": {
+   "recordid": "990003017920205171",
+   "title": "כתובה. תיטואן, מרוקו. תרכ\"ב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003017920205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003017930205171": {
+   "recordid": "990003017930205171",
+   "title": "כתובה. תיטואן, מרוקו. תקע\"ה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003017930205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Yale University Library, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1815,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003017940205171": {
+   "recordid": "990003017940205171",
+   "title": "כתובה. תיטואן, מרוקו. תרמ\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003017940205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003017950205171": {
+   "recordid": "990003017950205171",
+   "title": "כתובה. תיטואן, מרוקו. תרמ\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003017950205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003017960205171": {
+   "recordid": "990003017960205171",
+   "title": "כתובה. תיטואן, מרוקו. תקצ\"ח.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003017960205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018150205171": {
+   "recordid": "990003018150205171",
+   "title": "כתובה. תיטואן, מרוקו. תר\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018150205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018160205171": {
+   "recordid": "990003018160205171",
+   "title": "כתובה. תיטואן, מרוקו. תרכ\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018160205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Yale University Library, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1869,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003018170205171": {
+   "recordid": "990003018170205171",
+   "title": "כתובה. תיטואן, מרוקו. תרכ\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018170205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018180205171": {
+   "recordid": "990003018180205171",
+   "title": "כתובה. תיטואן, מרוקו. תרס\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018180205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018190205171": {
+   "recordid": "990003018190205171",
+   "title": "כתובה. תיטואן, מרוקו. תרכ\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018190205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018930205171": {
+   "recordid": "990003018930205171",
+   "title": "כתובה. תיטואן, מרוקו. תרכ\"ב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018930205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003031900205171": {
+   "recordid": "990003031900205171",
+   "title": "כתובה. תיטואן, מרוקו. תר\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003031900205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "The Magnes Collection of Jewish Art and Life, University of California, Berkeley, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003031910205171": {
+   "recordid": "990003031910205171",
+   "title": "כתובה. תיטואן, מרוקו. תר\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003031910205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "The Magnes Collection of Jewish Art and Life, University of California, Berkeley, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003031920205171": {
+   "recordid": "990003031920205171",
+   "title": "כתובה. תיטואן, מרוקו. תקצ\"ח.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003031920205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "The Magnes Collection of Jewish Art and Life, University of California, Berkeley, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003031930205171": {
+   "recordid": "990003031930205171",
+   "title": "כתובה. תיטואן, מרוקו. תרמ\"ה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003031930205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "The Magnes Collection of Jewish Art and Life, University of California, Berkeley, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003031940205171": {
+   "recordid": "990003031940205171",
+   "title": "כתובה. תיטואן, מרוקו. תקצ\"ב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003031940205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "The Magnes Collection of Jewish Art and Life, University of California, Berkeley, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003031950205171": {
+   "recordid": "990003031950205171",
+   "title": "כתובה. תיטואן, מרוקו. תרי\"ז.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003031950205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "The Magnes Collection of Jewish Art and Life, University of California, Berkeley, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003032050205171": {
+   "recordid": "990003032050205171",
+   "title": "כתובה. תיטואן, מרוקו. תרכ\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003032050205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "The Magnes Collection of Jewish Art and Life, University of California, Berkeley, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003032060205171": {
+   "recordid": "990003032060205171",
+   "title": "כתובה. תיטואן, מרוקו. תרנ\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003032060205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "The Magnes Collection of Jewish Art and Life, University of California, Berkeley, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003032140205171": {
+   "recordid": "990003032140205171",
+   "title": "כתובה. תיטואן, מרוקו. תרס\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003032140205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "The Magnes Collection of Jewish Art and Life, University of California, Berkeley, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003032150205171": {
+   "recordid": "990003032150205171",
+   "title": "כתובה. תיטואן, מרוקו. תרס\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003032150205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "The Magnes Collection of Jewish Art and Life, University of California, Berkeley, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003032560205171": {
+   "recordid": "990003032560205171",
+   "title": "כתובה. תיטואן, מרוקו. תרל\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003032560205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "The Magnes Collection of Jewish Art and Life, University of California, Berkeley, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003035590205171": {
+   "recordid": "990003035590205171",
+   "title": "כתובה. תיטואן, מרוקו. תרס\"ח.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003035590205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "PERRY Collection, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1908,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003036860205171": {
+   "recordid": "990003036860205171",
+   "title": "כתובה. תיטואן, מרוקו. תרל\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003036860205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "The Magnes Collection of Jewish Art and Life, University of California, Berkeley, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003036870205171": {
+   "recordid": "990003036870205171",
+   "title": "כתובה. תיטואן, מרוקו. תקצ\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003036870205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "The Magnes Collection of Jewish Art and Life, University of California, Berkeley, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003036880205171": {
+   "recordid": "990003036880205171",
+   "title": "כתובה. תיטואן, מרוקו. תקפ\"ח.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003036880205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "The Magnes Collection of Jewish Art and Life, University of California, Berkeley, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003036890205171": {
+   "recordid": "990003036890205171",
+   "title": "כתובה. תיטואן, מרוקו. תרל\"ה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003036890205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "The Magnes Collection of Jewish Art and Life, University of California, Berkeley, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003037700205171": {
+   "recordid": "990003037700205171",
+   "title": "כתובה. תיטואן, מרוקו. תרל\"ג.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003037700205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Yeshiva University Museum, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1872,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990036872180205171": {
+   "recordid": "990036872180205171",
+   "title": "כתובה. תיטואן, מרוקו. תר\"ס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990036872180205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Yale University Library, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1900,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990036872250205171": {
+   "recordid": "990036872250205171",
+   "title": "כתובה. תיטואן, מרוקו. תרנ\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990036872250205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Yale University Library, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1890,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "990043785540205171": {
+   "recordid": "990043785540205171",
+   "title": "זבחי תרועה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990043785540205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Moshe Cohen, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1865,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL58422902",
+    "https://iiif.nli.org.il/IIIFv21/FL58422922",
+    "https://iiif.nli.org.il/IIIFv21/FL58422952",
+    "https://iiif.nli.org.il/IIIFv21/FL58422967",
+    "https://iiif.nli.org.il/IIIFv21/FL58422982",
+    "https://iiif.nli.org.il/IIIFv21/FL58423007",
+    "https://iiif.nli.org.il/IIIFv21/FL58423032",
+    "https://iiif.nli.org.il/IIIFv21/FL58423072",
+    "https://iiif.nli.org.il/IIIFv21/FL58423092",
+    "https://iiif.nli.org.il/IIIFv21/FL58423123"
+   ],
+   "labels": [
+    "Leaf [001]",
+    "Leaf [021]",
+    "Leaf [051]",
+    "Leaf [066]",
+    "Leaf [081]",
+    "Leaf [106]",
+    "Leaf [131]",
+    "Leaf [171]",
+    "Leaf [191]",
+    "Leaf [206]"
+   ],
+   "canvases": 256,
+   "slug": "ms-20261214-5993",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": "חיים בן משה ביבס"
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990047201220205171": {
+   "recordid": "990047201220205171",
+   "title": "כתובה. תיטואן, מרוקו. תרכ\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990047201220205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "באדיבות יקיר צרפתי, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1866,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990047201250205171": {
+   "recordid": "990047201250205171",
+   "title": "כתובה. תיטואן, מרוקו. תרס\"ג.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990047201250205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "באדיבות יקיר צרפתי, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1902,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990000426310205171": {
+   "recordid": "990000426310205171",
+   "title": "תשובות לשאלה ממוגאדור, בענין צוואת אשה מורדת מהעיר אל-צוירה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000426310205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990001006400205171": {
+   "recordid": "990001006400205171",
+   "title": "חוברת משפטים : מפתח לפנקס בית דין או כיוצא בזה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001006400205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990001335750205171": {
+   "recordid": "990001335750205171",
+   "title": "קצת יוסף ופיוטים.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001335750205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Michael Krupp, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990003003130205171": {
+   "recordid": "990003003130205171",
+   "title": "כתובה. מוגדור, מרוקו. תק\"ן.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003003130205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1789,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003003140205171": {
+   "recordid": "990003003140205171",
+   "title": "כתובה. מוגדור, מרוקו. תרי\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003003140205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1851,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003003150205171": {
+   "recordid": "990003003150205171",
+   "title": "כתובה. מוגדור, מרוקו. תקס\"ה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003003150205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1804,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003004030205171": {
+   "recordid": "990003004030205171",
+   "title": "כתובה. מוגדור, מרוקו. תר\"ך.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003004030205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1860,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003005230205171": {
+   "recordid": "990003005230205171",
+   "title": "כתובה. מוגדור, מרוקו. תש\"ה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003005230205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1944,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003005240205171": {
+   "recordid": "990003005240205171",
+   "title": "כתובה. מוגדור, מרוקו. תרס\"ה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003005240205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1905,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003011770205171": {
+   "recordid": "990003011770205171",
+   "title": "כתובה. מוגדור, מרוקו. תרפ\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003011770205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1924,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003011940205171": {
+   "recordid": "990003011940205171",
+   "title": "כתובה. מוגדור, מרוקו. תרצ\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003011940205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1931,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003012020205171": {
+   "recordid": "990003012020205171",
+   "title": "כתובה. מוגדור, מרוקו. תרפ\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003012020205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1926,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003012450205171": {
+   "recordid": "990003012450205171",
+   "title": "כתובה. מוגדור, מרוקו. תרט\"ז.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003012450205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "These manuscripts are from the Gross Family Collection, Tel Aviv, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003013250205171": {
+   "recordid": "990003013250205171",
+   "title": "כתובה. מוגדור, מרוקו. תרס\"ח.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003013250205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "These manuscripts are from the Gross Family Collection, Tel Aviv, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018730205171": {
+   "recordid": "990003018730205171",
+   "title": "כתובה. מוגדור, מרוקו. תרפ\"ז.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018730205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018740205171": {
+   "recordid": "990003018740205171",
+   "title": "כתובה. מוגדור, מרוקו. תרי\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018740205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018750205171": {
+   "recordid": "990003018750205171",
+   "title": "כתובה. מוגדור, מרוקו. תרנ\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018750205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018780205171": {
+   "recordid": "990003018780205171",
+   "title": "כתובה. מוגדור, מרוקו. תרפ\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018780205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018790205171": {
+   "recordid": "990003018790205171",
+   "title": "כתובה. מוגדור, מרוקו. תש\"ג.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018790205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018800205171": {
+   "recordid": "990003018800205171",
+   "title": "כתובה. מוגדור, מרוקו. תרס\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018800205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018840205171": {
+   "recordid": "990003018840205171",
+   "title": "כתובה. מוגדור, מרוקו. תרכ\"ז.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018840205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003027170205171": {
+   "recordid": "990003027170205171",
+   "title": "כתובה. מוגדור, מרוקו. תרצ\"ח.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003027170205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1938,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003031310205171": {
+   "recordid": "990003031310205171",
+   "title": "כתובה. מוגדור, מרוקו. תרס\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003031310205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1901,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003035550205171": {
+   "recordid": "990003035550205171",
+   "title": "כתובה. מוגדור, מרוקו. תרס\"ב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003035550205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "PERRY Collection, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1902,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990025590760205171": {
+   "recordid": "990025590760205171",
+   "title": "פנקס שטרות מוגאדור.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025590760205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1930,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990035325260205171": {
+   "recordid": "990035325260205171",
+   "title": "אגרת.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990035325260205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Moshe Cohen, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1900,
+   "status": "left",
+   "why": "רק 4 עמודים (צריך 10)"
+  },
+  "990035325470205171": {
+   "recordid": "990035325470205171",
+   "title": "מכתבי המתים.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990035325470205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Moshe Cohen, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1900,
+   "status": "left",
+   "why": "רק 0 עמודים עם כתב מתוך 17 שנבדקו"
+  },
+  "990036244780205171": {
+   "recordid": "990036244780205171",
+   "title": "הסכמת קהלת אנשי אמת במוגדור בענין השחיטה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990036244780205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Moshe Cohen, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1899,
+   "status": "left",
+   "why": "רק 3 עמודים (צריך 10)"
+  },
+  "990036750530205171": {
+   "recordid": "990036750530205171",
+   "title": "תעודות בית דין ממוגדור.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990036750530205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Michael Krupp, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "left",
+   "why": "רק 3 עמודים (צריך 10)"
+  },
+  "990036872500205171": {
+   "recordid": "990036872500205171",
+   "title": "כתובה. מוגדור, מרוקו. תרפ\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990036872500205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Yale University Library, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1928,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990038754920205171": {
+   "recordid": "990038754920205171",
+   "title": "כתובה. מוגדור, מרוקו. תר\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990038754920205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "From the collections of The Beth Tzedec Reuben & Helene Dennis Museum,Toronto, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "997009912764405171": {
+   "recordid": "997009912764405171",
+   "title": "פנקס בית דין מוגדור : תרע\"ה-תרע\"ח.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997009912764405171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "Knafu Asher, The National Library of Israel. \"Ktiv\" Project,.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990000403030205171": {
+   "recordid": "990000403030205171",
+   "title": "בית הנשים : רישומי כל עניני הנשים בפנקס בית הדין בצפרו (מרוקו), חלקים ב; ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000403030205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1931,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990000403550205171": {
+   "recordid": "990000403550205171",
+   "title": "שיר חדש : \"זה הפנקס של שיר חדש שיסד הדיין. נר המערבי כמוהר\"ר רפאל משה אלבאז זצוק\"ל. נכתב פה צפרו. בחדש ניסן המעוטר ש\"ש תרפ\"ו\".",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000403550205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1926,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001064580205171": {
+   "recordid": "990001064580205171",
+   "title": "קובץ.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001064580205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990001065400205171": {
+   "recordid": "990001065400205171",
+   "title": "גט. צפרו. תקי\"ג.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001065400205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1756,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001189220205171": {
+   "recordid": "990001189220205171",
+   "title": "אזהרות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001189220205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990001200330205171": {
+   "recordid": "990001200330205171",
+   "title": "פיוטים.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001200330205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990001202100205171": {
+   "recordid": "990001202100205171",
+   "title": "בית יעקב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001202100205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית",
+   "year": 1755,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990003001680205171": {
+   "recordid": "990003001680205171",
+   "title": "כתובה. צפרו, מרוקו. תרצ\"ז.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003001680205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1936,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003001780205171": {
+   "recordid": "990003001780205171",
+   "title": "כתובה. צפרו, מרוקו. תר\"ם.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003001780205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1880,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003001790205171": {
+   "recordid": "990003001790205171",
+   "title": "כתובה. צפרו, מרוקו. תרמ\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003001790205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1884,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003001800205171": {
+   "recordid": "990003001800205171",
+   "title": "כתובה. צפרו, מרוקו. תרמ\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003001800205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1886,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003002020205171": {
+   "recordid": "990003002020205171",
+   "title": "כתובה. צפרו, מרוקו. תקפ\"ב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003002020205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1822,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003002090205171": {
+   "recordid": "990003002090205171",
+   "title": "כתובה. צפרו, מרוקו. תרס\"ג.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003002090205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1902,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003002460205171": {
+   "recordid": "990003002460205171",
+   "title": "כתובה. צפרו, מרוקו. תש\"ה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003002460205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1944,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003008750205171": {
+   "recordid": "990003008750205171",
+   "title": "כתובה. צפרו, מרוקו. תרי\"ג.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003008750205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1852,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "990003008760205171": {
+   "recordid": "990003008760205171",
+   "title": "כתובה. צפרו, מרוקו. תרט\"ז.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003008760205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1855,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003009700205171": {
+   "recordid": "990003009700205171",
+   "title": "כתובה. צפרו, מרוקו. תרנ\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003009700205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1899,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003010190205171": {
+   "recordid": "990003010190205171",
+   "title": "כתובה. צפרו, מרוקו. תרפ\"ב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003010190205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1922,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003011580205171": {
+   "recordid": "990003011580205171",
+   "title": "כתובה. צפרו, מרוקו. תרל\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003011580205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1874,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003011780205171": {
+   "recordid": "990003011780205171",
+   "title": "כתובה. צפרו, מרוקו. תרל\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003011780205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1876,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003012000205171": {
+   "recordid": "990003012000205171",
+   "title": "כתובה. צפרו, מרוקו. תרמ\"ז.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003012000205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1887,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003012420205171": {
+   "recordid": "990003012420205171",
+   "title": "כתובה. צפרו, מרוקו. תרל\"ה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003012420205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "These manuscripts are from the Gross Family Collection, Tel Aviv, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003013390205171": {
+   "recordid": "990003013390205171",
+   "title": "כתובה. צפרו, מרוקו. תקמ\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003013390205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "These manuscripts are from the Gross Family Collection, Tel Aviv, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018330205171": {
+   "recordid": "990003018330205171",
+   "title": "כתובה. צפרו, מרוקו. תרנ\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018330205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018680205171": {
+   "recordid": "990003018680205171",
+   "title": "כתובה. צפרו, מרוקו. תרנ\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018680205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003032390205171": {
+   "recordid": "990003032390205171",
+   "title": "כתובה. צפרו, מרוקו. תרצ\"ח.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003032390205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "The Magnes Collection of Jewish Art and Life, University of California, Berkeley, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003032430205171": {
+   "recordid": "990003032430205171",
+   "title": "כתובה. צפרו, מרוקו. תרס\"ח.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003032430205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "The Magnes Collection of Jewish Art and Life, University of California, Berkeley, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990025684350205171": {
+   "recordid": "990025684350205171",
+   "title": "פסקים, הסכמות והשגות על פסקים.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025684350205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1700,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990025824560205171": {
+   "recordid": "990025824560205171",
+   "title": "פנקס חשבונות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025824560205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1887,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990032451160205171": {
+   "recordid": "990032451160205171",
+   "title": "קינות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990032451160205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1900,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL56480840",
+    "https://iiif.nli.org.il/IIIFv21/FL56480880",
+    "https://iiif.nli.org.il/IIIFv21/FL56480935",
+    "https://iiif.nli.org.il/IIIFv21/FL56480978",
+    "https://iiif.nli.org.il/IIIFv21/FL56481018",
+    "https://iiif.nli.org.il/IIIFv21/FL56481069",
+    "https://iiif.nli.org.il/IIIFv21/FL56481110",
+    "https://iiif.nli.org.il/IIIFv21/FL56481330",
+    "https://iiif.nli.org.il/IIIFv21/FL56481407",
+    "https://iiif.nli.org.il/IIIFv21/FL56481465"
+   ],
+   "labels": [
+    "Fol. 001ar",
+    "Fol. 008r",
+    "Fol. 023r",
+    "Fol. 035r",
+    "Fol. 047r",
+    "Fol. 062r",
+    "Fol. 074r",
+    "Fol. 089r",
+    "Fol. 104r",
+    "Fol. 116r"
+   ],
+   "canvases": 250,
+   "slug": "ms-20261214-9f86",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990034528500205171": {
+   "recordid": "990034528500205171",
+   "title": "אגרות, שטרות ופיוטים מהעיר צפרו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990034528500205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL135061298",
+    "https://iiif.nli.org.il/IIIFv21/FL135061316",
+    "https://iiif.nli.org.il/IIIFv21/FL135061340",
+    "https://iiif.nli.org.il/IIIFv21/FL135061358",
+    "https://iiif.nli.org.il/IIIFv21/FL135061388",
+    "https://iiif.nli.org.il/IIIFv21/FL135061412",
+    "https://iiif.nli.org.il/IIIFv21/FL135061436",
+    "https://iiif.nli.org.il/IIIFv21/FL135061466",
+    "https://iiif.nli.org.il/IIIFv21/FL135061502",
+    "https://iiif.nli.org.il/IIIFv21/FL135061720"
+   ],
+   "labels": [
+    "Fol. 004r",
+    "Fol. 013r",
+    "Fol. 025r",
+    "Fol. 034r",
+    "Fol. 049v",
+    "Fol. 061v",
+    "Fol. 082v",
+    "Fol. 097v",
+    "Fol. 115v",
+    "Fol. 139v"
+   ],
+   "canvases": 264,
+   "slug": "ms-20261214-0f65",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "990036872670205171": {
+   "recordid": "990036872670205171",
+   "title": "כתובה. צפרו, מרוקו. תרכ\"ז.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990036872670205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Yale University Library, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1866,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "990040737900205171": {
+   "recordid": "990040737900205171",
+   "title": "כתובה. צפרו, מרוקו. תרפ\"ג.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990040737900205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1923,
+   "status": "left",
+   "why": "רק 4 עמודים (צריך 10)"
+  },
+  "997009120990105171": {
+   "recordid": "997009120990105171",
+   "title": "תאור השטפון בעיר צפרו 1950.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997009120990105171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1950,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL212216626",
+    "https://iiif.nli.org.il/IIIFv21/FL212216630",
+    "https://iiif.nli.org.il/IIIFv21/FL212216651",
+    "https://iiif.nli.org.il/IIIFv21/FL212216660",
+    "https://iiif.nli.org.il/IIIFv21/FL212216664",
+    "https://iiif.nli.org.il/IIIFv21/FL212216669",
+    "https://iiif.nli.org.il/IIIFv21/FL212216670",
+    "https://iiif.nli.org.il/IIIFv21/FL212216672",
+    "https://iiif.nli.org.il/IIIFv21/FL212216675",
+    "https://iiif.nli.org.il/IIIFv21/FL212216677"
+   ],
+   "labels": [
+    "Fol. 001",
+    "Fol. 002",
+    "Fol. 001",
+    "Leaf 002",
+    "Leaf 003",
+    "Leaf 005",
+    "Leaf 006",
+    "Leaf 007",
+    "Leaf 009",
+    "Leaf 010"
+   ],
+   "canvases": 17,
+   "slug": "ms-20261214-b4cb",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "997009877364705171": {
+   "recordid": "997009877364705171",
+   "title": "כתובה. צפרו, מרוקו. תע\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997009877364705171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1714,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL285928316",
+    "https://iiif.nli.org.il/IIIFv21/FL285928319",
+    "https://iiif.nli.org.il/IIIFv21/FL285928321",
+    "https://iiif.nli.org.il/IIIFv21/FL285928324",
+    "https://iiif.nli.org.il/IIIFv21/FL285928327",
+    "https://iiif.nli.org.il/IIIFv21/FL285928329",
+    "https://iiif.nli.org.il/IIIFv21/FL285928334",
+    "https://iiif.nli.org.il/IIIFv21/FL285928337",
+    "https://iiif.nli.org.il/IIIFv21/FL285928339",
+    "https://iiif.nli.org.il/IIIFv21/FL285928344"
+   ],
+   "labels": [
+    "Leaf 002",
+    "Leaf 005",
+    "Leaf 007",
+    "Leaf 010",
+    "Leaf 013",
+    "Leaf 015",
+    "Leaf 020",
+    "Leaf 023",
+    "Leaf 025",
+    "Description 001"
+   ],
+   "canvases": 33,
+   "slug": "ms-20261214-bb6e",
+   "writer": {
+    "writer": null,
+    "sure": false,
+    "why": "הקטלוג לא אומר מי כתב",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "997013159398705171": {
+   "recordid": "997013159398705171",
+   "title": "גט. צפרו, מרוקו. תק\"י.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997013159398705171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Rare Book & Manuscript, Columbia University. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1749,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "997013400834205171": {
+   "recordid": "997013400834205171",
+   "title": "כתובה. צפרו, מרוקו. תשי\"ג.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997013400834205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/no-license-subject-to-copyright",
+   "attribution": "מאוסף הספרייה הלאומית",
+   "status": "left",
+   "why": "רישיון לא חופשי: no-license-subject-to-copyright"
+  },
+  "997013894123105171": {
+   "recordid": "997013894123105171",
+   "title": "כתובה. צפרו, מרוקו. תר\"ע.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997013894123105171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/no-license-subject-to-copyright",
+   "attribution": "Jack Djmal, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: no-license-subject-to-copyright"
+  },
+  "990034441680205171": {
+   "recordid": "990034441680205171",
+   "title": "חידה עשני אני הצעיר רמ\"א ס\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ARCHIVE_AL990034441680205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/no-license-subject-to-copyright",
+   "attribution": "מאוסף הספרייה הלאומית",
+   "status": "left",
+   "why": "רישיון לא חופשי: no-license-subject-to-copyright"
+  },
+  "990000408570205171": {
+   "recordid": "990000408570205171",
+   "title": "פנקסים : כוללים: רשימות על מלחמת העולם השניה, חשבונות, רשימת נולדים נימולים ונפטרים, רשימות ספרים, חלומות, רשימת תורמים מערי מרוקו השונות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000408570205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1937,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990000423680205171": {
+   "recordid": "990000423680205171",
+   "title": "פסקים ושו\"ת : קבץ פסקים ושו\"ת מאת חכמי רבאט ופאס שבמרוקו, מן השנים תס\"ג-תקס\"ז (1703-1807).",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000423680205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990001007720205171": {
+   "recordid": "990001007720205171",
+   "title": "קבץ בהלכה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001007720205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/no-license-subject-to-copyright",
+   "attribution": "Manfred and Anne Lehmann Foundation, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: no-license-subject-to-copyright"
+  },
+  "990003001570205171": {
+   "recordid": "990003001570205171",
+   "title": "כתובה. רבאט, מרוקו. תש\"ב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003001570205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1942,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003005170205171": {
+   "recordid": "990003005170205171",
+   "title": "כתובה. רבאט, מרוקו. תרס\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003005170205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1909,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003008170205171": {
+   "recordid": "990003008170205171",
+   "title": "כתובה. רבאט, מרוקו. תרכ\"ג.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003008170205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1863,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003010270205171": {
+   "recordid": "990003010270205171",
+   "title": "כתובה. רבאט, מרוקו. תש\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003010270205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1948,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003010280205171": {
+   "recordid": "990003010280205171",
+   "title": "כתובה. רבאט, מרוקו. תרנ\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003010280205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1893,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003013430205171": {
+   "recordid": "990003013430205171",
+   "title": "כתובה. רבאט, מרוקו. תש\"ז.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003013430205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1947,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003015190205171": {
+   "recordid": "990003015190205171",
+   "title": "כתובה. רבאט, מרוקו. תרע\"ז.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003015190205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1917,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003015210205171": {
+   "recordid": "990003015210205171",
+   "title": "כתובה. רבאט, מרוקו. תרפ\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003015210205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1921,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003015230205171": {
+   "recordid": "990003015230205171",
+   "title": "כתובה. רבאט, מרוקו. תרפ\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003015230205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": null,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003015240205171": {
+   "recordid": "990003015240205171",
+   "title": "כתובה. רבאט, מרוקו. תרצ\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003015240205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1930,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003015260205171": {
+   "recordid": "990003015260205171",
+   "title": "כתובה. רבאט, מרוקו. תש\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003015260205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1946,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003015300205171": {
+   "recordid": "990003015300205171",
+   "title": "כתובה. רבאט, מרוקו. תש\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003015300205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1948,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003018670205171": {
+   "recordid": "990003018670205171",
+   "title": "כתובה. רבאט, מרוקו. תרי\"ח.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018670205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003028380205171": {
+   "recordid": "990003028380205171",
+   "title": "כתובה. רבאט, מרוקו. תרפ\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003028380205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1923,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003031700205171": {
+   "recordid": "990003031700205171",
+   "title": "כתובה. רבאט, מרוקו. תש\"ז.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003031700205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1947,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990025621850205171": {
+   "recordid": "990025621850205171",
+   "title": "ספר מנורת המאור.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025621850205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990025808890205171": {
+   "recordid": "990025808890205171",
+   "title": "שאלות ותשובות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025808890205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990029144480205171": {
+   "recordid": "990029144480205171",
+   "title": "כתובה. רבאט, מרוקו. תרצ\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990029144480205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1939,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "990034225430205171": {
+   "recordid": "990034225430205171",
+   "title": "ספר חזה התנופה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990034225430205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Isaac Wallach, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990035136980205171": {
+   "recordid": "990035136980205171",
+   "title": "עט סופר.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990035136980205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990000600050205171": {
+   "recordid": "990000600050205171",
+   "title": "שאלות ותשובות מאת מסעוד כנפו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000600050205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף כתבי היד של אוניברסיטת בר-אילן, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990001026350205171": {
+   "recordid": "990001026350205171",
+   "title": "פרוש התורה למשה בן דניאל טולדנו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001026350205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990001029700205171": {
+   "recordid": "990001029700205171",
+   "title": "קובץ.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001029700205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990001136190205171": {
+   "recordid": "990001136190205171",
+   "title": "גפן פוריה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001136190205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Courtesy of the Library of the Jewish Theological Seminary, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990001299910205171": {
+   "recordid": "990001299910205171",
+   "title": "שערי אורה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001299910205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "Source: Bibliothèque Nationale de France, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990001323200205171": {
+   "recordid": "990001323200205171",
+   "title": "חדושי דיני שחיטה ובדיקה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001323200205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "Source: Bibliothèque Nationale de France, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990001354080205171": {
+   "recordid": "990001354080205171",
+   "title": "דרשות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001354080205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Rare Book & Manuscript, Columbia University. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990001858780205171": {
+   "recordid": "990001858780205171",
+   "title": "חדושים על התלמוד (כתובות ח-יא).",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001858780205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "From the collections of Leeds University Library, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990001861090205171": {
+   "recordid": "990001861090205171",
+   "title": "צלות פסח.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001861090205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "From the collections of Leeds University Library, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003012870205171": {
+   "recordid": "990003012870205171",
+   "title": "כתובה. סלא, מרוקו. תרנ\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003012870205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "These manuscripts are from the Gross Family Collection, Tel Aviv, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003015120205171": {
+   "recordid": "990003015120205171",
+   "title": "כתובה. סלא, מרוקו. תרפ\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003015120205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1929,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003015130205171": {
+   "recordid": "990003015130205171",
+   "title": "כתובה. סלא, מרוקו. תרצ\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003015130205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1931,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003015140205171": {
+   "recordid": "990003015140205171",
+   "title": "כתובה. סלא, מרוקו. תרצ\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003015140205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1936,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003015150205171": {
+   "recordid": "990003015150205171",
+   "title": "כתובה. סלא, מרוקו. תש\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003015150205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1941,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003015220205171": {
+   "recordid": "990003015220205171",
+   "title": "כתובה. סלא, מרוקו. תרפ\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003015220205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1929,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003015270205171": {
+   "recordid": "990003015270205171",
+   "title": "כתובה. סלא, מרוקו. תש\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003015270205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1946,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990025774420205171": {
+   "recordid": "990025774420205171",
+   "title": "כתובים (שלש מגלות).",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025774420205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990025827140205171": {
+   "recordid": "990025827140205171",
+   "title": "תקנות מגורשי קשטיליה בפאס.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025827140205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1718,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990025845130205171": {
+   "recordid": "990025845130205171",
+   "title": "דרושים (לקוטים).",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025845130205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990034882090205171": {
+   "recordid": "990034882090205171",
+   "title": "צלות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990034882090205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990039072270205171": {
+   "recordid": "990039072270205171",
+   "title": "כתובה. סלא, מרוקו. תש\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990039072270205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1945,
+   "status": "left",
+   "why": "רק 6 עמודים (צריך 10)"
+  },
+  "997009302888905171": {
+   "recordid": "997009302888905171",
+   "title": "צלות הפסח.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997009302888905171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "997011287584505171": {
+   "recordid": "997011287584505171",
+   "title": "צלות לילת חג המצות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011287584505171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "From the collections of: THE BRITISH LIBRARY, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "997014366699705171": {
+   "recordid": "997014366699705171",
+   "title": "שאלה ותשובה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997014366699705171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "997014602977005171": {
+   "recordid": "997014602977005171",
+   "title": "אגרות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997014602977005171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990000408610205171": {
+   "recordid": "990000408610205171",
+   "title": "שאלות ותשובות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000408610205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990001329750205171": {
+   "recordid": "990001329750205171",
+   "title": "מנהגי שחיטה וטרפות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001329750205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Michael Krupp, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990003005880205171": {
+   "recordid": "990003005880205171",
+   "title": "כתובה. דבדו, מרוקו. תרפ\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003005880205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1924,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003008250205171": {
+   "recordid": "990003008250205171",
+   "title": "כתובה. תאורירת, מרוקו. תר\"ף.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003008250205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1920,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003008560205171": {
+   "recordid": "990003008560205171",
+   "title": "כתובה. דבדו, מרוקו. תרצ\"ב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003008560205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1932,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "990003008580205171": {
+   "recordid": "990003008580205171",
+   "title": "כתובה. דבדו, מרוקו. תרמ\"ז.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003008580205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1887,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "990003008590205171": {
+   "recordid": "990003008590205171",
+   "title": "כתובה. דבדו, מרוקו. תרס\"ג.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003008590205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1903,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003008600205171": {
+   "recordid": "990003008600205171",
+   "title": "כתובה. דבדו, מרוקו. תרי\"ג.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003008600205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1853,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003008610205171": {
+   "recordid": "990003008610205171",
+   "title": "כתובה. דבדו, מרוקו. תרס\"ה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003008610205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1904,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003008620205171": {
+   "recordid": "990003008620205171",
+   "title": "כתובה. דבדו, מרוקו. תרס\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003008620205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1901,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003008640205171": {
+   "recordid": "990003008640205171",
+   "title": "כתובה. דבדו, מרוקו. תרנ\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003008640205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1893,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003008650205171": {
+   "recordid": "990003008650205171",
+   "title": "כתובה. דבדו, מרוקו. תר\"ב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003008650205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1841,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003008660205171": {
+   "recordid": "990003008660205171",
+   "title": "כתובה. דבדו, מרוקו. תרס\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003008660205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1909,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "990025240130205171": {
+   "recordid": "990025240130205171",
+   "title": "הלכות שחיטה וטרפות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025240130205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990025620070205171": {
+   "recordid": "990025620070205171",
+   "title": "קבץ נוסחי ועניני שטרות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025620070205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990025620380205171": {
+   "recordid": "990025620380205171",
+   "title": "דרושים מלוקטים.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025620380205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990025701450205171": {
+   "recordid": "990025701450205171",
+   "title": "הלכות שחיטות וטרפות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025701450205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990036175230205171": {
+   "recordid": "990036175230205171",
+   "title": "נוסחי שטרות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990036175230205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990037933990205171": {
+   "recordid": "990037933990205171",
+   "title": "קינות וקצות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990037933990205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Michael Krupp, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990040514650205171": {
+   "recordid": "990040514650205171",
+   "title": "כתובה. דבדו, מרוקו. תרס\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990040514650205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1900,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "990040514900205171": {
+   "recordid": "990040514900205171",
+   "title": "כתובה. דבדו, מרוקו. תרנ\"ט.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990040514900205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1898,
+   "status": "left",
+   "why": "רק 3 עמודים (צריך 10)"
+  },
+  "990040515620205171": {
+   "recordid": "990040515620205171",
+   "title": "כתובה. דבדו, מרוקו. תרנ\"ז.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990040515620205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1896,
+   "status": "left",
+   "why": "רק 4 עמודים (צריך 10)"
+  },
+  "990040515670205171": {
+   "recordid": "990040515670205171",
+   "title": "כתובה. דבדו, מרוקו. תרנ\"ה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990040515670205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1895,
+   "status": "left",
+   "why": "רק 3 עמודים (צריך 10)"
+  },
+  "990040515890205171": {
+   "recordid": "990040515890205171",
+   "title": "כתובה. דבדו, מרוקו. תרצ\"ג.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990040515890205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1932,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "997010744026005171": {
+   "recordid": "997010744026005171",
+   "title": "כתובה. דבדו, מרוקו. תרפ\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997010744026005171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/no-license-subject-to-copyright",
+   "attribution": "מאוסף הספרייה הלאומית",
+   "status": "left",
+   "why": "רישיון לא חופשי: no-license-subject-to-copyright"
+  },
+  "990003009710205171": {
+   "recordid": "990003009710205171",
+   "title": "כתובה. טרודאנט, מרוקו. תקל\"ב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003009710205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1771,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003018220205171": {
+   "recordid": "990003018220205171",
+   "title": "כתובה. טרודאנט, מרוקו. תקפ\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018220205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018320205171": {
+   "recordid": "990003018320205171",
+   "title": "כתובה. טרודאנט, מרוקו. תקע\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018320205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990000439380205171": {
+   "recordid": "990000439380205171",
+   "title": "סדר העבודה : סדר העבודה ליום הכפורים כמנהג העיר טנג'יר.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000439380205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1890,
+   "status": "left",
+   "why": "לא צילום צבעוני (גוון 0.0)"
+  },
+  "990000701210205171": {
+   "recordid": "990000701210205171",
+   "title": "מגלות לימי פורים מיוחדים בעיר טנג'יר.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000701210205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The YIVO Institute for Jewish Research, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1800,
+   "status": "left",
+   "why": "רק 6 עמודים (צריך 10)"
+  },
+  "990001003170205171": {
+   "recordid": "990001003170205171",
+   "title": "פנקס מוהל מן השנים תרס\"ז-תר\"ץ.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990001003170205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003001940205171": {
+   "recordid": "990003001940205171",
+   "title": "כתובה. טנג'יר, מרוקו. תר\"ן.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003001940205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1890,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003004880205171": {
+   "recordid": "990003004880205171",
+   "title": "כתובה. טנג'יר, מרוקו. תרפ\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003004880205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1926,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003013070205171": {
+   "recordid": "990003013070205171",
+   "title": "כתובה. טנג'יר, מרוקו. תרע\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003013070205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "These manuscripts are from the Gross Family Collection, Tel Aviv, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018230205171": {
+   "recordid": "990003018230205171",
+   "title": "כתובה. טנג'יר, מרוקו. תר\"ם.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018230205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018550205171": {
+   "recordid": "990003018550205171",
+   "title": "כתובה. טנג'יר, מרוקו. תרע\"ד.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018550205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1914,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990003018700205171": {
+   "recordid": "990003018700205171",
+   "title": "כתובה. טנג'יר, מרוקו. תר\"ן.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018700205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018710205171": {
+   "recordid": "990003018710205171",
+   "title": "כתובה. טנג'יר, מרוקו. תש\"ב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018710205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018720205171": {
+   "recordid": "990003018720205171",
+   "title": "כתובה. טנג'יר, מרוקו. תשי\"ב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018720205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003018850205171": {
+   "recordid": "990003018850205171",
+   "title": "כתובה. טנג'יר, מרוקו. תרפ\"ב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003018850205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "This manuscript courtesy of the Paul Dahan Collection, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "990003024680205171": {
+   "recordid": "990003024680205171",
+   "title": "כתובה. טנג'יר, מרוקו. תרע\"ז.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990003024680205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1917,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990032554090205171": {
+   "recordid": "990032554090205171",
+   "title": "כתובה. טנג'יר, מרוקו. תרע\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990032554090205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1916,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990032554560205171": {
+   "recordid": "990032554560205171",
+   "title": "כתובה. טנג'יר, מרוקו. תרס\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990032554560205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "year": 1901,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990036872130205171": {
+   "recordid": "990036872130205171",
+   "title": "כתובה. טנג'יר, מרוקו. תרנ\"ב.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990036872130205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Yale University Library, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1892,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "990036872220205171": {
+   "recordid": "990036872220205171",
+   "title": "כתובה. טנג'יר, מרוקו. תרנ\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990036872220205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "Yale University Library, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1896,
+   "status": "left",
+   "why": "רק 1 עמודים (צריך 10)"
+  },
+  "990038722500205171": {
+   "recordid": "990038722500205171",
+   "title": "כתובה. טנג'יר, מרוקו. תרכ\"א.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990038722500205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-non-commercial-use",
+   "attribution": "From the collections of The Beth Tzedec Reuben & Helene Dennis Museum,Toronto, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "רישיון לא חופשי: public-domain-non-commercial-use"
+  },
+  "997009840839305171": {
+   "recordid": "997009840839305171",
+   "title": "קבץ חבורים שונים.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997009840839305171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "אוסף ויקטור קלגסבלד זל, ירושלים, פרויקט כתיב, הספרייה הלאומית",
+   "year": 1700,
+   "status": "uploaded",
+   "pages": [
+    "https://iiif.nli.org.il/IIIFv21/FL187915497",
+    "https://iiif.nli.org.il/IIIFv21/FL187915522",
+    "https://iiif.nli.org.il/IIIFv21/FL187915552",
+    "https://iiif.nli.org.il/IIIFv21/FL187915582",
+    "https://iiif.nli.org.il/IIIFv21/FL187915612",
+    "https://iiif.nli.org.il/IIIFv21/FL187915636",
+    "https://iiif.nli.org.il/IIIFv21/FL187915669",
+    "https://iiif.nli.org.il/IIIFv21/FL187915693",
+    "https://iiif.nli.org.il/IIIFv21/FL187915734",
+    "https://iiif.nli.org.il/IIIFv21/FL187915760"
+   ],
+   "labels": [
+    "Leaf 001",
+    "Leaf 025",
+    "Leaf 068",
+    "Leaf 095",
+    "Leaf 124",
+    "Leaf 147",
+    "Leaf 176",
+    "Leaf 199",
+    "Leaf 226",
+    "Description 011"
+   ],
+   "canvases": 256,
+   "slug": "ms-20261214-0015",
+   "writer": {
+    "writer": "שלמה אבן צור",
+    "sure": true,
+    "why": "מעתיק/סופר בקטלוג",
+    "author": null
+   },
+   "uploaded": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  "997011097841805171": {
+   "recordid": "997011097841805171",
+   "title": "כתובה. טנג'יר, מרוקו. תרמ\"ו.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997011097841805171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "From the collections of: THE BRITISH LIBRARY, The National Library of Israel. \"Ktiv\" Project, The National Library of Israel.",
+   "year": 1886,
+   "status": "left",
+   "why": "רק 2 עמודים (צריך 10)"
+  },
+  "997012366564705171": {
+   "recordid": "997012366564705171",
+   "title": "אוסף תעודות ואגרות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH997012366564705171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/no-license-subject-to-copyright",
+   "attribution": "מאוסף הספרייה הלאומית",
+   "status": "left",
+   "why": "רישיון לא חופשי: no-license-subject-to-copyright"
+  },
+  "990000437520205171": {
+   "recordid": "990000437520205171",
+   "title": "ברית מנוחה.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990000437520205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "The National Library of Israel. \"Ktiv\" Project מאוסף הספרייה הלאומית. פרוייקט \"כתיב\"",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
+  },
+  "990025589690205171": {
+   "recordid": "990025589690205171",
+   "title": "קובץ בספרות.",
+   "url": "https://www.nli.org.il/en/manuscripts/NNL_ALEPH990025589690205171",
+   "license": "https://www.nli.org.il/contenteditors/pages-for-terms-of-use/public-domain-free-use",
+   "attribution": "מאוסף הספרייה הלאומית, \"Ktiv\" Project, The National Library of Israel.",
+   "status": "left",
+   "why": "לא מזוהה כמרוקאי במטא-דאטה"
   }
  }
 }
