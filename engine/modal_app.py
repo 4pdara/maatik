@@ -309,6 +309,11 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
             if _page_is_untouched(current):
                 new = pj.from_kraken_alto((pages / alto_name).read_text(encoding="utf-8"),
                                           img.name, model_version)
+                if SPLIT_COLUMNS_ON_RECOGNIZE:
+                    try:
+                        summary["columns"] = _split_columns_into(new, img, weights, model_version)
+                    except Exception as e:  # noqa: BLE001 - the page as found is fine; note and go on
+                        summary["columns"] = {"error": str(e)[:300]}
                 if SIDEWAYS_ON_RECOGNIZE:
                     try:
                         summary["sideways"] = _read_sideways_into(new, img, weights, model_version)
@@ -494,6 +499,52 @@ def reread_line(slug: str, page: int, line_id: str, box: list, revision: int,
 # reread_cut_lines: a cut outline more than this many times the drawn one is not used (13.12.2026:
 # on 15 real hand-added lines the cut was 0.17-1.23 of the drawn area, and one was 14x).
 CUT_MAX_GROWTH = 2.5
+
+
+# A line the line finder took across the gap between two columns (a line of each column read
+# as one) is cut at the gap right after reading, each piece cut around its own writing as the
+# line finder cuts and read again, and the page put in column order: what "split them all" does
+# in the editor, by the same rules, without waiting for the proofreader (the owner, 14.12.2026).
+SPLIT_COLUMNS_ON_RECOGNIZE = True
+
+
+def _split_columns_into(page: dict, image: Path, weights: Path, model_version: str) -> dict:
+    """Split the lines across the columns of a freshly read page, in place (columns.split_across),
+    then outline and read the pieces (as reread_cut_lines does for the editor's split)."""
+    import tempfile
+
+    from maatik_engine import columns
+    from maatik_engine import pagejson as pj
+    from maatik_engine.recognize import outlines_from_baselines, reread_lines
+
+    before = {l["id"] for l in page["lines"]}
+    n = columns.split_across(page)
+    if not n:
+        return {"split": 0}
+    ids = [l["id"] for l in page["lines"] if l["id"] not in before]
+    at = {l["id"]: i for i, l in enumerate(page["lines"])}
+    W, H = page["image"]["width"], page["image"]["height"]
+    want = set(ids)
+    baselines = [pj.reading_baseline(page["lines"][at[i]]["baseline"]) for i in ids]
+    others = [l["baseline"] for l in page["lines"] if l["id"] not in want and len(l.get("baseline") or []) >= 2]
+    uncut = 0
+    for line_id, bl, outline in zip(ids, baselines, outlines_from_baselines(image, baselines, others)):
+        line = page["lines"][at[line_id]]
+        try:
+            geo = pj.baseline_geometry(line, bl, outline, W, H)
+        except ValueError:
+            uncut += 1
+            continue
+        cut = _poly_area(line.get("boundary") or [])
+        if cut > 0 and _poly_area(geo.get("boundary") or []) > CUT_MAX_GROWTH * cut:
+            uncut += 1
+            continue
+        page["lines"][at[line_id]] = dict(line, **geo)
+    with tempfile.TemporaryDirectory() as tmp:
+        words = reread_lines(page, ids, image, weights, Path(tmp), threads=int(WORKER_CPU))
+    for line_id in ids:
+        page["lines"][at[line_id]] = pj.apply_reread(page["lines"][at[line_id]], words[line_id], model_version)
+    return {"split": n, "pieces": len(ids), "uncut": uncut}
 
 
 def _poly_area(pts: list) -> float:

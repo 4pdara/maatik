@@ -106,6 +106,11 @@ def _wide_spaces(l: dict) -> list[float]:
 
 
 def partial_gap(lines: list[dict], page_width: int) -> float | None:
+    band = partial_band(lines, page_width)
+    return band[0] if band else None
+
+
+def partial_band(lines: list[dict], page_width: int) -> tuple[float, float, float] | None:
     """Two columns on part of a page only (Birdugo p. 26): rows where the engine found the
     columns apart (one at least) and lines with a wide space at the same x, in a block of three
     rows or more one under the other (none more than two and a half lines from the next): a
@@ -148,7 +153,8 @@ def partial_gap(lines: list[dict], page_width: int) -> float | None:
     if not best:
         return None
     xs = sorted(n[0] for n in best)
-    return xs[len(xs) // 2]
+    # (x of the gap, and the rows it covers: one line spacing above and below the block).
+    return xs[len(xs) // 2], best[0][1] - spacing, best[-1][1] + spacing
 
 
 def across(lines: list[dict], X: float) -> list[str]:
@@ -262,20 +268,44 @@ def split_line(l: dict, X: float) -> tuple[dict, dict] | None:
     return piece(right_base, R, rw, l["order"]), piece(left_base, L, lw, l["order"] + 0.5)
 
 
+def column_gaps(lines: list[dict], page_width: int) -> list[tuple[float, list[str]]]:
+    """For each page of the scan (two pages side by side are each looked at alone), the gap
+    between its columns and the lines that run across it, by the editor's rules
+    (geometry.ts columnGaps): a page of two columns, or a block of rows in two columns on part of
+    a page, and only lines whose rows nearby show the gap too (backed_across)."""
+    from .layout import pages_of_scan
+
+    out = []
+    for half in pages_of_scan(lines):
+        x = gutter(half, page_width)
+        if x is not None:
+            out.append((x, backed_across(half, x, across(half, x))))
+            continue
+        part = partial_band(half, page_width)
+        if not part:
+            continue
+        x, y0, y1 = part
+        band = [l for l in half if l.get("baseline") and y0 <= _base_y(l) <= y1]
+        out.append((x, backed_across(half, x, across(band, x))))
+    return out
+
+
 def split_across(page: dict) -> int:
     """Cut every line that runs across the gap between the columns, in place, and put the page
     in reading order (right column, then left). Only on lines nobody worked on (pending, the
-    engine's own reading). Returns how many lines were cut."""
+    engine's own reading). Returns how many lines were cut. The same lines the editor offers to
+    split (column_gaps), so a page read here looks as if the proofreader pressed "split them
+    all" (the owner, 14.12.2026: the engine splits them by itself, not waiting for a person)."""
     from .layout import reading_order
 
     lines = page.get("lines", [])
-    X = gutter(lines, page["image"]["width"])
-    if X is None:
+    gap_of = {i: x for x, ids in column_gaps(lines, page["image"]["width"]) for i in ids}
+    if not gap_of:
         return 0
-    ids = set(across(lines, X))
     out, n = [], 0
     for l in lines:
-        pieces = (split_line(l, X) if l["id"] in ids and l.get("status") == "pending" and l.get("source") == "engine"
+        X = gap_of.get(l["id"])
+        pieces = (split_line(l, X) if X is not None and l.get("status") == "pending" and l.get("source") == "engine"
                   and (l.get("text") or "") == (l.get("engine_text") or "") else None)
         if pieces:
             out += pieces
