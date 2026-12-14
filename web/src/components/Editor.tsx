@@ -390,6 +390,12 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const placementOff = suspectIds.length >= PAGE_OFF_LINES && suspectIds.length >= PAGE_OFF_SHARE * mainCount;
   // A line whose text looks like another line's is never offered as "likely right".
   const likelyIds = useMemo(() => lines.filter((l) => l.likely && l.status !== "approved" && l.text.trim() && !suspectPlacement(l)).map((l) => l.id), [lines]);
+  // Lines the model is sure of (the owner, 14.12.2026): still as the engine read them, the doubt
+  // check ran on them (its score weighs the lexicon, BEREL and a second model) and marked no word.
+  // Never approved by themselves: they are only chosen, for a look and one approval (Ctrl+Z undoes).
+  const sureIds = useMemo(() => lines.filter((l) => l.status !== "approved" && l.source === "engine" && !OUTSIDE_TEXT.includes(l.region)
+    && l.text.trim() && l.text === l.engine_text && !l.unplaced && !suspectPlacement(l)
+    && !!page?.doubt && l.id in page.doubt && page.doubt[l.id].length === 0).map((l) => l.id), [lines, page?.doubt]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const lastPicked = useRef<string | null>(null);
   function togglePick(id: string, range: boolean) {
@@ -407,6 +413,11 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     lastPicked.current = id;
   }
   function stopPicking() { setPicking(false); setPicked(new Set()); lastPicked.current = null; }
+  /** Choose lines to approve together: the list of lines shows the ticks, so the page view opens. */
+  function startPicking(ids: string[]) {
+    if (mode !== "side") switchMode("side");
+    setPicking(true); setPicked(new Set(ids));
+  }
   function approvePicked() {
     const ok = lines.map((l) => (picked.has(l.id) && l.status !== "approved" && l.text.trim()
       ? { ...l, text: l.text.replace(/\s+/g, " ").trim(), status: "approved" as const } : l));
@@ -1140,7 +1151,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     { title: "העמוד", tools: [
       { id: "all", label: "אשר את כל העמוד", icon: <CheckCheck {...T} />, onClick: () => setConfirmPage(true), disabled: pending.length === 0, badge: pending.length,
         hint: "מאשר בבת אחת את כל השורות שעוד לא אושרו בעמוד (אחרי אישור נוסף)." },
-      { id: "pick", label: "בחר שורות ואשר", icon: <ListChecks {...T} />, onClick: () => { setPicking(true); setPicked(new Set(likelyIds)); }, disabled: pending.length === 0,
+      { id: "sure", label: "השורות שהמודל בטוח בהן", icon: <ListChecks {...T} />, onClick: () => { startPicking(sureIds); }, disabled: sureIds.length === 0, badge: sureIds.length,
+        hint: "בוחר את השורות שהמנוע קרא בלי אף מילה מסופקת (הבדיקה כוללת את המילון), לעיון ולאישור בבת אחת. Ctrl+Z מבטל." },
+      { id: "pick", label: "בחר שורות ואשר", icon: <ListChecks {...T} />, onClick: () => { startPicking(likelyIds); }, disabled: pending.length === 0,
         hint: "מסמנים כמה שורות ומאשרים אותן יחד. השורות ש\"כנראה נכונות\" כבר מסומנות." },
       ...(manuscript.has_transcription ? [{ id: "realign", label: "שבץ את התעתוק מחדש", icon: <ListOrdered {...T} />, onClick: () => setRealignAsk(true),
         hint: "מחלק מחדש את קובץ התעתוק בין השורות של העמוד, לפי מה שהמנוע קרא." }] : []),
@@ -1436,9 +1449,11 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
               <MoreMenu title="כלי העמוד" items={[
                 { label: pendingDoubt > 0 ? `למילה המסופקת הבאה (${pendingDoubt} שורות)` : "למילה המסופקת הבאה", icon: <SkipBack {...ICON} />, onClick: nextDoubt, disabled: pendingDoubt === 0, hint: "Alt+3" },
                 { label: `אשר את כל העמוד (${pending.length} שורות)`, icon: <CheckCheck {...ICON} />, onClick: () => setConfirmPage(true), disabled: pending.length === 0 },
-                { label: "בחר שורות ואשר אותן יחד", icon: <ListChecks {...ICON} />, onClick: () => { setPicking(true); setPicked(new Set()); }, disabled: pending.length === 0 },
+                { label: "בחר שורות ואשר אותן יחד", icon: <ListChecks {...ICON} />, onClick: () => { startPicking([]); }, disabled: pending.length === 0 },
+                ...(sureIds.length ? [{ label: `בחר את השורות שהמודל בטוח בהן (${sureIds.length})`, icon: <ListChecks {...ICON} />,
+                  onClick: () => { startPicking(sureIds); }, hint: "בלי אף מילה מסופקת. נבחרות לעיון ולאישור יחד" }] : []),
                 ...(likelyIds.length ? [{ label: `בחר את השורות ש"כנראה נכונות" (${likelyIds.length})`, icon: <ListChecks {...ICON} />,
-                  onClick: () => { setPicking(true); setPicked(new Set(likelyIds)); }, hint: "שורות מהתעתוק שנמצאות בין שתי שורות ודאיות" }] : []),
+                  onClick: () => { startPicking(likelyIds); }, hint: "שורות מהתעתוק שנמצאות בין שתי שורות ודאיות" }] : []),
                 "sep",
                 ...(isAdmin ? [{ label: "בדיקת AI לעמוד: טבלת תיקונים", icon: <ScanSearch {...ICON} />, onClick: () => setReviewOpen(true),
                   hint: "Claude בודק כל שורה מול הסריקה; תיקונים ברורים נכנסים, השאר הצעות לאישור" }] : []),
@@ -1486,6 +1501,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 <span className="font-medium">נבחרו <span className="num">{picked.size}</span> שורות</span>
                 <span className="eyebrow">לחיצה מסמנת שורה. Shift ולחיצה מסמנים את כל השורות שביניהן.</span>
                 <span className="flex-1" />
+                {sureIds.length > 0 && <button className="btn" onClick={() => setPicked(new Set(sureIds))}>בחר את הבטוחות · <span className="num">{sureIds.length}</span></button>}
                 {likelyIds.length > 0 && <button className="btn" onClick={() => setPicked(new Set(likelyIds))}>בחר את "כנראה נכון" · <span className="num">{likelyIds.length}</span></button>}
                 <button className="btn" onClick={() => setPicked(new Set(lines.filter((l) => l.status !== "approved" && l.text.trim()).map((l) => l.id)))}>בחר את כל הממתינות</button>
                 <button className="btn btn-primary" onClick={approvePicked} disabled={picked.size === 0}><CheckCheck {...ICON} /> אשר <span className="num">{picked.size}</span> שורות</button>
