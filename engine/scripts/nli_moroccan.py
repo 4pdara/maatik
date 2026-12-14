@@ -272,6 +272,14 @@ def check(r: dict) -> dict:
     meta = json.dumps(j.get("metadata"), ensure_ascii=False) + item["title"]
     if not any(m in meta for m in MOROCCO):
         return {**item, "status": "left", "why": "לא מזוהה כמרוקאי במטא-דאטה"}
+    # Only later authorities, 1700 on (CLAUDE.md: the Middle Ages are out of scope).
+    try:
+        yr, ytext = year_of(marc(rid))
+    except Exception:  # noqa: BLE001
+        yr, ytext = None, ""
+    item["year"] = yr
+    if yr is not None and yr < 1700:
+        return {**item, "status": "left", "why": f"לפני 1700 ({ytext or yr})"}
     canv = (j.get("sequences") or [{}])[0].get("canvases", [])
     pages = [(c.get("label") or "", c["images"][0]["resource"]["service"]["@id"]) for c in canv
              if c.get("images") and not SKIP_LABEL.search(str(c.get("label") or ""))]
@@ -342,6 +350,17 @@ def run() -> None:
     led = load_ledger()
     deadline = time.time() + float(os.environ.get("NLI_SECONDS", "19800"))
     try:
+        # Items taken before the date check (14.12.2026): look up their year once.
+        for item in led["items"].values():
+            if item["status"] in ("taken", "uploaded") and "year" not in item:
+                try:
+                    item["year"], ytext = year_of(marc(item["recordid"]))
+                except Exception:  # noqa: BLE001
+                    item["year"], ytext = None, ""
+                if item["year"] is not None and item["year"] < 1700:
+                    item["status"], item["why"] = "left", f"לפני 1700 ({ytext or item['year']}); הועלה לפני הבדיקה ({item.get('slug')}), לבעל השירות: למחוק מהאתר"
+                    print("pre-1700", item["recordid"], item.get("slug"), ytext)
+        save_ledger(led)
         # First finish uploads that were cut off.
         for item in led["items"].values():
             if item["status"] == "taken" and time.time() < deadline:
@@ -376,7 +395,7 @@ AUTOGRAPH = re.compile(r"אוטוגרף|autograph|holograph|בכתב יד המח
 
 def marc_fields(xml: str) -> list[tuple[str, dict]]:
     out = []
-    for tag, body in re.findall(r'<datafield tag="(\d{3})"[^>]*>(.*?)</datafield>', xml, re.S):
+    for tag, body in re.findall(r'<datafield[^>]*\btag="(\d{3})"[^>]*>(.*?)</datafield>', xml, re.S):
         subs = {}
         for code, v in re.findall(r'<subfield code="(.)">(.*?)</subfield>', body, re.S):
             subs.setdefault(code, []).append(re.sub(r"\s+", " ", v).strip())
@@ -392,6 +411,17 @@ def name_of(subs: dict) -> str:
         n = f"{first} {last}".strip()
     d = " ".join(subs.get("d", [])).strip(" ,.")
     return f"{n} ({d})" if d else n
+
+
+def year_of(xml: str) -> tuple[int | None, str]:
+    """The earliest year the catalog gives (008 positions 7-10, "14uu" -> 1400), and its text."""
+    m = re.search(r'<controlfield tag="008">(.{40})', xml)
+    c260 = next((" ".join(s.get("c", [])) for t, s in marc_fields(xml) if t in ("260", "264") and s.get("c")), "")
+    if m:
+        d = m.group(1)[7:11]
+        if re.fullmatch(r"[0-9u]{4}", d) and d[:2].isdigit():
+            return int(d.replace("u", "0")), c260 or d
+    return None, c260
 
 
 def writer_from_marc(xml: str) -> dict:
@@ -428,9 +458,14 @@ def writers() -> None:
             rows.append({"slug": m["slug"], "name": d.get("name"), "recordid": None, "writer": d.get("writer"), "sure": False,
                          "why": "לא מהספרייה הלאומית (אין מזהה)" if not d.get("writer") else "כבר מולא באתר"})
             continue
-        w = writer_from_marc(marc(rid.group(1)))
+        xml = marc(rid.group(1))
+        w = writer_from_marc(xml)
+        yr, ytext = year_of(xml)
         row = {"slug": m["slug"], "name": d.get("name"), "recordid": rid.group(1), **w}
-        if w["sure"] and not d.get("writer"):
+        if yr is not None and yr < 1700:
+            row["why"] = f"לפני 1700 ({ytext or yr}): מחוץ לתחום, לא למלא " + row["why"]
+            row["sure"] = False
+        if row["sure"] and not d.get("writer"):
             r = s.put(f"{base}/v1/manuscripts/{m['slug']}/meta", json={"writer": w["writer"]}, timeout=120)
             row["set"] = r.status_code
         elif d.get("writer"):
