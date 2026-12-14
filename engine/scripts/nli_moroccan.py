@@ -85,5 +85,70 @@ def probe() -> None:
                     print("GET fail", str(e)[:200])
 
 
+def val(rec: dict, field: str) -> list[str]:
+    out = []
+    for x in rec.get("http://purl.org/dc/elements/1.1/" + field, []) or []:
+        out.append(x.get("@value") or x.get("@id") or "")
+    return out
+
+
+def marc(recid: str) -> str:
+    r = requests.get(f"https://iiif.nli.org.il/IIIFv21/marc/bib/{recid}", headers=UA, timeout=60)
+    r.raise_for_status()
+    return r.text
+
+
+def probe2() -> None:
+    """Which records are manuscripts proper, where the rights are, and whether the manifest opens."""
+    from collections import Counter
+    import re
+    seen, kinds, ids = 0, Counter(), Counter()
+    sample = []
+    for q in ("any,contains,מרוקו", "subject,contains,מרוקו", "any,contains,Morocco"):
+        for page in (1, 2):
+            try:
+                recs = search(q, page=page, size=50, material_type="manuscripts", availability_type="online_and_api_access")
+            except Exception as e:  # noqa: BLE001
+                print("FAIL", q, page, str(e)[:200]); continue
+            for r in recs:
+                seen += 1
+                kinds[tuple(val(r, "type"))] += 1
+                ids[r.get("@id", "").split("/")[4] if r.get("@id", "").count("/") > 4 else "?"] += 1
+                if "/manuscripts/" in r.get("@id", "") and len(sample) < 4:
+                    sample.append(r)
+    print("records", seen, "types", kinds.most_common(10), "paths", ids.most_common(10))
+    for r in sample:
+        rid = val(r, "recordid")[0]
+        print("\n=== ", r.get("@id"), val(r, "title")[:1], val(r, "language"), val(r, "date"), val(r, "rights"), val(r, "accessRights"))
+        try:
+            m = marc(rid)
+            for tag in ("540", "506", "542", "500", "651", "650", "260", "264", "245", "300", "533", "852"):
+                for f in re.findall(rf'<datafield tag="{tag}"[^>]*>(.*?)</datafield>', m, re.S):
+                    sub = " | ".join(re.sub(r"<[^>]+>", "", x).strip() for x in re.findall(r"<subfield[^>]*>.*?</subfield>", f, re.S))
+                    print(f"  {tag}: {sub[:240]}")
+        except Exception as e:  # noqa: BLE001
+            print("  marc fail", str(e)[:200])
+        for rel in val(r, "relation"):
+            if "manifest" in rel:
+                for u in (rel, rel + "?api_key=" + key()):
+                    try:
+                        g = requests.get(u, headers=UA, timeout=60)
+                        print("  manifest", g.status_code, g.headers.get("content-type"), len(g.content))
+                        if g.ok and "json" in (g.headers.get("content-type") or ""):
+                            j = g.json()
+                            seq = (j.get("sequences") or [{}])[0].get("canvases", [])
+                            print("   canvases", len(seq), "label", short(j.get("label"), 120), "license", short(j.get("license"), 200), "attribution", short(j.get("attribution"), 200))
+                            print("   metadata", short(j.get("metadata"), 900))
+                            if seq:
+                                c = seq[0]; img = c.get("images", [{}])[0].get("resource", {})
+                                print("   canvas0", c.get("width"), c.get("height"), short(img, 400))
+                            break
+                    except Exception as e:  # noqa: BLE001
+                        print("  manifest fail", str(e)[:200])
+        for d in val(r, "download")[:1]:
+            g = requests.head(d, headers=UA, timeout=60, allow_redirects=True)
+            print("  download HEAD", g.status_code, g.headers.get("content-type"), g.headers.get("content-length"))
+
+
 if __name__ == "__main__":
-    {"probe": probe}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
+    {"probe": probe, "probe2": probe2}[sys.argv[1] if len(sys.argv) > 1 else "probe"]()
