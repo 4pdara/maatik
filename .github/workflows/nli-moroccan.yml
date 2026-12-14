@@ -1,0 +1,28 @@
+name: nli-moroccan
+
+# Moroccan manuscripts from the National Library of Israel (engine/scripts/nli_moroccan.py).
+# The library refuses the Claude cloud, so this runs here. NLI_API_KEY is a repository secret.
+
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: "probe"
+        default: "probe"
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      NLI_API_KEY: ${{ secrets.NLI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install requests==2.32.5
+      - run: python engine/scripts/nli_moroccan.py ${{ inputs.step }}
