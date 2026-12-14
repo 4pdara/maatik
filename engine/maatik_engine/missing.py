@@ -48,6 +48,20 @@ def missing_lines(page: dict, gray, *, min_len: float = MIN_LEN, min_fill: float
         lo, hi = cells.get(l["id"], (0, W))
         block[y0:y1, max(0, int(lo)):min(W, int(hi))] = True
     free &= block
+    # As dark as the page's own writing: show-through from the back of the leaf is paler
+    # (14.12.2026: 3 of 8 false finds on 50 proofread pages), as in extend.py.
+    ink_all = ink_mask(gray)
+    own = np.concatenate([gray[max(0, int(min(p[1] for p in l["boundary"]))):int(max(p[1] for p in l["boundary"])),
+                               max(0, int(min(p[0] for p in l["boundary"]))):int(max(p[0] for p in l["boundary"]))][
+                              ink_all[max(0, int(min(p[1] for p in l["boundary"]))):int(max(p[1] for p in l["boundary"])),
+                                      max(0, int(min(p[0] for p in l["boundary"]))):int(max(p[0] for p in l["boundary"]))]]
+                          for l in main])
+    dark = float(np.percentile(own, 70)) if own.size else 255.0
+    free &= gray <= dark
+    # Not at the edge of the scan (a dark border, a shadow, the board of the binding).
+    m = max(4, int(0.02 * min(H, W)))
+    free[:m] = free[-m:] = False
+    free[:, :m] = free[:, -m:] = False
     # Join letters along the row (half a line height), not across rows.
     joined = ndimage.binary_closing(free, structure=np.ones((max(1, th // 6), max(3, th // 2)), dtype=bool))
     lab, n = ndimage.label(joined)
