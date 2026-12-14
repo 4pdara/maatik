@@ -608,6 +608,21 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const [sidewaysBusy, setSidewaysBusy] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+  // Who wrote this page (the owner, 14.12.2026: a file can hold several hands); the manuscript's
+  // writer applies when the page has none of its own.
+  const [pageWriters, setPageWriters] = useState<Record<string, string>>(manuscript.page_writers ?? {});
+  const [writerOpen, setWriterOpen] = useState(false);
+  const [writerDraft, setWriterDraft] = useState("");
+  const pageWriter = pageWriters[String(pageNo)] ?? null;
+  async function saveWriter(name: string) {
+    const r = await fetch(`/api/engine/v1/manuscripts/${slug}/meta`, { method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ page_writers: { [String(pageNo)]: name } }) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) { toast.show(typeof data.detail === "string" ? data.detail : "לא נשמר.", 6000); return; }
+    setPageWriters(data.page_writers ?? {});
+    setWriterOpen(false);
+    toast.show(name.trim() ? `כותב העמוד: ${name.trim()}.` : "לעמוד אין כותב משלו; חל הכותב של כתב היד.");
+  }
   const isAdmin = user?.role === "admin";
   async function readSidewaysNow() {
     if (sidewaysBusy) return;
@@ -1166,6 +1181,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     ] },
   ];
   const moreTools: Tool[] = [
+    { id: "writer", label: `כותב העמוד: ${pageWriter ?? manuscript.writer ?? "לא ידוע"}`, icon: <PenLine {...T} />,
+      onClick: () => { setWriterDraft(pageWriter ?? manuscript.writer ?? ""); setWriterOpen(true); },
+      hint: "מי כתב את העמוד הזה. כשבכתב היד יש כמה כותבים (אגרות, מסמכים), קובעים לכל עמוד. ממנו המודל לומד לזהות כותבים." },
     { id: "paste", label: "הדבק תעתוק לעמוד", icon: <ClipboardPaste {...T} />, onClick: () => setPasteOpen(true), hint: "מדביקים את התעתוק של העמוד הזה, והוא מתחלק בין השורות." },
     { id: "sideways", label: sidewaysBusy ? "קורא כתב לרוחב…" : "קרא כתב לרוחב", icon: <ScanLine {...T} />, onClick: readSidewaysNow, disabled: sidewaysBusy, hint: "כתב בשוליים שנכתב לאורך העמוד ונשאר ככתמים." },
     ...(twoColumns || gutter !== null ? [{ id: "cols", label: "סדר לפי הטורים", icon: <ListOrdered {...T} />, onClick: orderByColumns, hint: "מסדר את השורות: הטור הימני ואחריו השמאלי." }] : []),
@@ -1578,6 +1596,22 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         </Modal>
       )}
       {keysOpen && <KeysDialog onClose={() => { setKeysOpen(false); focusField(); }} />}
+      {writerOpen && (
+        <Modal title={`מי כתב את עמוד ${pageNo}?`} onClose={() => setWriterOpen(false)}>
+          <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); void saveWriter(writerDraft); }}>
+            <input className="field text-[18px]" autoFocus value={writerDraft} maxLength={200} onChange={(e) => setWriterDraft(e.target.value)}
+                   placeholder="למשל: ר' יוסף בירדוגו" aria-label="שם הכותב" />
+            <p className="eyebrow m-0">
+              {manuscript.writer ? `הכותב של כתב היד כולו: ${manuscript.writer}. ` : ""}כותב שונה לעמוד הזה נשמר רק לו. ריק: חל הכותב של כתב היד.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button className="btn btn-primary" type="submit">שמור</button>
+              {pageWriter && <button className="btn" type="button" onClick={() => void saveWriter("")}>הסר את הכותב של העמוד</button>}
+              <button className="btn btn-quiet" type="button" onClick={() => setWriterOpen(false)}>ביטול</button>
+            </div>
+          </form>
+        </Modal>
+      )}
       <Toast state={toast} />
     </div>
     </DoubtContext.Provider>

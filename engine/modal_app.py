@@ -1791,6 +1791,7 @@ def api():
                 "active_model": m.get("active_model"), "split": m.get("split"),
                 "page_labels": m.get("page_labels", {}), "script_type": m.get("script_type"),
                 "training_permission": m.get("training_permission", "none"), "writer": m.get("writer"),
+                "page_writers": m.get("page_writers", {}),
                 "deleted_pages": [d for d in m.get("deleted_pages", []) if not d.get("restored_at")],
                 "has_transcription": any((d / "transcription").glob("*")),
                 "transcription_marks": m.get("transcription_marks") or {},
@@ -1835,6 +1836,20 @@ def api():
             if len(w) > 200:
                 raise HTTPException(status_code=422, detail="שם הכותב: עד 200 תווים")
             m["writer"] = w or None
+        if "page_writers" in body:
+            # Who wrote each page, where a manuscript has more than one hand (letters, documents):
+            # {"12": "name"}; an empty name removes the page's own writer (the manuscript's applies).
+            pw = body["page_writers"]
+            if not isinstance(pw, dict) or not all(str(k).isdigit() and isinstance(v, str) and len(v) <= 200 for k, v in pw.items()):
+                raise HTTPException(status_code=422, detail="bad page_writers")
+            cur = dict(m.get("page_writers") or {})
+            for k, v in pw.items():
+                v = " ".join(v.split())
+                if v:
+                    cur[str(int(k))] = v
+                else:
+                    cur.pop(str(int(k)), None)
+            m["page_writers"] = cur
         if "page_labels" in body:
             labels = body["page_labels"]
             if not isinstance(labels, dict) or not all(
@@ -1844,7 +1859,8 @@ def api():
         _write_json(path, m)
         volume.commit()
         return {"name": m.get("name"), "page_labels": m.get("page_labels", {}), "script_type": m.get("script_type"),
-                "training_permission": m.get("training_permission", "none"), "writer": m.get("writer")}
+                "training_permission": m.get("training_permission", "none"), "writer": m.get("writer"),
+                "page_writers": m.get("page_writers", {})}
 
     @web.post("/v1/manuscripts/{slug}/recognize-all")
     def recognize_all(slug: str, request: Request):
