@@ -220,15 +220,12 @@ def month_key(now: datetime | None = None) -> str:
 
 
 def month_spent(usage: Path, now: datetime | None = None) -> float:
-    """What the assistant cost this calendar month (UTC), from its usage log."""
-    if not usage.exists():
-        return 0.0
+    """What the assistant cost this calendar month (UTC), from its usage log (runlog: the old
+    file and a file per new record, so parallel calls do not lose one another's cost)."""
+    from . import runlog
+
     key, total = month_key(now), 0.0
-    for row in usage.read_text(encoding="utf-8").splitlines():
-        try:
-            r = json.loads(row)
-        except ValueError:
-            continue
+    for r in runlog.read(usage):
         if str(r.get("at", "")).startswith(key):
             total += float(r.get("usd") or 0)
     return round(total, 4)
@@ -388,15 +385,15 @@ def usage_report(usage: Path, days: int = 30, now: datetime | None = None) -> di
     from datetime import timedelta
 
     now = now or datetime.now(timezone.utc)
+    from . import runlog
+
     rows = []
-    if usage.exists():
-        for line in usage.read_text(encoding="utf-8").splitlines():
-            try:
-                r = json.loads(line)
-                r["_at"] = datetime.fromisoformat(r["at"])
-            except (ValueError, KeyError, TypeError):
-                continue
-            rows.append(r)
+    for r in runlog.read(usage):
+        try:
+            r["_at"] = datetime.fromisoformat(r["at"])
+        except (ValueError, KeyError, TypeError):
+            continue
+        rows.append(r)
     since = now - timedelta(days=days)
     period = [r for r in rows if r["_at"] >= since]
     by_user: dict[str, dict] = {}

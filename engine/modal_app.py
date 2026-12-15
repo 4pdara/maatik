@@ -10,7 +10,7 @@ Storage: one Modal Volume, mounted at /data:
     /data/manuscripts/<slug>/pages/<nnnn>.json       page JSON, the source of truth
     /data/manuscripts/<slug>/pages/<nnnn>.<model>.alto.xml   raw engine output
     /data/manuscripts/<slug>/models/v<k>/            calibrated model versions + metrics.json
-    /data/manuscripts/<slug>/runs.jsonl              every run: kind, duration, estimated cost
+    /data/manuscripts/<slug>/runs.jsonl, runs.d/     every run: kind, duration, estimated cost (runlog)
 """
 
 import json
@@ -145,10 +145,11 @@ def _estimate_usd(seconds: float, cpu: float = WORKER_CPU, memory_mib: int = WOR
 
 
 def _log_run(slug: str, record: dict, *, path: Path | None = None) -> None:
-    runs = path or DATA / "manuscripts" / slug / "runs.jsonl"
-    runs.parent.mkdir(parents=True, exist_ok=True)
-    with runs.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    """One record of the run log (maatik_engine.runlog: a file per record, so parallel
+    containers do not overwrite one another's records)."""
+    from maatik_engine import runlog
+
+    runlog.write(path or DATA / "manuscripts" / slug / "runs.jsonl", record)
 
 
 def _start_run(slug: str, record: dict, *, path: Path | None = None) -> None:
@@ -628,10 +629,7 @@ def feasibility_c(model: str, n_lines: int = 60, epochs: int = 2) -> dict:
     finally:
         seconds = round(time.monotonic() - t0, 2)
         record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds))
-        runs = DATA / "feasibility" / "runs.jsonl"
-        runs.parent.mkdir(parents=True, exist_ok=True)
-        with runs.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        _log_run("", record, path=DATA / "feasibility" / "runs.jsonl")
         volume.commit()
     return record
 
@@ -680,9 +678,7 @@ def build_lexicon(started_by: str | None = None) -> dict:
     _write_json(LEXICON.with_name("sefaria-forms.meta.json"), meta)
     seconds = round(time.monotonic() - t0, 2)
     record.update(status="ok", summary=meta, seconds=seconds, estimated_usd=_estimate_usd(seconds, 4.0, 4096))
-    runs = DATA / "lexicon" / "runs.jsonl"
-    with runs.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    _log_run("", record, path=DATA / "lexicon" / "runs.jsonl")
     volume.commit()
     return record
 
@@ -867,8 +863,7 @@ def rescore_doubt(slugs: list[str] | None = None, started_by: str | None = None)
         volume.commit()
     seconds = round(time.monotonic() - t0, 2)
     record.update(status="ok", summary=t, seconds=seconds, estimated_usd=_estimate_usd(seconds, 2.0, 8192))
-    with (DATA / "lexicon" / "runs.jsonl").open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+    _log_run("", record, path=DATA / "lexicon" / "runs.jsonl")
     volume.commit()
     return record
 
@@ -1304,9 +1299,7 @@ def assistant_ask(slug: str, page: int, question: str, asked_by: str | None = No
            "page": page, "by": asked_by, "seconds": round(time.monotonic() - t0, 1), "usd": use.get("usd", 0.0),
            "input_tokens": use.get("input_tokens"), "output_tokens": use.get("output_tokens"),
            "model": use.get("model"), "error": error}
-    ASSISTANT_USAGE.parent.mkdir(parents=True, exist_ok=True)
-    with ASSISTANT_USAGE.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    _log_run("", row, path=ASSISTANT_USAGE)
     _log_run(slug, row)
     out = {"usd": row["usd"], "month_usd": round(spent + row["usd"], 4), "cap_usd": asst.CAP_USD}
     if not error:
@@ -1355,9 +1348,7 @@ def review_page(slug: str, page: int, asked_by: str | None = None) -> dict:
            "by": asked_by, "seconds": round(time.monotonic() - t0, 1), "usd": usd,
            "input_tokens": (review or {}).get("input_tokens"), "output_tokens": (review or {}).get("output_tokens"),
            "model": rv.MODEL, "error": error}
-    ASSISTANT_USAGE.parent.mkdir(parents=True, exist_ok=True)
-    with ASSISTANT_USAGE.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    _log_run("", row, path=ASSISTANT_USAGE)
     _log_run(slug, row)
     if error:
         volume.commit()
@@ -1412,9 +1403,7 @@ def fill_signatures(slug: str, pages: list[int] | None = None, asked_by: str | N
         row = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "kind": "signatures", "slug": slug,
                "page": int(f.stem), "by": asked_by, "seconds": round(time.monotonic() - t0, 1), "usd": usd,
                "input_tokens": use.get("input_tokens"), "output_tokens": use.get("output_tokens"), "model": sg.MODEL, "error": error}
-        ASSISTANT_USAGE.parent.mkdir(parents=True, exist_ok=True)
-        with ASSISTANT_USAGE.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        _log_run("", row, path=ASSISTANT_USAGE)
         _log_run(slug, row)
         n = 0
         if readings:
@@ -1450,8 +1439,7 @@ def build_writer_index(started_by: str | None = None) -> dict:
     rec = {"kind": "writer_index", "started_at": idx["built_at"], "started_by": started_by, "pages": len(idx["pages"]),
            "writers": len(idx["writers"]), "threshold": idx["threshold"], "seconds": seconds,
            "estimated_usd": _estimate_usd(seconds, 4.0, 4096)}
-    with (WRITER_INDEX.parent / "runs.jsonl").open("a", encoding="utf-8") as f:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    _log_run("", rec, path=WRITER_INDEX.parent / "runs.jsonl")
     volume.commit()
     return rec
 
@@ -2265,20 +2253,10 @@ def api():
     BILLED_OVER_LOGGED = 2.2
 
     def _logged_runs(paths, kinds: set[str]) -> list[dict]:
-        out = []
-        for path in paths:
-            try:
-                lines = path.read_text(encoding="utf-8").splitlines()
-            except OSError:
-                continue
-            for line in lines:
-                try:
-                    r = json.loads(line)
-                except ValueError:
-                    continue
-                if r.get("kind") in kinds and r.get("status") in ("ok", "partial") and r.get("estimated_usd") is not None:
-                    out.append(r)
-        return out
+        from maatik_engine import runlog
+
+        return [r for path in paths for r in runlog.read(path)
+                if r.get("kind") in kinds and r.get("status") in ("ok", "partial") and r.get("estimated_usd") is not None]
 
     def _doubt_estimate(slug: str) -> dict:
         """What marking the whole manuscript would cost, from the doubt runs logged so far: this
@@ -3320,7 +3298,8 @@ def api():
         if not SLUG_RE.match(slug):
             raise HTTPException(status_code=400, detail="bad slug")
         fresh()
-        path = DATA / "manuscripts" / slug / "runs.jsonl"
-        return PlainTextResponse(path.read_text(encoding="utf-8") if path.exists() else "")
+        from maatik_engine import runlog
+
+        return PlainTextResponse(runlog.as_jsonl(DATA / "manuscripts" / slug / "runs.jsonl"))
 
     return web

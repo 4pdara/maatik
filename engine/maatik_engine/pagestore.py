@@ -123,9 +123,11 @@ def delete_manuscript(ms_root: Path, slug: str, log_dir: Path, *, confirm: str, 
     size, files = folder_size(ms_dir)
     pages = len(list((ms_dir / "pages").glob("[0-9][0-9][0-9][0-9].jpg"))) if (ms_dir / "pages").is_dir() else 0
     log_dir.mkdir(parents=True, exist_ok=True)
-    runs = ms_dir / "runs.jsonl"
-    if runs.exists():
-        shutil.copy2(runs, log_dir / f"{slug}-{stamp}.runs.jsonl")
+    from . import runlog
+
+    kept = runlog.as_jsonl(ms_dir / "runs.jsonl")
+    if kept:
+        (log_dir / f"{slug}-{stamp}.runs.jsonl").write_text(kept, encoding="utf-8")
     record = {"slug": slug, "name": m.get("name"), "deleted_at": now.isoformat(), "by": by, "pages": pages,
               "bytes": size, "files": files, "training_permission": m.get("training_permission"),
               "active_model": m.get("active_model")}

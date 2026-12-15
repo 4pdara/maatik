@@ -22,29 +22,32 @@ def check() -> dict:
     volume.reload()
     month = datetime.now(timezone.utc).strftime("%Y-%m")
     by, days, no_cost = {}, {}, {}
-    for f in sorted(set(DATA.glob("**/runs.jsonl"))):
-        for line in f.read_text(encoding="utf-8").splitlines():
-            try:
-                r = json.loads(line)
-            except ValueError:
-                continue
-            kind = r.get("kind") or "?"
-            usd = r.get("estimated_usd", r.get("usd_estimate", r.get("modal_usd")))
-            secs = r.get("seconds")
-            when = str(r.get("started_at") or r.get("at") or r.get("finished_at") or "")
-            if r.get("status") == "started":
-                continue
-            if usd is None or secs is None:
-                if when.startswith(month):
-                    no_cost[kind] = no_cost.get(kind, 0) + 1
-                continue
+    # The old logs (a line per run) and, since 15.12.2026, a file per run in runs.d/ beside them
+    # (maatik_engine/runlog.py).
+    texts = [line for f in sorted(set(DATA.glob("**/runs.jsonl"))) for line in f.read_text(encoding="utf-8").splitlines()]
+    texts += [f.read_text(encoding="utf-8") for f in sorted(DATA.glob("**/runs.d/*.json"))]
+    for line in texts:
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        kind = r.get("kind") or "?"
+        usd = r.get("estimated_usd", r.get("usd_estimate", r.get("modal_usd")))
+        secs = r.get("seconds")
+        when = str(r.get("started_at") or r.get("at") or r.get("finished_at") or "")
+        if r.get("status") == "started":
+            continue
+        if usd is None or secs is None:
             if when.startswith(month):
-                d = days.setdefault(when[:10], {})
-                d[kind] = round(d.get(kind, 0) + usd, 4)
-            k = by.setdefault(kind, {"all": [], "month": []})
-            k["all"].append((secs, usd))
-            if when.startswith(month):
-                k["month"].append((secs, usd))
+                no_cost[kind] = no_cost.get(kind, 0) + 1
+            continue
+        if when.startswith(month):
+            d = days.setdefault(when[:10], {})
+            d[kind] = round(d.get(kind, 0) + usd, 4)
+        k = by.setdefault(kind, {"all": [], "month": []})
+        k["all"].append((secs, usd))
+        if when.startswith(month):
+            k["month"].append((secs, usd))
     out = {}
     for kind, v in by.items():
         row = {}
