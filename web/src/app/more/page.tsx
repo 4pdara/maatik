@@ -3,6 +3,7 @@ import { BookOpen, ChevronLeft, Cpu, LogOut, UserRound, Users } from "lucide-rea
 import { SignInAgain } from "@/components/SignInAgain";
 import { TopBar } from "@/components/TopBar";
 import { currentUser } from "@/lib/auth-server";
+import { canManageUsers, canTrain } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -28,8 +29,8 @@ export default async function More() {
           <span><b className="block">{user.display_name}</b><small className="text-[13.5px] text-muted">{user.role === "admin" ? "מנהל" : "מגיה"}</small></span>
         </div>
         <nav className="grid border border-line bg-surface" aria-label="מסכים">
-          {user.role === "admin" && row("/models", <Cpu {...ICON} />, "מודלים", "המודל הכללי ומודלי סוגי הכתב")}
-          {user.role === "admin" && row("/users", <Users {...ICON} />, "משתמשים", "עובדים, תפקידים והזמנה בקישור")}
+          {canTrain(user.role) && row("/models", <Cpu {...ICON} />, "מודלים", "המודל הכללי ומודלי סוגי הכתב")}
+          {canManageUsers(user.role) && row("/users", <Users {...ICON} />, "משתמשים", "עובדים, תפקידים והזמנה בקישור")}
           {row("/dictionary", <BookOpen {...ICON} />, "המילון", "מילים שהוספת, ומקורות המילון")}
           {row("/account", <UserRound {...ICON} />, "החשבון שלי", "שם תצוגה וסיסמה")}
         </nav>

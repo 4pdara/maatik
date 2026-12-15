@@ -3,6 +3,7 @@ import { SignInAgain } from "@/components/SignInAgain";
 import { TopBar } from "@/components/TopBar";
 import { currentUser } from "@/lib/auth-server";
 import { engineJson } from "@/lib/engine-server";
+import { canManageUsers } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,7 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
   const rows = data?.users ?? [];
   // The owner's assistant (Claude): only the owner uses it, so only the owner sees its cost.
   let ai: AssistantUse | null = null;
-  if (user.role === "admin") {
+  if (canManageUsers(user.role)) {
     try { ai = await engineJson<AssistantUse>(`/v1/assistant/usage?days=${days}`, user.username); } catch { ai = null; }
   }
   const names = new Map(rows.map((r) => [r.user, r.display_name]));
@@ -53,7 +54,7 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
       <main className="gutter py-8 phone:py-5">
         <div className="mb-6 flex flex-wrap items-baseline gap-x-6 gap-y-2">
           <h1 className="title m-0">סטטיסטיקה</h1>
-          <span className="eyebrow">{user.role === "admin" ? "כל המשתמשים" : "העבודה שלך"}</span>
+          <span className="eyebrow">{canManageUsers(user.role) ? "כל המשתמשים" : "העבודה שלך"}</span>
           <span className="flex-1" />
           <nav className="flex gap-1" aria-label="תקופה">
             {PERIODS.map((p) => (

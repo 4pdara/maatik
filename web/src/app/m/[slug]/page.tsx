@@ -132,7 +132,7 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
           </div>
         </section>
 
-        <PageGrid slug={slug} pages={pages} isAdmin={user.role === "admin"} numbering={ms.numbering ?? 0} />
+        <PageGrid slug={slug} pages={pages} numbering={ms.numbering ?? 0} />
       </main>
     </>
   );

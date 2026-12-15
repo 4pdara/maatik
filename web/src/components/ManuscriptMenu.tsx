@@ -20,7 +20,7 @@ type Panel = "rename" | "script" | "deleted" | "delete" | "import" | "order" | n
 /** The ⋮ on a manuscript in the list: rename, script type and permission, deleted pages,
  *  export, upload a transcription, delete. On a computer a small menu under the button; on a
  *  phone a sheet. Each item opens its own window. */
-export function ManuscriptMenu({ slug, name, pages, isAdmin }: { slug: string; name: string; pages: number; isAdmin: boolean }) {
+export function ManuscriptMenu({ slug, name, pages, canSetPermission }: { slug: string; name: string; pages: number; canSetPermission: boolean }) {
   const phone = useNarrow();
   const [open, setOpen] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
@@ -70,13 +70,13 @@ export function ManuscriptMenu({ slug, name, pages, isAdmin }: { slug: string; n
     <>
       <button role="menuitem" className="msmenu-item" onClick={() => choose("rename")}><FilePen {...ICON} /> שנה שם</button>
       <button role="menuitem" className="msmenu-item" onClick={() => choose("script")}><Tag {...ICON} /> סוג כתב והרשאת אימון</button>
-      {isAdmin && <button role="menuitem" className="msmenu-item" onClick={() => choose("deleted")}><RotateCcw {...ICON} /> עמודים שנמחקו <small className="ms-auto text-[13px] text-muted num">{ms ? (deleted.length || "אין") : ""}</small></button>}
+      <button role="menuitem" className="msmenu-item" onClick={() => choose("deleted")}><RotateCcw {...ICON} /> עמודים שנמחקו <small className="ms-auto text-[13px] text-muted num">{ms ? (deleted.length || "אין") : ""}</small></button>
       <hr className="my-1 border-line" />
       <a role="menuitem" className="msmenu-item" href={exportUrl(slug, "docx")} onClick={() => setOpen(false)}><Download {...ICON} /> ייצוא ל-Word</a>
       <a role="menuitem" className="msmenu-item" href={exportUrl(slug, "txt")} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}><Download {...ICON} /> ייצוא לטקסט</a>
       <button role="menuitem" className="msmenu-item" onClick={() => choose("import")}><FileUp {...ICON} /> העלה תעתוק</button>
       {ms?.has_transcription && <button role="menuitem" className="msmenu-item" onClick={() => choose("order")}><ArrowDownUp {...ICON} /> סדר את העמודים לפי התעתוק</button>}
-      {isAdmin && <><hr className="my-1 border-line" /><button role="menuitem" className="msmenu-item text-danger" onClick={() => choose("delete")}><Trash2 {...ICON} /> מחק את כתב היד</button></>}
+      <hr className="my-1 border-line" /><button role="menuitem" className="msmenu-item text-danger" onClick={() => choose("delete")}><Trash2 {...ICON} /> מחק את כתב היד</button>
     </>
   );
 
@@ -95,7 +95,7 @@ export function ManuscriptMenu({ slug, name, pages, isAdmin }: { slug: string; n
       {panel === "rename" && <Modal title="שינוי שם" onClose={() => setPanel(null)}><RenameForm slug={slug} name={name} onDone={() => setPanel(null)} /></Modal>}
       {panel === "script" && (
         <Modal title="סוג כתב והרשאת אימון" onClose={() => setPanel(null)}>
-          {ms ? <ScriptForm slug={slug} scriptType={ms.script_type ?? null} permission={ms.training_permission ?? "none"} isAdmin={isAdmin} writer={ms.writer ?? null}
+          {ms ? <ScriptForm slug={slug} scriptType={ms.script_type ?? null} permission={ms.training_permission ?? "none"} isAdmin={canSetPermission} writer={ms.writer ?? null}
                             onSaved={(saved) => setMs((m) => (m ? { ...m, ...saved } : m))} />
               : <p className="m-0 text-muted">{loadError ? `לא הצלחתי לקרוא את ההגדרות: ${loadError}` : "טוען…"}</p>}
         </Modal>

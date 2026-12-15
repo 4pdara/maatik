@@ -14,6 +14,7 @@ import { thumbUrl } from "@/lib/api";
 import { engineFetch, engineJson } from "@/lib/engine-server";
 import { currentUser } from "@/lib/auth-server";
 import { SCRIPT_TYPES } from "@/lib/labels";
+import { canTrain } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -70,7 +71,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
       {/* On a phone the screen's actions are under ⋮ (DESIGN.md); each opens its form here. */}
       <TopBar user={user} menu={<>
         <Link href="/?new=1" className="btn">כתב יד חדש</Link>
-        {user.role === "admin" && <Link href="/?train=1" className="btn">שפר את כל המודלים</Link>}
+        {canTrain(user.role) && <Link href="/?train=1" className="btn">שפר את כל המודלים</Link>}
         <Link href="/quick" className="btn">תעתוק מהיר</Link>
       </>} />
       <FreshOnReturn id="home" />
@@ -79,7 +80,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
         <div className="mb-6 flex flex-wrap items-center gap-4">
           <h1 className="title m-0 flex-1">כתבי היד</h1>
           <Link href="/quick" className="btn phone:hidden">תעתוק מהיר</Link>
-          {user.role === "admin" && <span className={openTrain ? "" : "phone:hidden"}><TrainAll startOpen={openTrain === "1"} /></span>}
+          {canTrain(user.role) && <span className={openTrain ? "" : "phone:hidden"}><TrainAll startOpen={openTrain === "1"} /></span>}
           <span className={openNew ? "phone:w-full" : "phone:hidden"}><NewManuscript startOpen={openNew === "1"} /></span>
         </div>
         {deleted && (
@@ -118,7 +119,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
                   <div className="mscard-head">
                     {/* The whole card opens the manuscript; the ⋮ sits above that link. */}
                     <Link href={`/m/${r.slug}`} className="mscard-link font-text font-medium text-ink no-underline">{r.name ?? r.slug}</Link>
-                    <ManuscriptMenu slug={r.slug} name={r.name ?? r.slug} pages={r.pages} isAdmin={user.role === "admin"} />
+                    <ManuscriptMenu slug={r.slug} name={r.name ?? r.slug} pages={r.pages} canSetPermission={canTrain(user.role)} />
                   </div>
                   <span className="mscard-meta eyebrow num">{r.pages === 1 ? "עמוד אחד" : `${r.pages} עמודים`} · {modelLabel(r)}</span>
                   {p && p.offPages.length > 0 && (

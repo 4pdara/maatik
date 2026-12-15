@@ -1716,6 +1716,15 @@ def api():
             raise HTTPException(status_code=403, detail="רק מנהל יכול לעשות את זה")
         return name
 
+    # Who may do what (Uriel, 15.12.2026): an editor (מגיה) may do everything except train
+    # models (shared-model training, calibrate-all, a manuscript's training permission) and
+    # manage users (users, invites). Those stay behind require_admin; the rest needs require_user.
+    def require_user(request: Request, users: dict) -> str:
+        name = actor(request)
+        if not name or name not in users or users[name].get("disabled"):
+            raise HTTPException(status_code=403, detail="צריך להתחבר")
+        return name
+
     @web.get("/v1/users")
     def list_users():
         fresh()
@@ -2197,12 +2206,12 @@ def api():
     @web.post("/v1/manuscripts/{slug}/transcription/fix")
     async def fix_transcription(slug: str, request: Request):
         """Fix the placement of the transcription across the book (the assistant's fix_file;
-        owner only). Body: {"pages": [n, ...], "paragraphs": [i, ...], "dry_run": true,
+        any signed-in user). Body: {"pages": [n, ...], "paragraphs": [i, ...], "dry_run": true,
         "revisions": {"n": revision}}. A job (transcription_fix): a dry run returns what would
         change on each page; applying needs the revisions the dry run returned."""
         check_slug(slug)
         fresh(0)
-        who = require_admin(request, load_users())
+        who = require_user(request, load_users())
         body = await request.json()
         dry_run = body.get("dry_run", True) is not False
         try:
@@ -2222,10 +2231,10 @@ def api():
 
     @web.post("/v1/manuscripts/{slug}/transcription/fix/undo")
     async def undo_fix_transcription(slug: str, request: Request):
-        """Undo a whole-file fix (owner only). Body: {"undo": "<name the fix returned>"}. A job."""
+        """Undo a whole-file fix (any signed-in user). Body: {"undo": "<name the fix returned>"}. A job."""
         check_slug(slug)
         fresh(0)
-        who = require_admin(request, load_users())
+        who = require_user(request, load_users())
         name = (await request.json()).get("undo")
         if not isinstance(name, str) or not re.fullmatch(r"fix-\d{8}T\d{6}", name):
             raise HTTPException(status_code=422, detail="bad undo name")
@@ -2409,16 +2418,16 @@ def api():
 
     @web.post("/v1/lexicon")
     def start_build_lexicon(request: Request):
-        """Build (or rebuild) the word-form lexicon from Sefaria. Admin only; about 10 minutes."""
-        if actor(request):  # through the site: admins only; without a user: the engine token holder
-            require_admin(request, load_users())
+        """Build (or rebuild) the word-form lexicon from Sefaria. Any signed-in user; about 10 minutes."""
+        if actor(request):  # through the site: any signed-in user; without a user: the engine token holder
+            require_user(request, load_users())
         return {"job_id": build_lexicon.spawn(actor(request)).object_id}
 
     @web.post("/v1/lexicon/rescore")
     def start_rescore(request: Request):
-        """Weigh the marks already made against today's lexicon (rescore_doubt). Admin only."""
+        """Weigh the marks already made against today's lexicon (rescore_doubt). Any signed-in user."""
         if actor(request):
-            require_admin(request, load_users())
+            require_user(request, load_users())
         return {"job_id": rescore_doubt.spawn(None, actor(request)).object_id}
 
     @web.get("/v1/lexicon")
@@ -2644,12 +2653,12 @@ def api():
 
     @web.delete("/v1/manuscripts/{slug}/pages/{page}")
     def delete_page(slug: str, page: int, request: Request):
-        """Move a page aside (admin only). Nothing is erased; it can be restored."""
+        """Move a page aside (any signed-in user). Nothing is erased; it can be restored."""
         from maatik_engine import pagestore
 
         check(slug, page)
         fresh(0)
-        who = require_admin(request, load_users())
+        who = require_user(request, load_users())
         try:
             entry = pagestore.delete_page(_ms_dir(slug), page, by=who)
         except FileNotFoundError:
@@ -2664,7 +2673,7 @@ def api():
 
         check(slug, page)
         fresh(0)
-        who = require_admin(request, load_users())
+        who = require_user(request, load_users())
         try:
             entry = pagestore.restore_page(_ms_dir(slug), page, by=who)
         except FileNotFoundError:
@@ -2747,7 +2756,7 @@ def api():
 
     @web.post("/v1/manuscripts/{slug}/pages/delete")
     async def delete_pages(slug: str, request: Request):
-        """Move several pages aside at once (admin only). Body: {"pages": [n, ...]}."""
+        """Move several pages aside at once (any signed-in user). Body: {"pages": [n, ...]}."""
         from maatik_engine import pagestore
 
         check_slug(slug)
@@ -2756,7 +2765,7 @@ def api():
         if not (isinstance(pages, list) and 0 < len(pages) <= 500 and all(isinstance(n, int) and 1 <= n <= 9999 for n in pages)):
             raise HTTPException(status_code=422, detail="pages must be a list of page numbers")
         fresh(0)
-        who = require_admin(request, load_users())
+        who = require_user(request, load_users())
         done, missing = [], []
         for n in sorted(set(pages)):
             try:
@@ -2770,7 +2779,7 @@ def api():
 
     @web.post("/v1/manuscripts/{slug}/delete")
     async def delete_manuscript(slug: str, request: Request):
-        """Erase a whole manuscript from the Volume, to free its space (admin only; cannot be
+        """Erase a whole manuscript from the Volume, to free its space (any signed-in user; cannot be
         undone). Body: {"confirm": "<the manuscript's name>"}. Its cost log is kept under
         /data/deleted (see pagestore.delete_manuscript)."""
         from maatik_engine import pagestore
@@ -2781,7 +2790,7 @@ def api():
         if not isinstance(confirm, str):
             raise HTTPException(status_code=422, detail="צריך להקליד את שם כתב היד")
         fresh(0)
-        who = require_admin(request, load_users())
+        who = require_user(request, load_users())
         try:
             rec = pagestore.delete_manuscript(DATA / "manuscripts", slug, DATA / "deleted", confirm=confirm, by=who)
         except FileNotFoundError:
@@ -3181,13 +3190,13 @@ def api():
 
     @web.post("/v1/manuscripts/{slug}/pages/{page}/assistant")
     async def ask_assistant(slug: str, page: int, request: Request):
-        """The owner asks the assistant about this page (admin only). Body: {"question": "..."}.
+        """The owner asks the assistant about this page (any signed-in user). Body: {"question": "..."}.
         A job: its result is {answer, actions, usd, month_usd, cap_usd} or {error}."""
         from maatik_engine import assistant as asst
 
         check(slug, page)
         fresh()
-        name = require_admin(request, load_users())
+        name = require_user(request, load_users())
         body = await request.json()
         q = str(body.get("question") or "").strip()
         if not q or len(q) > asst.MAX_QUESTION:
@@ -3211,7 +3220,7 @@ def api():
 
         check_slug(slug)
         fresh()
-        require_admin(request, load_users())
+        require_user(request, load_users())
         return {"conversations": asst.list_conversations(_ms_dir(slug) / "assistant")}
 
     @web.get("/v1/manuscripts/{slug}/assistant/conversations/{conv_id}")
@@ -3221,7 +3230,7 @@ def api():
 
         check_slug(slug)
         fresh()
-        require_admin(request, load_users())
+        require_user(request, load_users())
         conv = asst.load_conversation(_ms_dir(slug) / "assistant", conv_id)
         if conv is None:
             raise HTTPException(status_code=404, detail="השיחה לא נמצאה.")
@@ -3241,10 +3250,9 @@ def api():
     @web.post("/v1/manuscripts/{slug}/signatures")
     async def start_signatures(slug: str, request: Request):
         """Copy the printed reading of every empty signature on these pages (body: {"pages": [..]},
-        or none for the whole manuscript) from the scan into its line. Admin; nothing approved."""
+        or none for the whole manuscript) from the scan into its line. Any signed-in user; nothing approved."""
         check_slug(slug)
-        if load_users().get(actor(request) or "", {}).get("role") != "admin":
-            raise HTTPException(status_code=403, detail="רק מנהל")
+        require_user(request, load_users())
         try:
             body = await request.json()
         except Exception:  # noqa: BLE001
@@ -3256,12 +3264,12 @@ def api():
 
     @web.post("/v1/manuscripts/{slug}/pages/{page}/review")
     def start_review(slug: str, page: int, request: Request):
-        """AI review of this page (owner only). A job: {review, usd, month_usd, cap_usd} or {error}."""
+        """AI review of this page (any signed-in user). A job: {review, usd, month_usd, cap_usd} or {error}."""
         from maatik_engine import assistant as asst
 
         check(slug, page)
         fresh(0)
-        name = require_admin(request, load_users())
+        name = require_user(request, load_users())
         if not (_page_dir(slug) / f"{page:04d}.json").exists():
             raise HTTPException(status_code=404, detail="העמוד עוד לא זוהה.")
         if asst.month_spent(ASSISTANT_USAGE) >= asst.CAP_USD:
@@ -3288,7 +3296,7 @@ def api():
 
         check(slug, page)
         fresh(0)
-        name = require_admin(request, load_users())
+        name = require_user(request, load_users())
         body = await request.json()
         path = _page_dir(slug) / f"{page:04d}.json"
         pg = _read_json(path)

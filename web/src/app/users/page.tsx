@@ -4,13 +4,14 @@ import { UsersAdmin, type AdminUser } from "@/components/UsersAdmin";
 import { InvitesAdmin, type Invite } from "@/components/InvitesAdmin";
 import { currentUser } from "@/lib/auth-server";
 import { engineJson } from "@/lib/engine-server";
+import { canManageUsers } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
 export default async function Users() {
   const user = await currentUser();
   if (!user) return <SignInAgain />;
-  if (user.role !== "admin") {
+  if (!canManageUsers(user.role)) {
     return (
       <>
         <TopBar user={user} back="/more" title="משתמשים" />

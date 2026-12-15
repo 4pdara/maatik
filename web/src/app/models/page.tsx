@@ -3,13 +3,14 @@ import { SharedModels, type SharedSummary } from "@/components/SharedModels";
 import { TopBar } from "@/components/TopBar";
 import { currentUser } from "@/lib/auth-server";
 import { engineJson } from "@/lib/engine-server";
+import { canTrain } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
 export default async function Models() {
   const user = await currentUser();
   if (!user) return <SignInAgain />;
-  if (user.role !== "admin") {
+  if (!canTrain(user.role)) {
     return (<><TopBar user={user} back="/more" title="המודלים" /><main className="gutter py-10"><p>רק מנהל יכול לראות ולאמן את המודלים המשותפים.</p></main></>);
   }
   let data: SharedSummary | null = null;

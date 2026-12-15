@@ -112,8 +112,8 @@ export function UsersAdmin({ initial, me }: { initial: AdminUser[]; me: string }
         </label>
         <label className="grid gap-1"><span>תפקיד</span>
           <select name="role" defaultValue="editor" className="select w-full min-w-0 max-w-full">
-            <option value="editor">מגיה: מגיה ומאמן</option>
-            <option value="admin">מנהל: גם מנהל משתמשים ורואה את הסטטיסטיקה של כולם</option>
+            <option value="editor">מגיה: כל עבודת ההגהה, כולל העוזר, בדיקת AI ומחיקה</option>
+            <option value="admin">מנהל: גם אימון המודלים המשותפים, ניהול משתמשים והסטטיסטיקה של כולם</option>
           </select>
         </label>
         <button className="btn btn-primary btn-big justify-self-start" type="submit">הוסף משתמש</button>

@@ -21,9 +21,9 @@ const STATE_CLS: Record<State, string> = {
 };
 type Filter = "all" | State | "test";
 
-/** The pages of a manuscript. An admin can tick pages (Shift+click for a range) and delete
+/** The pages of a manuscript. Anyone signed in (editors too) can tick pages (Shift+click for a range) and delete
  *  them together; they disappear at once, and the engine moves them aside in one request. */
-export function PageGrid({ slug, pages, isAdmin, numbering = 0 }: { slug: string; pages: PageSummary[]; isAdmin: boolean; numbering?: number }) {
+export function PageGrid({ slug, pages, numbering = 0 }: { slug: string; pages: PageSummary[]; numbering?: number }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [picked, setPicked] = useState<Set<number>>(new Set());
@@ -124,7 +124,7 @@ export function PageGrid({ slug, pages, isAdmin, numbering = 0 }: { slug: string
 
   return (
     <>
-      {isAdmin && (chosen.length > 0 || msg) && (
+      {(chosen.length > 0 || msg) && (
         <div className="sticky top-0 z-10 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 border border-line bg-accent-tint px-4 py-2" role="status">
           {chosen.length > 0 ? (
             <>
@@ -155,13 +155,13 @@ export function PageGrid({ slug, pages, isAdmin, numbering = 0 }: { slug: string
             {f === "all" ? "הכול" : f === "test" ? "עמודי בדיקה" : STATE_TEXT[f]} <span className="c">{counts[f]}</span>
           </button>
         ))}
-        {isAdmin && poor.length > 0 && chosen.length === 0 && (
+        {poor.length > 0 && chosen.length === 0 && (
           <button type="button" className="pillchip" onClick={() => setPicked(new Set(poor.map((p) => p.page)))}
                   title="עמודים שבהם המנוע מצא רק רסיסי שורות, או לא מצא שורות. אחרי הבחירה: זהה מחדש.">
             בחר את העמודים שלא זוהו טוב <span className="c num">{poor.length}</span>
           </button>
         )}
-        {isAdmin && shown.length > 1 && chosen.length === 0 && (
+        {shown.length > 1 && chosen.length === 0 && (
           <span className="eyebrow ms-auto phone:hidden">לבחירת כמה עמודים: סמן את התיבה. Shift+לחיצה בוחר טווח.</span>
         )}
       </div>
@@ -191,11 +191,9 @@ export function PageGrid({ slug, pages, isAdmin, numbering = 0 }: { slug: string
           return (
             <li key={p.page} className={`grid grid-cols-[32px_52px_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.6fr)_88px] items-center gap-4 border-b border-line px-4 py-2 last:border-b-0 max-md:grid-cols-[28px_44px_minmax(0,1fr)_auto] max-md:gap-x-3 max-md:gap-y-1.5 ${on ? "bg-accent-tint" : ""}`}>
               <span className="grid place-items-center">
-                {isAdmin && (
-                  <input type="checkbox" className="h-5 w-5 cursor-pointer accent-[var(--accent)]" checked={on}
-                         onChange={() => {}} onClick={(e) => toggle(p.page, e.shiftKey)}
-                         aria-label={`בחר את עמוד ${p.page}`} />
-                )}
+                <input type="checkbox" className="h-5 w-5 cursor-pointer accent-[var(--accent)]" checked={on}
+                       onChange={() => {}} onClick={(e) => toggle(p.page, e.shiftKey)}
+                       aria-label={`בחר את עמוד ${p.page}`} />
               </span>
               <span className="block h-[64px] w-[48px] overflow-hidden border border-line bg-scan max-md:h-[56px] max-md:w-[42px]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}

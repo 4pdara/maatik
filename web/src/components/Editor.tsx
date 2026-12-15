@@ -635,7 +635,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     setWriterOpen(false);
     toast.show(name.trim() ? `כותב העמוד: ${name.trim()}.` : "לעמוד אין כותב משלו; חל הכותב של כתב היד.");
   }
-  const isAdmin = user?.role === "admin";
+  // The AI tools (review, assistant) are open to every signed-in user, editors too (15.12.2026).
+  const signedIn = user != null;
   async function readSidewaysNow() {
     if (sidewaysBusy) return;
     setSidewaysBusy(true);
@@ -1143,7 +1144,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     </div>
   );
   const T = { size: 18, strokeWidth: 1.5, "aria-hidden": true } as const;
-  const aiTools: Tool[] = isAdmin ? [
+  const aiTools: Tool[] = signedIn ? [
     { id: "ai-review", label: "בדיקת AI לעמוד", icon: <ScanSearch {...T} />, onClick: () => setReviewOpen(true),
       hint: "Claude בודק כל שורה מול הסריקה ומביא טבלת תיקונים. תיקון ברור (רווח, גרשיים) נכנס לבד, השאר הצעות לאישור. כ-15 סנט לעמוד." },
     { id: "ai-ask", label: "שאל את העוזר", icon: <Sparkles {...T} />, onClick: () => setAssistantOpen(true),
@@ -1230,7 +1231,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
           <span className="flex flex-wrap gap-x-4 gap-y-1">
             {manuscript.has_transcription && <button className="link font-medium" onClick={() => setRealignAsk(true)}>שבץ מחדש את התעתוק</button>}
             <button className="link" onClick={() => pickLine(suspectIds[0])}>לשורה הראשונה</button>
-            {isAdmin && <button className="link" onClick={() => setAssistantOpen(true)}>שאל את העוזר למה</button>}
+            {signedIn && <button className="link" onClick={() => setAssistantOpen(true)}>שאל את העוזר למה</button>}
           </span>
         </div>
       )}
@@ -1324,7 +1325,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 </div>
                 <button className="btn" onClick={openSearch}><Search {...ICON} /> חיפוש והחלפה</button>
                 <a className="btn" href={exportUrl(slug, "docx")}><Download {...ICON} /> ייצוא ל-Word</a>
-                {isAdmin && page && <>
+                {signedIn && page && <>
                   <button className="btn" data-close onClick={() => setReviewOpen(true)}><ScanSearch {...ICON} /> בדיקת AI לעמוד: טבלת תיקונים</button>
                   <button className="btn" data-close onClick={() => setAssistantOpen(true)}><Sparkles {...ICON} /> שאל את העוזר על העמוד</button>
                 </>}
@@ -1336,7 +1337,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         <button className="btn btn-icon" onClick={openSearch} title="חיפוש והחלפה (Alt+F)" aria-label="חיפוש והחלפה"><Search {...ICON} /></button>
         <button className="btn btn-icon" onClick={() => setKeysOpen(true)} title="קיצורי מקלדת (?)" aria-label="קיצורי מקלדת"><Keyboard {...ICON} /></button>
         <a className="link inline-flex items-center gap-1" href={exportUrl(slug, "docx")} title="כל כתב היד ל-Word, עם כותרת לכל דף"><Download {...ICON} /> ייצוא</a>
-        {isAdmin && page && <button className="btn btn-icon" onClick={() => setReviewOpen(true)} title="בדיקת AI לעמוד: טבלת תיקונים" aria-label="בדיקת AI לעמוד: טבלת תיקונים"><ScanSearch {...ICON} /></button>}
+        {signedIn && page && <button className="btn btn-icon" onClick={() => setReviewOpen(true)} title="בדיקת AI לעמוד: טבלת תיקונים" aria-label="בדיקת AI לעמוד: טבלת תיקונים"><ScanSearch {...ICON} /></button>}
         </>}
         {trainButton}
       </TopBar>
@@ -1488,9 +1489,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 ...(likelyIds.length ? [{ label: `בחר את השורות ש"כנראה נכונות" (${likelyIds.length})`, icon: <ListChecks {...ICON} />,
                   onClick: () => { startPicking(likelyIds); }, hint: "שורות מהתעתוק שנמצאות בין שתי שורות ודאיות" }] : []),
                 "sep",
-                ...(isAdmin ? [{ label: "בדיקת AI לעמוד: טבלת תיקונים", icon: <ScanSearch {...ICON} />, onClick: () => setReviewOpen(true),
+                ...(signedIn ? [{ label: "בדיקת AI לעמוד: טבלת תיקונים", icon: <ScanSearch {...ICON} />, onClick: () => setReviewOpen(true),
                   hint: "Claude בודק כל שורה מול הסריקה; תיקונים ברורים נכנסים, השאר הצעות לאישור" }] : []),
-                ...(isAdmin ? [{ label: "שאל את העוזר על העמוד", icon: <Sparkles {...ICON} />, onClick: () => setAssistantOpen(true),
+                ...(signedIn ? [{ label: "שאל את העוזר על העמוד", icon: <Sparkles {...ICON} />, onClick: () => setAssistantOpen(true),
                   hint: "Claude מסתכל על העמוד ועל קובץ התעתוק, מסביר מה הבעיה ומציע פעולות שמבצעים בלחיצה." }, "sep" as const] : []),
                 { label: "סדר את השורות", icon: <ListOrdered {...ICON} />, onClick: () => startOrder(null), hint: "לוחצים על השורות לפי סדר הקריאה הנכון" },
                 ...(twoColumns || gutter !== null ? [{ label: "סדר לפי הטורים: ימין ואחריו שמאל", icon: <ListOrdered {...ICON} />, onClick: orderByColumns }] : []),

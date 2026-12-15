@@ -6,7 +6,7 @@ import { Trash2 } from "lucide-react";
 
 const ICON = { size: 18, strokeWidth: 1.5 } as const;
 
-/** Erase the whole manuscript from the server (admin only). Asks for its name, since it cannot be undone. */
+/** Erase the whole manuscript from the server (any signed-in user, editors too). Asks for its name, since it cannot be undone. */
 export function ManuscriptDelete({ slug, name, pages, inline = false }: { slug: string; name: string; pages: number; inline?: boolean }) {
   const router = useRouter();
   const [typed, setTyped] = useState("");
