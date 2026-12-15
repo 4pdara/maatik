@@ -18,6 +18,7 @@ import { createPortal } from "react-dom";
 import { LAST_KEY } from "./MobileNav";
 import { Sheet } from "./MobileMenu";
 import { Modal } from "./Modal";
+import { canRunCostly } from "@/lib/roles";
 import { AssistantDialog } from "./Assistant";
 import { ReviewDialog } from "./ReviewDialog";
 import { SearchDialog } from "./SearchDialog";
@@ -677,6 +678,35 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   }
   // The AI tools (review, assistant) are open to every signed-in user, editors too (15.12.2026).
   const signedIn = user != null;
+  // "Mark doubtful words" on this page (admins only, 15.12.2026: no longer after every reading).
+  // First the cost (from the doubt runs logged so far), then the run on the admin's word.
+  const [doubtAsk, setDoubtAsk] = useState<{ usd: number | null } | null>(null);
+  const [doubtBusy, setDoubtBusy] = useState(false);
+  async function askPageDoubt() {
+    try {
+      const r = await fetch(`/api/engine/v1/manuscripts/${slug}/doubt/estimate`);
+      const d = await r.json().catch(() => ({}));
+      setDoubtAsk({ usd: r.ok ? d.usd_billed_per_page ?? null : null });
+    } catch { setDoubtAsk({ usd: null }); }
+  }
+  async function runPageDoubt() {
+    setDoubtAsk(null);
+    setDoubtBusy(true);
+    try {
+      if (!(await flush())) { toast.show("לא הצלחתי לשמור קודם את השינויים בעמוד. נסה שוב."); return; }
+      toast.show("מסמן מילים מסופקות בעמוד… זה לוקח דקה-שתיים.", 120000);
+      const r = await fetch(`/api/engine/v1/manuscripts/${slug}/pages/${pageNo}/doubt`, { method: "POST" });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `שגיאה ${r.status}`);
+      await waitForJob(d.job_id, 10 * 60_000);
+      await reload();
+      toast.show("הסימון הסתיים: המילים המסופקות מסומנות בשורות.", 7000);
+    } catch (e) {
+      toast.show(`הסימון נכשל: ${(e as Error).message}`, 8000);
+    } finally {
+      setDoubtBusy(false);
+    }
+  }
   async function readSidewaysNow() {
     if (sidewaysBusy) return;
     setSidewaysBusy(true);
@@ -1284,6 +1314,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       { id: "span-start", label: actionProps.span?.start ? "בטל: התעתוק מתחיל כאן" : "התעתוק מתחיל בשורה הזו", icon: <FileText {...T} />, onClick: () => actionProps.span?.mark("start", !actionProps.span.start), hint: "השורות שלפניה לא יקבלו טקסט מהתעתוק." },
       { id: "span-end", label: actionProps.span?.end ? "בטל: התעתוק נגמר כאן" : "התעתוק נגמר בשורה הזו", icon: <FileText {...T} />, onClick: () => actionProps.span?.mark("end", !actionProps.span.end), hint: "השורות שאחריה לא יקבלו טקסט מהתעתוק." },
     ] : []),
+    ...(canRunCostly(user?.role) ? [{ id: "doubt-run", label: doubtBusy ? "מסמן מילים מסופקות…" : "סמן מילים מסופקות בעמוד", icon: <CircleHelp {...T} />,
+      onClick: () => void askPageDoubt(), disabled: doubtBusy,
+      hint: "מנהל בלבד. המנוע מסמן מילים שכנראה נקראו לא נכון (באדום) ומילים שכדאי לבדוק (בצהוב). לא רץ לבד אחרי קריאה; קודם מוצגת העלות." }] : []),
     { id: "marks", label: "סימונים על הסריקה", icon: <Eye {...T} />, onClick: () => changeMarks(!showMarks), on: showMarks, hint: "מסגרות השורות וקווי הספק על הסריקה." },
     { id: "layout", label: page?.layout_checked ? "השורות מזוהות נכון ✓" : "סמן: השורות מזוהות נכון", icon: <Check {...T} />, onClick: () => setLayoutChecked(!page?.layout_checked), hint: "עמודים כאלה מלמדים את מודל זיהוי השורות." },
     { id: "undo", label: "בטל את הפעולה האחרונה", icon: <Undo2 {...T} />, onClick: undo, hint: "Ctrl+Z" },
@@ -1715,6 +1748,18 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         </Modal>
       )}
       {keysOpen && <KeysDialog onClose={() => { setKeysOpen(false); focusField(); }} />}
+      {doubtAsk && (
+        <Modal title={`סימון מילים מסופקות בעמוד ${pageNo}`} onClose={() => setDoubtAsk(null)}>
+          <div className="grid gap-3">
+            <p className="m-0">המנוע יעבור על כל המילים בעמוד ויסמן מילים שכנראה נקראו לא נכון. הטקסט עצמו לא משתנה.</p>
+            <p className="m-0 text-muted">{doubtAsk.usd == null ? "אין עדיין הרצות קודמות שאפשר להעריך מהן את העלות." : `העלות המשוערת לעמוד: עד ${doubtAsk.usd < 0.01 ? "סנט" : `${Math.round(doubtAsk.usd * 100)} סנט`} לפי החיוב של Modal.`}</p>
+            <div className="flex flex-wrap gap-2">
+              <button className="btn btn-primary" autoFocus onClick={() => void runPageDoubt()}>סמן</button>
+              <button className="btn" onClick={() => setDoubtAsk(null)}>ביטול</button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {writerOpen && (
         <Modal title={`מי כתב את עמוד ${pageNo}?`} onClose={() => setWriterOpen(false)}>
           <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); void saveWriter(writerDraft); }}>

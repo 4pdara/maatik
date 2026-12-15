@@ -30,7 +30,7 @@ export const ALLOWED: Record<string, RegExp[]> = {
     /^v1\/dictionary\/remove$/,
     /^v1\/shared-models\/(general|script-[a-z_]+)\/train$/,
     new RegExp(`^v1/manuscripts/${SLUG}/(calibrate|recognize-all|replace|error-report|transcription|transcription-marks|doubt)$`),
-    new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/(recognize|reading-order|restore|realign|transcription|sideways|assistant|review)$`),
+    new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/(recognize|reading-order|restore|realign|transcription|sideways|assistant|review|doubt)$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/lines/l_[0-9a-f]{12}/box$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/lines/cut-and-read$`),
     new RegExp(`^v1/manuscripts/${SLUG}/transcription/fix(/undo)?$`),

@@ -10,7 +10,7 @@ const money = (usd: number) => (usd < 0.01 ? "פחות מסנט" : usd < 1 ? `${
 /** "Mark doubtful words" on the whole manuscript (admin only since 15.12.2026): the engine scores
  *  every word it read on every page (two pages to a worker, the workers in parallel:
  *  modal_app.doubt_all). First the cost, worked out from the runs logged so far, then the run on
- *  the admin's word. New pages are marked by themselves when they are recognised. */
+ *  the admin's word. Pages are not marked by themselves when they are read (15.12.2026). */
 export function DoubtRun({ slug, pages }: { slug: string; pages: number }) {
   const [state, setState] = useState<{ busy: boolean; msg: string | null; error?: boolean }>({ busy: false, msg: null });
   const [estimate, setEstimate] = useState<Estimate | null>(null);
@@ -57,7 +57,7 @@ export function DoubtRun({ slug, pages }: { slug: string; pages: number }) {
     <span className="inline-flex flex-wrap items-center gap-3">
       {!estimate && (
         <button className="link" onClick={ask} disabled={state.busy}
-                title="מסמן מחדש בכל העמודים: באדום מילים שכנראה שגויות, ובצהוב מילים שכדאי לבדוק. עמוד חדש מסומן לבד.">
+                title="מסמן בכל העמודים: באדום מילים שכנראה שגויות, ובצהוב מילים שכדאי לבדוק. עמוד חדש לא מסומן לבד: מסמנים כאן, או עמוד אחד בעורך.">
           סמן מילים מסופקות
         </button>
       )}

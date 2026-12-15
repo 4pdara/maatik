@@ -330,7 +330,10 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
                     new["revision"] = current["revision"] + 1
                 _write_json(page_json, new)
                 summary["page_json"] = "written"
-                if LEXICON.exists():
+                # Doubt marking is not started here any more (the owner, 15.12.2026: a separate
+                # button, admins only): it was most of what reading a page cost (BEREL and a
+                # second reading on 8 cores; the 470 library pages cost about 8.7$ with it).
+                if DOUBT_ON_RECOGNIZE and LEXICON.exists():
                     summary["doubt_job"] = doubt_pages.spawn(slug, [page]).object_id
                 # A signature found with no text: its printed reading, copied from the scan by
                 # Claude (fill_signatures; nothing approved). About 5 cents for a page.
@@ -513,6 +516,9 @@ from maatik_engine.autofix import CUT_MAX_GROWTH  # noqa: E402
 # (14.12.2026), and writing the line finder missed gets a line (14.12.2026). Both marked.
 SPLIT_COLUMNS_ON_RECOGNIZE = True
 ADD_MISSING_ON_RECOGNIZE = True
+# Doubt marking after every page read: off since 15.12.2026; an admin starts it (a page in the
+# editor, or the whole manuscript), seeing the cost first.
+DOUBT_ON_RECOGNIZE = False
 
 
 from maatik_engine.autofix import poly_area as _poly_area  # noqa: E402
@@ -2276,7 +2282,8 @@ def api():
             basis = "all manuscripts"
         if rate is None:
             return {"pages": pages, "usd": None, "usd_billed": None, "based_on_pages": 0, "basis": None}
-        return {"pages": pages, "usd_per_page": round(rate, 4), "usd": round(rate * pages, 2),
+        return {"pages": pages, "usd_per_page": round(rate, 4), "usd_billed_per_page": round(rate * BILLED_OVER_LOGGED, 4),
+                "usd": round(rate * pages, 2),
                 "usd_billed": round(rate * pages * BILLED_OVER_LOGGED, 2), "based_on_pages": n, "basis": basis}
 
     def _lexicon_estimate(kind: str) -> dict:
@@ -2301,8 +2308,8 @@ def api():
     @web.post("/v1/manuscripts/{slug}/doubt")
     def start_doubt(slug: str, request: Request):
         """Mark the doubtful words on every recognised page (admin only: BEREL on 8 cores, the
-        dearest run of December 2026; see /doubt/estimate). New pages are marked by themselves
-        when they are recognised, for every user."""
+        dearest run of December 2026; see /doubt/estimate). Since 15.12.2026 pages are not marked
+        by themselves when they are read: an admin starts this, or the page's own run below."""
         check_slug(slug)
         fresh()
         if actor(request):  # through the site: admins only; without a user: the engine token holder
@@ -2312,6 +2319,20 @@ def api():
         if not any(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json")):
             raise HTTPException(status_code=409, detail="אין עמודים מזוהים")
         return {"job_id": doubt_all.spawn(slug, actor(request)).object_id}
+
+    @web.post("/v1/manuscripts/{slug}/pages/{page}/doubt")
+    def start_page_doubt(slug: str, page: int, request: Request):
+        """Mark the doubtful words on one page (admin only, the editor's button; 15.12.2026)."""
+        check(slug, page)
+        fresh()
+        if actor(request):
+            require_admin(request, load_users())
+        if not LEXICON.exists():
+            raise HTTPException(status_code=409, detail="המילון עוד לא נבנה. מנהל בונה אותו פעם אחת.")
+        if not (_page_dir(slug) / f"{page:04d}.json").exists():
+            raise HTTPException(status_code=409, detail="העמוד עוד לא זוהה")
+        log(request, "doubt_page", slug=slug, page=page)
+        return {"job_id": doubt_pages.spawn(slug, [page], actor(request)).object_id}
 
     @web.get("/v1/manuscripts/{slug}/doubt-stats")
     def doubt_stats(slug: str):
