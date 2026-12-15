@@ -1,0 +1,32 @@
+name: doubt-vs-review
+
+# Doubt marks against the AI page review on proofread pages (read-only for the manuscripts;
+# engine/scripts/doubt_vs_review.py). Costs Claude API money: stops before max_usd.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pages:
+        default: "20"
+      max_usd:
+        default: "5"
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - working-directory: engine
+        run: modal run scripts/doubt_vs_review.py --pages "${{ inputs.pages }}" --max-usd "${{ inputs.max_usd }}"
