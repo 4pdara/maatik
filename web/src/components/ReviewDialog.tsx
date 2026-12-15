@@ -159,7 +159,7 @@ export function ReviewDialog({ slug, pageNo, lines, img, onClose, beforeRun, aft
               <thead className="relative z-[1]">
                 <tr className="text-[13px] text-muted">
                   <th className="w-8"><span className="sr-only">בחירה</span></th>
-                  <th>שורה</th><th>בסריקה</th><th>לפני (המודל קרא)</th><th>אחרי (Claude קורא)</th><th>סוג הטעות</th><th>מצב</th>
+                  <th>שורה</th><th>בסריקה</th><th>לפני<span className="block font-normal">המודל קרא</span></th><th>אחרי<span className="block font-normal">Claude קורא</span></th><th>סוג הטעות</th><th>מצב</th>
                 </tr>
               </thead>
               {items.map((it) => <Row key={it.id} it={it} img={img} {...place(it)} picked={picked.has(it.id)} onToggle={() => toggle(it.id)}
