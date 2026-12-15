@@ -34,6 +34,9 @@ export interface Line {
   /** Added by the engine right after reading: writing no line covered (missing.py). Shown until
    *  approved, so a wrong one is seen and deleted. */
   auto_added?: boolean;
+  /** The column the person set for this line (right, left, or across the page); none: found
+   *  from where the line stands. */
+  column?: "R" | "L" | "full";
   /** Corrections made by the AI review (or taken from it by the owner), with the words they replaced. */
   ai_fixes?: { from: string; to: string; kind: string; at: string; by: string }[];
   /** The split of the transcription gave this line text very far from what the engine read

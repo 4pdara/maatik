@@ -2932,6 +2932,8 @@ def api():
         for l in body["lines"]:
             if not isinstance(l, dict):
                 raise HTTPException(status_code=422, detail="bad line")
+            # The column the person set on the line (R / L / full), or none (15.12.2026).
+            column = l.get("column") if l.get("column") in ("R", "L", "full") else None
             if l.get("id") in known:
                 # Geometry and origin of a known line come from the stored page, not the client.
                 o = known[l["id"]]
@@ -2957,6 +2959,10 @@ def api():
                 l = pj.derived_line(l, [known[i] for i in l["derived_from"]])
             else:
                 l = pj.manual_line(l)
+            if column:
+                l["column"] = column
+            else:
+                l.pop("column", None)
             lines.append(l)
         lines.sort(key=lambda l: l["order"])
         for i, l in enumerate(lines):

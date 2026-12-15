@@ -5,7 +5,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { ListChecks, ScanLine, ScanSearch, Sparkles, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, BookPlus, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { PAGE_OFF_LINES, PAGE_OFF_SHARE, suspectPlacement } from "@/lib/placement";
 import { addToDictionary, cutAndReadLines, decideReview, EngineError, exportUrl, getPage, getReview, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, recognizePage, rereadLineBox, savePage, waitForJob, type AssistantAction, type Review } from "@/lib/api";
-import { hasTwoColumns, addArea, clampPoint, columnGaps, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
+import { hasTwoColumns, gutterX, isTwoColumns, pagesOfScan, addArea, clampPoint, columnGaps, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { alignScanToRow, useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, PageSummary, Point, Region } from "@/lib/types";
@@ -830,6 +830,15 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       toast.show(`הסימון לא נשמר: ${(e as Error).message}`, 7000);
     }
   }
+  /** The column of one line, set by hand (or back to found automatically). */
+  function setLineColumn(id: string, col: "R" | "L" | "full" | null) {
+    change(lines.map((l) => {
+      if (l.id !== id) return l;
+      const { column: _old, ...rest } = l; // eslint-disable-line @typescript-eslint/no-unused-vars
+      return col ? { ...rest, column: col } : rest;
+    }));
+    toast.show(col ? `שורה ${lines.findIndex((l) => l.id === id) + 1}: ${col === "R" ? "טור ימין" : col === "L" ? "טור שמאל" : "רוחב מלא"}. Ctrl+Z מחזיר.` : "הטור של השורה יזוהה שוב לבד.");
+  }
   /** A line moved to another number on the page; the others keep their order. */
   function moveLineTo(id: string, n: number) {
     const from = lines.findIndex((l) => l.id === id);
@@ -1023,6 +1032,14 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const windows = useMemo(() => (page ? windowGroups(lines, page.image.width) : []), [lines, page]);
   // Per page of the scan (a scan can hold two pages side by side, each with its own columns).
   const gaps = useMemo(() => (page ? columnGaps(lines, page.image.width) : []), [lines, page]);
+  // Column headings ("right column", "left column") only where the page really has a gap between
+  // two columns on three rows or more (15.12.2026: short lines of large words beside small text
+  // were headed as columns), or where the person set a line's column by hand.
+  const autoColumns = useMemo(() => !!page
+    && pagesOfScan(lines).some((h) => isTwoColumns(h) && gutterX(h, page.image.width) !== null), [lines, page]);
+  const realColumns = autoColumns || lines.some((l) => l.column === "R" || l.column === "L");
+  const shownKinds = useMemo(() => new Map(lines.map((l) => [l.id, l.column ?? (autoColumns ? kinds.get(l.id) ?? "full" : "full")] as const)),
+    [lines, autoColumns, kinds]);
   const gutter = gaps.length ? gaps[0].x : null;
   const gapOf = useMemo(() => {
     const m = new Map<string, number>();
@@ -1142,6 +1159,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   };
   const actionProps = {
     line: active!, index: idx, total: lines.length, onMoveTo: (n: number) => active && moveLineTo(active.id, n),
+    column: active ? { value: active.column ?? null, auto: (autoColumns ? kinds.get(active.id) : "full") ?? "full", set: (c: "R" | "L" | "full" | null) => setLineColumn(active.id, c) } : undefined,
     onApprove: approve, onUnsure: leaveUnsure, onPrev: () => go(idx - 1), onMissing: startDrawing, onDelete: remove,
     onRegion: setRegion, onUndo: undo, onMergeNext: mergeNext, onMergePick: () => startTool("merge"),
     span: active ? {
@@ -1551,7 +1569,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                   right), so nothing moves when the view changes (the owner, 15.12.2026). */}
               {facing && <ViewSwitch view={view} onChange={changeView} />}
               {(!wide && sideViewSwitch) || (!facing && <span className="subtitle">התעתוק</span>)}
-              {twoColumns && <span className="eyebrow">שני טורים: ימין לפני שמאל</span>}
+              {realColumns && <span className="eyebrow">שני טורים: ימין לפני שמאל</span>}
               <span className="flex-1" />
               {!wide && <>
               <label className="inline-flex cursor-pointer items-center gap-2 text-[15px]" title="מה המודל קרא בעצמו, לפני ההגהה והתעתוק">
@@ -1620,7 +1638,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 <button className="btn" onClick={stopPicking}>ביטול</button>
               </div>
             )}
-            <LineList lines={lines} kinds={kinds} activeId={picking ? null : activeId} showModel={showModel} listRef={listBox}
+            <LineList lines={lines} kinds={shownKinds} activeId={picking ? null : activeId} showModel={showModel} listRef={listBox}
                       picked={picking ? picked : null} onTogglePick={togglePick}
                       onPick={pickLine} facing={facing ? scanImg : undefined} marks={showMarks}
                       editor={active && (
@@ -1927,10 +1945,12 @@ const keep = (e: React.MouseEvent) => e.preventDefault();
 /** Under the field: the words to look at, what the model read, and the actions. The primary
  *  action is always first; rare actions (merge, split, the line's box, its kind, delete) wait
  *  under "more actions". */
-export function LineActions({ line, index, total, onMoveTo, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, onAddWord, onAi, aiBusy = false, fixedBar = false, mobileExtra, dense = false, slim = false }: {
+export function LineActions({ line, index, total, onMoveTo, column, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, onAddWord, onAi, aiBusy = false, fixedBar = false, mobileExtra, dense = false, slim = false }: {
   line: Line; index: number; total: number;
   /** Move this line to another number on the page (the others keep their order). */
   onMoveTo?: (n: number) => void;
+  /** The line's column: set by hand, or found automatically (shown as "auto: …"). */
+  column?: { value: "R" | "L" | "full" | null; auto: "R" | "L" | "full"; set: (c: "R" | "L" | "full" | null) => void };
   onApprove: () => void; onUnsure: () => void; onPrev: () => void;
   onMissing: () => void; onDelete: () => void; onRegion: (r: Region) => void; onUndo: () => void;
   onMergeNext: () => void; onMergePick: () => void; onSplit: () => void; onBox?: () => void; onOrder?: () => void;
@@ -2075,6 +2095,7 @@ export function LineActions({ line, index, total, onMoveTo, onApprove, onUnsure,
         </>}
         <span className="ms-auto inline-flex flex-wrap items-center gap-3">
           {onMoveTo && <PositionField index={index} total={total} onMove={onMoveTo} />}
+          {column && <ColumnSelect {...column} />}
           {slim && <RegionSelect region={line.region} onRegion={onRegion} />}
         </span>
       </div>
@@ -2128,6 +2149,24 @@ function PositionField({ index, total, onMove }: { index: number; total: number;
              className="num w-16 border border-line bg-surface px-1.5 py-1 text-[14px] text-ink"
              onChange={(e) => setV(e.target.value)} onBlur={commit}
              onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); commit(); } if (e.key === "Escape") setV(String(index + 1)); }} />
+    </label>
+  );
+}
+
+/** Which column this line is in, by hand (the owner, 15.12.2026: "per line and not the whole
+ *  page"): right, left, across the page, or found automatically from where it stands. */
+function ColumnSelect({ value, auto, set }: { value: "R" | "L" | "full" | null; auto: "R" | "L" | "full"; set: (c: "R" | "L" | "full" | null) => void }) {
+  const name = { R: "ימין", L: "שמאל", full: "רוחב מלא" } as const;
+  return (
+    <label className="inline-flex items-center gap-2 whitespace-nowrap text-[14px] text-muted" title="באיזה טור השורה. &quot;לבד&quot;: לפי המקום שלה בעמוד. שורה שאינה בטור (מילים גדולות ליד כתב קטן): רוחב מלא.">
+      טור
+      <select className="border border-line bg-surface px-1.5 py-1 text-[14px] text-ink" value={value ?? ""} aria-label="הטור של השורה"
+              onChange={(e) => set((e.target.value || null) as "R" | "L" | "full" | null)}>
+        <option value="">לבד ({auto === "full" ? "בלי טור" : name[auto]})</option>
+        <option value="R">ימין</option>
+        <option value="L">שמאל</option>
+        <option value="full">רוחב מלא (בלי טור)</option>
+      </select>
     </label>
   );
 }

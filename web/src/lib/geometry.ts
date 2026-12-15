@@ -25,7 +25,8 @@ export function columnKinds(lines: Line[]): Map<string, "full" | "R" | "L"> {
   const width = Math.max(tr - tl, 1), mid = (tl + tr) / 2;
   lines.forEach((l, i) => {
     const b = boxes[i];
-    out.set(l.id, b.w >= 0.75 * width ? "full" : b.x + b.w / 2 >= mid ? "R" : "L");
+    // A column the person set on the line wins (the owner, 15.12.2026: per line, not per page).
+    out.set(l.id, l.column ?? (b.w >= 0.75 * width ? "full" : b.x + b.w / 2 >= mid ? "R" : "L"));
   });
   return out;
 }

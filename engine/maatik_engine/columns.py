@@ -30,7 +30,10 @@ def kinds(lines: list[dict]) -> dict[str, str]:
     rights = sorted(b[0] + b[2] for b in boxes.values())
     tl, tr = lefts[len(lefts) // 10], rights[(len(rights) * 9) // 10]
     width, mid = max(tr - tl, 1), (tl + tr) / 2
-    return {i: "full" if b[2] >= 0.75 * width else ("R" if b[0] + b[2] / 2 >= mid else "L") for i, b in boxes.items()}
+    # A column the person set on the line wins (15.12.2026), as in geometry.ts columnKinds.
+    set_by_hand = {l["id"]: l["column"] for l in lines if l.get("column") in ("R", "L", "full")}
+    return {i: set_by_hand.get(i) or ("full" if b[2] >= 0.75 * width else ("R" if b[0] + b[2] / 2 >= mid else "L"))
+            for i, b in boxes.items()}
 
 
 def _body(lines):
