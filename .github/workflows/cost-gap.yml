@@ -22,5 +22,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install modal==1.6.4
-      - run: modal billing report --for "this month" --resolution h --show-resources --json > bill.json && echo "BILL $(python -c 'import json;print(json.dumps(json.load(open("bill.json"))))')"
+      # Hourly reports can span at most 7 days: hourly for the last 6, daily for the month.
+      - run: modal billing report --start "6 days ago" --resolution h --show-resources --json > bill.json && echo "BILLH $(python -c 'import json;print(json.dumps(json.load(open("bill.json"))))')"
+      - run: modal billing report --for "this month" --resolution d --show-resources --json > billd.json && echo "BILLD $(python -c 'import json;print(json.dumps(json.load(open("billd.json"))))')"
       - run: modal run engine/scripts/cost_gap.py
