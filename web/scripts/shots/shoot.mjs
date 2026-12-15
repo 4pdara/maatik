@@ -11,8 +11,8 @@ for (const width of [1440, 390]) {
   const page = await ctx.newPage();
   page.on("console", (m) => { if (m.type() === "error") log.push(`${width} console: ${m.text()}`); });
   page.on("pageerror", (e) => log.push(`${width} pageerror: ${e.message}`));
-  await page.goto("http://127.0.0.1:3000/m/demo/p/1", { waitUntil: "networkidle" });
-  await page.waitForTimeout(2500);
+  await page.goto("http://127.0.0.1:3000/m/demo/p/1", { waitUntil: "load", timeout: 60000 });
+  await page.waitForTimeout(5000);
   await page.screenshot({ path: `${out}/editor-${width}.png`, fullPage: true });
   // The line with an AI mark: focus its field so its marks box shows.
   const field = page.locator("textarea, [contenteditable=true]").first();
