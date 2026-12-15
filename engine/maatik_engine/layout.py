@@ -268,11 +268,6 @@ def block_order(lines: list[dict], spacing: float | None = None, _depth: int = 0
     return out
 
 
-def column_order_one(lines: list[dict], full_width: float = 0.75) -> list[dict]:
-    """block_order of one page (kept for callers)."""
-    return block_order(lines)
-
-
 def furniture_lines(lines: list[dict], narrow: float = 0.3) -> set[str]:
     """Ids of page furniture: running head, page number, catchword.
 

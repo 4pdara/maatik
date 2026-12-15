@@ -18,10 +18,6 @@ async function lookUp(username: string): Promise<SiteUser | null> {
   return user;
 }
 
-export function forgetUser(username: string) {
-  cache.delete(username);
-}
-
 /** The logged-in user. Locally (no login) everyone is "local". Null when not logged in,
  *  blocked, or logged in before their password was last changed. */
 export async function currentUser(): Promise<SiteUser | null> {

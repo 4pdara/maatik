@@ -142,5 +142,4 @@ export const REGION_LABEL: Record<Region, string> = {
   signature: "חתימה",
 };
 /** On the page but not part of the delivered text. */
-export const FURNITURE: Region[] = ["folio", "catchword"];
 export const UNSURE_BELOW = 0.8;

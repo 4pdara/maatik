@@ -142,8 +142,6 @@ export const fieldMarkClass = (level: Level) => (level === "ai" ? "fmark fmark-a
 /** The dictionary's marks only: the words the dictionary and the engine are unsure of. */
 export const dictionaryOnly = (marks: Mark[]) => marks.filter((m) => m.level !== "ai");
 
-export const doubtfulWords = (l: Line, doubt: DoubtMap) => wordMarks(l, doubt).map((m) => m.text);
-export const isDoubtful = (l: Line, doubt: DoubtMap) => wordMarks(l, doubt).length > 0;
 
 /** Where the first marked word sits in the line's text, as [start, end), or null. */
 export function firstDoubtSpan(l: Line, doubt: DoubtMap): [number, number] | null {

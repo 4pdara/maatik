@@ -32,8 +32,3 @@ export async function failed(...keys: string[]) {
 export function succeeded(...keys: string[]) {
   for (const k of keys) failures.delete(k);
 }
-
-/** A relative redirect: behind Modal's proxy the server does not know its public address. */
-export function seeOther(path: string, init?: { headers?: Record<string, string> }) {
-  return new Response(null, { status: 303, headers: { Location: path, ...(init?.headers ?? {}) } });
-}

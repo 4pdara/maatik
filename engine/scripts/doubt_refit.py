@@ -301,6 +301,9 @@ def main(step: str = "fit", slugs: str = ""):
             res.append(r)
             total += r["usd"]
             print(json.dumps(r))
+        if total > MAX_USD:
+            # The containers run side by side, so the cap cannot stop a run: it is reported.
+            print(f"WARNING: estimated {total:.2f}$ is over the cap of {MAX_USD}$ (CLAUDE.md rule 2)")
         print(json.dumps({"manuscripts": len(res), "words": sum(r.get("words", 0) for r in res),
                           "consistent": sum(r.get("consistent", 0) for r in res), "usd_total": round(total, 4),
                           "wall_seconds": round(time.time() - t0, 1)}))

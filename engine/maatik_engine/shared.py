@@ -248,10 +248,6 @@ def summary(models_root: Path, manuscripts: dict[str, dict]) -> dict:
     return {"layers": out, "script_types": SCRIPT_TYPES, "permissions": list(PERMISSIONS)}
 
 
-def describe(models_root: Path) -> str:
-    return json.dumps(registry(models_root), ensure_ascii=False)
-
-
 def may_borrow(target: dict, source_slug: str, source: dict) -> bool:
     """May a manuscript be read with another manuscript's calibrated model?
 
