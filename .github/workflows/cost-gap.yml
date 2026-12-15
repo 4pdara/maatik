@@ -1,0 +1,26 @@
+name: cost-gap
+
+# Read-only (15.12.2026): Modal's hourly bill per app and resource beside what the engine logged
+# per hour (engine/scripts/cost_gap.py), to see where unlogged money goes. Numbers only.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal billing report --for "this month" --resolution h --show-resources --json > bill.json && echo "BILL $(python -c 'import json;print(json.dumps(json.load(open("bill.json"))))')"
+      - run: modal run engine/scripts/cost_gap.py
