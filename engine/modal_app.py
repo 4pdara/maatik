@@ -424,69 +424,6 @@ def _active_weights(slug: str) -> tuple[Path, str]:
     return weights, (name if name != "base" else start_label)
 
 
-@app.function(volumes={DATA.as_posix(): volume}, cpu=4.0, memory=8192, timeout=3600)
-def experiment_complete_letters(max_pages: int = 12, strict: bool = False) -> dict:
-    """Experiment (changes nothing, 15.12.2026): does keeping letters whole (wrap.complete_letters)
-    read better? On proofread pages (most lines approved), the approved lines whose outline would
-    grow are read twice with the manuscript's current model, inside the outline as it is and
-    inside the grown one, and both readings are scored against the approved text. Numbers only."""
-    import tempfile
-
-    from maatik_engine import metrics
-    from maatik_engine.recognize import reread_lines
-    from maatik_engine.wrap import complete_letters
-
-    t0 = time.monotonic()
-    volume.reload()
-    pages = []
-    for ms in sorted((DATA / "manuscripts").iterdir()):
-        for f in sorted((ms / "pages").glob("[0-9][0-9][0-9][0-9].json")):
-            pg = _read_json(f) or {}
-            ls = [l for l in pg.get("lines", []) if l.get("region") == "main" and len(l.get("boundary") or []) >= 3]
-            if len(ls) >= 8 and sum(l["status"] == "approved" for l in ls) >= 0.8 * len(ls):
-                pages.append((ms.name, f, pg))
-    # Spread over the manuscripts: at most two pages each.
-    picked, per = [], {}
-    for slug, f, pg in pages:
-        if per.get(slug, 0) < 2:
-            picked.append((slug, f, pg)); per[slug] = per.get(slug, 0) + 1
-    picked = picked[:max_pages]
-    before, after, rows = [], [], []
-    better = worse = same = grown_lines = 0
-    for slug, f, pg in picked:
-        image = f.parent / pg["image"]["file"]
-        lines = pg["lines"]
-        cand = [l for l in lines if l["status"] == "approved" and l.get("region") == "main" and len(l.get("boundary") or []) >= 3
-                and (l.get("text") or "").strip()]
-        grown = {}
-        for l in cand:
-            g = complete_letters(image, l["boundary"], [o["boundary"] for o in lines if o is not l and len(o.get("boundary") or []) >= 3], strict=strict)
-            if g:
-                grown[l["id"]] = g
-        if not grown:
-            continue
-        weights, _ = _active_weights(slug)
-        ids = list(grown)
-        with tempfile.TemporaryDirectory() as tmp:
-            a = reread_lines(pg, ids, image, weights, Path(tmp) / "a", threads=4)
-            pg_b = dict(pg, lines=[dict(l, boundary=grown[l["id"]]) if l["id"] in grown else l for l in lines])
-            b = reread_lines(pg_b, ids, image, weights, Path(tmp) / "b", threads=4)
-        ref = {l["id"]: l["text"] for l in lines}
-        for i in ids:
-            ta, tb = " ".join(w["text"] for w in a[i]), " ".join(w["text"] for w in b[i])
-            before.append((ta, ref[i])); after.append((tb, ref[i]))
-            ea = metrics.edit_distance(metrics.normalize(ta), metrics.normalize(ref[i]))
-            eb = metrics.edit_distance(metrics.normalize(tb), metrics.normalize(ref[i]))
-            better += eb < ea; worse += eb > ea; same += eb == ea
-        grown_lines += len(ids)
-        rows.append({"slug": slug, "page": int(f.stem), "approved_lines": len(cand), "grown": len(ids),
-                     "cer_before": metrics.score(before[-len(ids):])["cer"], "cer_after": metrics.score(after[-len(ids):])["cer"]})
-    secs = round(time.monotonic() - t0, 1)
-    return {"pages": len(rows), "grown_lines": grown_lines, "better": better, "worse": worse, "same": same,
-            "cer_before": metrics.score(before)["cer"] if before else None, "cer_after": metrics.score(after)["cer"] if after else None,
-            "per_page": rows, "seconds": secs, "usd_estimate": round(secs * (4 * 0.0000131 + 8 * 0.00000222), 4)}
-
-
 @app.function(volumes={DATA.as_posix(): volume}, cpu=WORKER_CPU, memory=WORKER_MEMORY_MIB, timeout=600)
 def reread_line(slug: str, page: int, line_id: str, box: list, revision: int,
                 started_by: str | None = None) -> dict:
@@ -518,8 +455,8 @@ def reread_line(slug: str, page: int, line_id: str, box: list, revision: int,
         from maatik_engine.recognize import outline_from_baseline
         others = [l["baseline"] for i, l in enumerate(current["lines"]) if i != idx and len(l.get("baseline") or []) >= 2]
         outline = outline_from_baseline(_page_dir(slug) / current["image"]["file"], box["baseline"], others)
-        # Not grown to whole letters (wrap.complete_letters): measured 15.12.2026 on 335 approved
-        # lines of 12 pages, reading inside the grown outline was worse (CER 8.3% -> 13.2%).
+        # Not grown to whole letters: measured 15.12.2026, reading inside a grown outline was worse
+        # (CER 8.3% -> 13.2% on 335 lines, 9.2% -> 16.3% when only cut letters; STATUS.md).
         geo = pj.baseline_geometry(current["lines"][idx], box["baseline"], outline, W, H)
     else:
         if isinstance(box, dict):
