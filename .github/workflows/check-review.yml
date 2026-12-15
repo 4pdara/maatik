@@ -1,0 +1,34 @@
+name: check-review
+
+# A real AI review on a few pages (engine/scripts/check_review.py): ~$0.15 a page. Run only with
+# the owner's yes. Prints numbers only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      manuscript:
+        description: "manuscript slug or part of its name"
+        required: true
+      pages:
+        description: '"5,26" or "auto:2"'
+        required: true
+        default: "auto:2"
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: modal run engine/scripts/check_review.py --manuscript "${{ inputs.manuscript }}" --pages "${{ inputs.pages }}"
