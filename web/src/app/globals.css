@@ -286,10 +286,11 @@ body {
   .alert-ok { border-color: var(--approved); background: var(--approved-bg); }
   .alert-info { border-color: var(--accent); background: var(--accent-tint); }
   /* ---------- the toolbox (Toolbox.tsx): every tool in one fixed column, with its name ---------- */
-  .tstrip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 2px; border-bottom: 1px solid var(--line); background: var(--surface); padding-block: 6px; }
-  .tstrip-group { display: contents; }
-  .tstrip-lead { display: inline-flex; align-items: center; align-self: stretch; }
-  .tstrip-title { align-self: stretch; display: inline-flex; align-items: center; font-size: 12.5px; font-weight: 600; color: var(--ink-muted); padding-inline: 10px 2px; margin-inline-start: 6px; border-inline-start: 1px solid var(--line); }
+  .tstrip { border-bottom: 1px solid var(--line); background: var(--surface); padding-block: 5px; }
+  .tstrip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; }
+  .tstrip-set { display: flex; align-items: center; gap: 1px; padding-inline: 8px; border-inline-start: 1px solid var(--line); }
+  .tstrip-set:first-child { border-inline-start: 0; padding-inline-start: 0; }
+  .tstrip-extra { margin-top: 5px; padding-top: 5px; border-top: 1px dashed var(--line); }
   .tstrip-tool, .tstrip-ai { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 7px; border: 1px solid transparent; border-radius: var(--radius); background: none; color: var(--ink); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; text-decoration: none; }
   .tstrip-tool > svg { color: var(--accent); flex: none; }
   .tstrip-tool:hover { background: var(--accent-tint); }
@@ -299,12 +300,12 @@ body {
   .tstrip-ai + .tstrip-ai { margin-inline-start: 4px; }
   .tstrip-ai:hover:not(:disabled) { background: var(--accent); color: var(--accent-ink); }
   .tstrip-badge { font-size: 12.5px; color: var(--ink-muted); }
-  .tstrip-more { color: var(--ink-muted); margin-inline-start: 6px; border-inline-start: 1px solid var(--line); border-radius: 0; padding-inline-start: 10px; }
+  .tstrip-more { color: var(--ink-muted); margin-inline-start: auto; }
   .tstrip-more > svg { color: var(--ink-muted); }
   .tbx-danger, .tbx-danger > svg { color: var(--danger); }
   /* a line beside its own writing (the page and the scan, on a computer): the scan on the right,
      as it always was, and the text facing it in the same row (the owner, 13.12.2026) */
-  .face-row { display: grid; grid-template-columns: 34px minmax(0, 1.3fr) minmax(0, 1fr) 28px; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding: 4px 8px; min-height: 52px; }
+  .face-row { display: grid; grid-template-columns: 34px minmax(0, 1.6fr) minmax(0, 1fr) 28px; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding: 4px 8px; min-height: 52px; }
   .face-scan { background: var(--scan-bg); display: flex; justify-content: flex-start; align-items: center; min-height: 44px; padding: 2px 6px; overflow: hidden; }
   .face-row.on { background: var(--accent-tint); align-items: start; padding-block: 8px; }
   .face-row.on .face-scan { outline: 2px solid var(--accent); outline-offset: -2px; }

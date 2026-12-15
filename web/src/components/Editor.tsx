@@ -989,9 +989,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const pendingDoubt = pending.filter((l) => wordMarks(l, doubtMap).length > 0).length;
   useScrollSync(listBox, scanBox, lines, page?.image.width ?? 1, together && mode === "side");
   // "The page and the scan": the active line on the scan level with its row of text, once the
-  // list has scrolled the row into view.
+  // list has scrolled the row into view. Always, also with "scroll together" off (the owner,
+  // 15.12.2026: the line of the manuscript stays opposite its line in the editor).
   useEffect(() => {
-    if (mode !== "side" || !together || !active || !page) return;
+    if (mode !== "side" || !active || !page) return;
     const t = setTimeout(() => alignScanToRow(listBox.current, scanBox.current, active, page.image.width), 60);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1161,6 +1162,11 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // the scan" each line faces its own writing. The whole scan comes back for the tools that
   // work on it (drawing, splitting, a line's bounds, ordering) or when asked for.
   const wide = useToolbox();
+  // On a computer there is one way to proofread, "the page and the scan", in its two views
+  // (page facing page, line facing line); the one-line view stays on a phone (the owner,
+  // 15.12.2026: line facing line there is much nicer than the line view, and two were confusing).
+  useEffect(() => { if (wide && mode !== "side") setMode("side"); }, [wide, mode]);
+
   const scanImg = useLoadedImage(scanSrc);
   // "The page and the scan" opens as the whole page beside the whole scan (what its name says).
   // "Line facing line" is a choice beside it, remembered. A new key, so the old default (line
@@ -1186,9 +1192,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   );
   const T = { size: 18, strokeWidth: 1.5, "aria-hidden": true } as const;
   const aiTools: Tool[] = signedIn ? [
-    { id: "ai-review", label: "בדיקת AI לעמוד", icon: <ScanSearch {...T} />, onClick: () => setReviewOpen(true),
+    { id: "ai-review", label: "בדיקת AI לעמוד", short: "בדיקת AI", icon: <ScanSearch {...T} />, onClick: () => setReviewOpen(true),
       hint: "Claude בודק כל שורה מול הסריקה ומביא טבלת תיקונים. תיקון ברור (רווח, גרשיים) נכנס לבד, השאר הצעות לאישור. כ-15 סנט לעמוד." },
-    { id: "ai-ask", label: "שאל את העוזר", icon: <Sparkles {...T} />, onClick: () => setAssistantOpen(true),
+    { id: "ai-ask", label: "שאל את העוזר", short: "העוזר", icon: <Sparkles {...T} />, onClick: () => setAssistantOpen(true),
       hint: "Claude מסתכל על העמוד ועל קובץ התעתוק, מסביר מה הבעיה ומציע פעולות שמבצעים בלחיצה." },
   ] : [];
   const toolGroups: ToolGroup[] = [
@@ -1197,7 +1203,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         hint: "שורה שהמנוע לא מצא: לוחצים על הסריקה בתחילת השורה ובסופה, והיא נקראת מיד." },
       { id: "split", label: "פצל שורה", icon: <Scissors {...T} />, onClick: () => (tool === "split" ? setTool(null) : startTool("split")), on: tool === "split",
         hint: "שורה שהן בעצם שתיים: לוחצים על הסריקה במקום שבו השנייה מתחילה." },
-      { id: "merge-next", label: "אחד עם הבאה", icon: <Combine {...T} />, onClick: mergeNext, disabled: idx >= lines.length - 1,
+      { id: "merge-next", label: "אחד עם הבאה", short: "אחד", icon: <Combine {...T} />, onClick: mergeNext, disabled: idx >= lines.length - 1,
         hint: "מחבר את השורה הזו עם השורה שאחריה לשורה אחת." },
       { id: "merge", label: "אחד עם שורה שאבחר", icon: <Combine {...T} />, onClick: () => (tool === "merge" ? setTool(null) : startTool("merge")), on: tool === "merge",
         hint: "מחבר את השורה הזו עם שורה אחרת: לוחצים על השורה השנייה." },
@@ -1212,13 +1218,13 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         hint: "שורה שהמנוע לא מצא: לוחצים על הסריקה בתחילת השורה ובסופה, והיא נקראת מיד." },
     ] },
     { title: "בדיקה", tools: [
-      { id: "doubt", label: "למילה המסופקת הבאה", icon: <SkipBack {...T} />, onClick: nextDoubt, disabled: pendingDoubt === 0, badge: pendingDoubt,
+      { id: "doubt", label: "למילה המסופקת הבאה", short: "מילה מסופקת", icon: <SkipBack {...T} />, onClick: nextDoubt, disabled: pendingDoubt === 0, badge: pendingDoubt,
         hint: "קופץ לשורה הבאה שיש בה מילה שהמנוע לא בטוח בה (Alt+3)." },
       { id: "model", label: "מה המודל קרא", icon: <Eye {...T} />, onClick: () => changeShowModel(!showModel), on: showModel, badge: modelDiffers,
         hint: "מציג מתחת לכל שורה מה המודל קרא בעצמו, לפני ההגהה והתעתוק." },
     ] },
     { title: "העמוד", tools: [
-      { id: "all", label: "אשר את כל העמוד", icon: <CheckCheck {...T} />, onClick: () => setConfirmPage(true), disabled: pending.length === 0, badge: pending.length,
+      { id: "all", label: "אשר את כל העמוד", short: "אשר את העמוד", icon: <CheckCheck {...T} />, onClick: () => setConfirmPage(true), disabled: pending.length === 0, badge: pending.length,
         hint: "מאשר בבת אחת את כל השורות שעוד לא אושרו בעמוד (אחרי אישור נוסף)." },
       { id: "sure", label: "השורות שהמודל בטוח בהן", icon: <ListChecks {...T} />, onClick: () => { startPicking(sureIds); }, disabled: sureIds.length === 0, badge: sureIds.length,
         hint: "בוחר את השורות שהמנוע קרא בלי אף מילה מסופקת (הבדיקה כוללת את המילון), לעיון ולאישור בבת אחת. Ctrl+Z מבטל." },
@@ -1254,7 +1260,13 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     { id: "keys", label: "קיצורי מקלדת", icon: <Keyboard {...T} />, onClick: () => setKeysOpen(true), hint: "כל הקיצורים במקום אחד (גם המקש ?)." },
   ];
   // The view switch is in sight beside the text, so the strip leaves it out.
-  const toolbox = wide && page && <ToolStrip ai={aiTools} groups={toolGroups.map((g) => ({ ...g, tools: g.tools.filter((t) => t.id !== "fullscan") }))} more={moreTools} />;
+  // One row: the AI tools, the line tools of almost every page, the next doubt and approving the
+  // page; the rest under "more tools" (the owner, 15.12.2026). The view switch is in the top bar.
+  const MAIN = [["draw", "split", "merge-next", "box", "delete"], ["doubt", "all"]];
+  const everyTool = toolGroups.flatMap((g) => g.tools).filter((t) => t.id !== "fullscan");
+  const stripMain = MAIN.map((ids) => ids.map((id) => everyTool.find((t) => t.id === id)).filter((t): t is Tool => !!t));
+  const stripMore = [...everyTool.filter((t) => !MAIN.flat().includes(t.id)), ...moreTools];
+  const toolbox = wide && page && <ToolStrip ai={aiTools} main={stripMain} more={stripMore} />;
   // On a phone the same tools in one row above the proofreading bar (in the page view, where
   // there is no such bar, right above the bottom bar).
   const belt = bars && page && <ToolBelt ai={aiTools} groups={toolGroups} more={moreTools} low={mode === "side" || !active} />;
@@ -1372,7 +1384,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 </>}
                 {trainButton}
               </>}>
-        {modeSwitch}
+        {wide && page ? sideViewSwitch : modeSwitch}
         {/* With the toolbox beside the work these are in it; the bar keeps the view and training. */}
         {!(wide && page) && <>
         <button className="btn btn-icon" onClick={openSearch} title="חיפוש והחלפה (Alt+F)" aria-label="חיפוש והחלפה"><Search {...ICON} /></button>
@@ -1463,7 +1475,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       )}
 
       {page && mode === "side" && (
-        <main className={`gutter grid min-h-0 flex-1 ${facing ? "grid-cols-1" : "grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]"} gap-7 py-4 max-lg:grid-cols-1 lg:grid-rows-[minmax(0,1fr)] bars:pb-[150px]`}>
+        <main className={`gutter grid min-h-0 flex-1 ${facing ? "grid-cols-1" : "grid-cols-[minmax(0,1.85fr)_minmax(400px,1fr)]"} gap-7 py-4 max-lg:grid-cols-1 lg:grid-rows-[minmax(0,1fr)] bars:pb-[150px]`}>
           <section className={`flex min-h-0 min-w-0 flex-col gap-3 max-lg:h-[48dvh] ${facing ? "hidden" : ""}`} aria-label="הסריקה">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <ViewSwitch view={view} onChange={changeView} />
@@ -1499,7 +1511,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             {toolBanners}
             <ScanView src={scanSrc} width={page.image.width} height={page.image.height} lines={lines}
                       activeId={activeId} zoom={zoom} showOrder={showOrder || tool === "order"} ordSize={ordSize} marks={showMarks} drawing={drawing ?? (tool === "split" ? [] : null)} frameRef={scanBox}
-                      follow={!together}
+                      follow={false}
                       onPick={pickLine} onPoint={(pt) => (tool === "split" ? splitAt(pt) : addPoint(pt))}
                       box={boxEdit && boxEdit.id === activeId && boxEdit.kind === "frame" && !boxEdit.outline ? boxEdit.box : null}
                       baseline={boxEdit && boxEdit.id === activeId && boxEdit.kind === "line" ? boxEdit.bl ?? null : null}
@@ -1512,10 +1524,12 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
           <section className="flex min-h-0 min-w-0 flex-col gap-3" aria-label="התעתוק">
             {/* One bar above the lines (the page's tools in one menu), so the text stays level with the scan. */}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              {sideViewSwitch || <span className="subtitle">התעתוק</span>}
+              {/* The scan's look stays where it is in "page facing page" (on the scan's side, the
+                  right), so nothing moves when the view changes (the owner, 15.12.2026). */}
+              {facing && <ViewSwitch view={view} onChange={changeView} />}
+              {(!wide && sideViewSwitch) || (!facing && <span className="subtitle">התעתוק</span>)}
               {twoColumns && <span className="eyebrow">שני טורים: ימין לפני שמאל</span>}
               <span className="flex-1" />
-              {facing && <ViewSwitch view={view} onChange={changeView} />}
               {!wide && <>
               <label className="inline-flex cursor-pointer items-center gap-2 text-[15px]" title="מה המודל קרא בעצמו, לפני ההגהה והתעתוק">
                 <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={showModel} onChange={(e) => changeShowModel(e.target.checked)} />
