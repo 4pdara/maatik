@@ -55,7 +55,7 @@ export function ReviewDialog({ slug, pageNo, lines, img, onClose, beforeRun, aft
       const clear = clearOnes(r.review);
       setPicked(clear);
       const n = r.review.items.filter((i) => i.status === "suggested").length;
-      setMsg({ ok: true, text: `הבדיקה הסתיימה. עלתה ${((r.usd ?? 0) * 100).toFixed(1)} סנט; החודש ${(r.month_usd ?? 0).toFixed(2)}$ מתוך ${(r.cap_usd ?? 10).toFixed(0)}$.`
+      setMsg({ ok: true, text: `הבדיקה הסתיימה. עלתה ${((r.usd ?? 0) * 100).toFixed(1)} סנט; החודש ${(r.month_usd ?? 0).toFixed(2)}$ מתוך ${(r.cap_usd ?? 50).toFixed(0)}$.`
         + (n ? ` ${n} תיקונים מחכים לאישור${clear.size ? `, ${clear.size} מהם ברורים וכבר מסומנים` : ""}. שום דבר לא נכנס לעמוד עדיין.` : "") });
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });

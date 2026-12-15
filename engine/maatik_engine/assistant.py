@@ -31,7 +31,7 @@ EFFORT = "medium"
 MAX_TOKENS = 12000
 # Anthropic list prices per million tokens (the same as experiments/ai_options/app.py).
 USD_PER_MTOK_IN, USD_PER_MTOK_OUT = 4.0, 20.0
-CAP_USD = 10.0
+CAP_USD = 50.0
 MAX_QUESTION = 1000
 IMAGE_LONG_SIDE = 1568
 
