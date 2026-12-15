@@ -8,6 +8,9 @@ on:
     inputs:
       pages:
         default: "12"
+      variant:
+        description: "all | strict (only letters really cut)"
+        default: "strict"
 
 permissions:
   contents: read
@@ -25,4 +28,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install modal==1.6.4
-      - run: python engine/scripts/experiment_letters.py "${{ inputs.pages }}"
+      - run: python engine/scripts/experiment_letters.py "${{ inputs.pages }}" "${{ inputs.variant }}"

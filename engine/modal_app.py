@@ -425,7 +425,7 @@ def _active_weights(slug: str) -> tuple[Path, str]:
 
 
 @app.function(volumes={DATA.as_posix(): volume}, cpu=4.0, memory=8192, timeout=3600)
-def experiment_complete_letters(max_pages: int = 12) -> dict:
+def experiment_complete_letters(max_pages: int = 12, strict: bool = False) -> dict:
     """Experiment (changes nothing, 15.12.2026): does keeping letters whole (wrap.complete_letters)
     read better? On proofread pages (most lines approved), the approved lines whose outline would
     grow are read twice with the manuscript's current model, inside the outline as it is and
@@ -460,7 +460,7 @@ def experiment_complete_letters(max_pages: int = 12) -> dict:
                 and (l.get("text") or "").strip()]
         grown = {}
         for l in cand:
-            g = complete_letters(image, l["boundary"], [o["boundary"] for o in lines if o is not l and len(o.get("boundary") or []) >= 3])
+            g = complete_letters(image, l["boundary"], [o["boundary"] for o in lines if o is not l and len(o.get("boundary") or []) >= 3], strict=strict)
             if g:
                 grown[l["id"]] = g
         if not grown:

@@ -172,7 +172,7 @@ COMPLETE_INSIDE = 0.5   # a piece of ink is this line's when at least this share
 COMPLETE_OUT = 0.45     # of the line's height: how far past the cut a letter may reach
 
 
-def complete_letters(image, outline: list, others: list[list]) -> list | None:
+def complete_letters(image, outline: list, others: list[list], strict: bool = False) -> list | None:
     """An outline cut around a baseline (recognize.outline_from_baseline) grown to keep this
     line's letters whole: every piece of ink mostly inside the outline, and more inside it than
     inside any other line's outline, is added with a small margin, up to COMPLETE_OUT of the
@@ -218,6 +218,19 @@ def complete_letters(image, outline: list, others: list[list]) -> list | None:
     other = np.bincount(labels[theirs & ~mine].ravel(), minlength=n + 1)
     keep = (inside >= MIN_PIECE) & (inside >= COMPLETE_INSIDE * total) & (inside > other)
     keep[0] = False
+    if strict:
+        # Only letters really cut: a quarter of the piece or more outside, reaching a fifth of the
+        # line's height past the cut (not the small tails nearly every line has; 15.12.2026: growing
+        # for those made the reading worse).
+        outside = total - inside
+        tall = np.zeros(n + 1, dtype=bool)
+        for k, sl in enumerate(ndimage.find_objects(labels), start=1):
+            if sl is None or not keep[k] or outside[k] < 0.25 * total[k]:
+                continue
+            part = (labels[sl] == k) & ~mine[sl]
+            rows = np.nonzero(part.any(axis=1))[0]
+            tall[k] = rows.size > 0 and (rows.max() - rows.min() + 1) >= 0.2 * lh
+        keep &= tall
     out_part = keep[labels] & ~mine
     if out_part.sum() < MIN_PIECE:
         return None
