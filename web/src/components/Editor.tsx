@@ -830,6 +830,18 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       toast.show(`הסימון לא נשמר: ${(e as Error).message}`, 7000);
     }
   }
+  /** A line moved to another number on the page; the others keep their order. */
+  function moveLineTo(id: string, n: number) {
+    const from = lines.findIndex((l) => l.id === id);
+    const to = Math.max(0, Math.min(lines.length - 1, n - 1));
+    if (from < 0 || from === to) return;
+    const rest = lines.filter((l) => l.id !== id);
+    const next = [...rest.slice(0, to), lines[from], ...rest.slice(to)].map((l, i) => ({ ...l, order: i }));
+    change(next);
+    setActiveId(id);
+    if (manuscript.has_transcription) setRealignAsk(true);
+    toast.show(`שורה ${from + 1} עברה למקום ${to + 1}. Ctrl+Z מחזיר.`, 6000);
+  }
   /** The clicked line comes right after the last line placed. The others keep their order. */
   function placeNext(id: string) {
     if (placed.includes(id) || id === orderFrom) { toast.show("השורה הזו כבר במקומה. לחץ על השורה שבאה אחריה."); return; }
@@ -1129,7 +1141,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     line: active!, index: idx, fieldRef: field, onText: editText, reading: !!active && reading.includes(active.id),
   };
   const actionProps = {
-    line: active!, index: idx, total: lines.length,
+    line: active!, index: idx, total: lines.length, onMoveTo: (n: number) => active && moveLineTo(active.id, n),
     onApprove: approve, onUnsure: leaveUnsure, onPrev: () => go(idx - 1), onMissing: startDrawing, onDelete: remove,
     onRegion: setRegion, onUndo: undo, onMergeNext: mergeNext, onMergePick: () => startTool("merge"),
     span: active ? {
@@ -1153,7 +1165,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const pageTools = page && (
     <PageTools pending={pending.length} doubt={pendingDoubt} confirm={confirmPage}
                onAsk={() => setConfirmPage(true)} onCancel={() => setConfirmPage(false)}
-               onApprove={approvePage} onNextDoubt={nextDoubt} onOrder={() => startOrder(null)}
+               onApprove={approvePage} onNextDoubt={nextDoubt} onOrder={() => startOrder(active?.id ?? null)}
                onRealign={manuscript.has_transcription ? () => setRealignAsk(true) : undefined}
                onPaste={() => setPasteOpen(true)}
                layoutChecked={!!page.layout_checked} onLayoutChecked={setLayoutChecked} />
@@ -1232,8 +1244,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         hint: "מסמנים כמה שורות ומאשרים אותן יחד. השורות ש\"כנראה נכונות\" כבר מסומנות." },
       ...(manuscript.has_transcription ? [{ id: "realign", label: "שבץ את התעתוק מחדש", icon: <ListOrdered {...T} />, onClick: () => setRealignAsk(true),
         hint: "מחלק מחדש את קובץ התעתוק בין השורות של העמוד, לפי מה שהמנוע קרא." }] : []),
-      { id: "order", label: "סדר את השורות", icon: <ListOrdered {...T} />, onClick: () => startOrder(null), on: tool === "order",
-        hint: "השורות לא בסדר הקריאה: לוחצים עליהן לפי הסדר הנכון." },
+      { id: "order", label: "סדר את השורות", short: "סדר", icon: <ListOrdered {...T} />, onClick: () => startOrder(active?.id ?? null), on: tool === "order",
+        hint: "השורות לא בסדר הקריאה: מהשורה הנוכחית, לוחצים על הבאות לפי הסדר הנכון (את נקודת ההתחלה אפשר לשנות בסרגל)." },
     { id: "writer", label: pageWriter ?? manuscript.writer ? `כותב העמוד: ${pageWriter ?? manuscript.writer}`
         : guessW?.writer ? `כותב משוער: ${guessW.writer}` : "כותב העמוד: לא ידוע", icon: <PenLine {...T} />,
       onClick: () => { setWriterDraft(pageWriter ?? manuscript.writer ?? guessW?.writer ?? ""); setWriterOpen(true); if (!guessW) void askGuess(); },
@@ -1262,7 +1274,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // The view switch is in sight beside the text, so the strip leaves it out.
   // One row: the AI tools, the line tools of almost every page, the next doubt and approving the
   // page; the rest under "more tools" (the owner, 15.12.2026). The view switch is in the top bar.
-  const MAIN = [["draw", "split", "merge-next", "box", "delete"], ["doubt", "all"]];
+  const MAIN = [["draw", "split", "merge-next", "box", "order", "delete"], ["doubt", "all"]];
   const everyTool = toolGroups.flatMap((g) => g.tools).filter((t) => t.id !== "fullscan");
   const stripMain = MAIN.map((ids) => ids.map((id) => everyTool.find((t) => t.id === id)).filter((t): t is Tool => !!t));
   const stripMore = [...everyTool.filter((t) => !MAIN.flat().includes(t.id)), ...moreTools];
@@ -1304,9 +1316,16 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border border-accent bg-accent-tint px-3 py-2 text-[15px]" role="status">
           <span className="min-w-0 flex-[1_1_260px]">
             <b className="font-semibold">סידור השורות:</b>{" "}
-            {!(placed[placed.length - 1] ?? orderFrom)
-              ? "לחץ, בסריקה או ברשימה, על השורה הראשונה בעמוד, ואחריה על השנייה, לפי סדר הקריאה."
-              : <>לחץ, בסריקה או ברשימה, על השורה שבאה אחרי שורה <span className="num">{lines.findIndex((l) => l.id === (placed[placed.length - 1] ?? orderFrom)) + 1}</span>, ואחריה על הבאה.</>}
+            {placed.length === 0
+              ? <>לחץ, בסריקה או ברשימה, על השורה שבאה אחרי שורה{" "}
+                  <input type="number" min={0} max={lines.length} aria-label="מתחילים אחרי שורה (סרגל)"
+                         title="מאיזו שורה מתחילים: הלחיצה הבאה תהיה השורה שאחריה (0: מתחילת העמוד)"
+                         className="num w-14 border border-line bg-surface px-1 py-0.5 text-[14px]"
+                         value={lines.findIndex((l) => l.id === orderFrom) + 1}
+                         onChange={(e) => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 0 && n <= lines.length) setOrderFrom(n === 0 ? null : lines[n - 1].id); }}
+                         onKeyDown={(e) => e.stopPropagation()} />
+                  , ואחריה על הבאה. (0: מתחילת העמוד.)</>
+              : <>לחץ, בסריקה או ברשימה, על השורה שבאה אחרי שורה <span className="num">{lines.findIndex((l) => l.id === placed[placed.length - 1]) + 1}</span>, ואחריה על הבאה.</>}
             {placed.length > 0 && <> סודרו <span className="num">{placed.length}</span>.</>}
             {" "}שורות שלא תלחץ עליהן יבואו אחרי, באותו סדר.
           </span>
@@ -1548,7 +1567,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                   hint: "Claude בודק כל שורה מול הסריקה; תיקונים ברורים נכנסים, השאר הצעות לאישור" }] : []),
                 ...(signedIn ? [{ label: "שאל את העוזר על העמוד", icon: <Sparkles {...ICON} />, onClick: () => setAssistantOpen(true),
                   hint: "Claude מסתכל על העמוד ועל קובץ התעתוק, מסביר מה הבעיה ומציע פעולות שמבצעים בלחיצה." }, "sep" as const] : []),
-                { label: "סדר את השורות", icon: <ListOrdered {...ICON} />, onClick: () => startOrder(null), hint: "לוחצים על השורות לפי סדר הקריאה הנכון" },
+                { label: "סדר את השורות", icon: <ListOrdered {...ICON} />, onClick: () => startOrder(active?.id ?? null), hint: "לוחצים על השורות לפי סדר הקריאה הנכון, מהשורה הנוכחית" },
                 ...(twoColumns || gutter !== null ? [{ label: "סדר לפי הטורים: ימין ואחריו שמאל", icon: <ListOrdered {...ICON} />, onClick: orderByColumns }] : []),
                 ...(across.length ? [{ label: `פצל את השורות שחוצות את הטורים (${across.length})`, icon: <Scissors {...ICON} />, onClick: splitAcrossGutter }] : []),
                 ...(manuscript.has_transcription ? [{ label: "שבץ מחדש את התעתוק", icon: <ListOrdered {...ICON} />, onClick: () => setRealignAsk(true) }] : []),
@@ -1614,7 +1633,15 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       {tool === "order" && (
         <div className="order-bar" role="group" aria-label="סידור השורות">
           <span className="min-w-0 flex-1">
-            לחץ על השורה שבאה אחרי שורה <span className="num">{lines.findIndex((l) => l.id === (placed[placed.length - 1] ?? orderFrom)) + 1 || "—"}</span>
+            לחץ על השורה שבאה אחרי שורה{" "}
+            {placed.length === 0 ? (
+              <input type="number" min={0} max={lines.length} aria-label="מתחילים אחרי שורה"
+                     title="מאיזו שורה מתחילים: הלחיצה הבאה תהיה השורה שאחריה (0: מתחילת העמוד)"
+                     className="num w-14 border border-line bg-surface px-1 py-0.5 text-[14px]"
+                     value={lines.findIndex((l) => l.id === orderFrom) + 1}
+                     onChange={(e) => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 0 && n <= lines.length) setOrderFrom(n === 0 ? null : lines[n - 1].id); }}
+                     onKeyDown={(e) => e.stopPropagation()} />
+            ) : <span className="num">{lines.findIndex((l) => l.id === placed[placed.length - 1]) + 1}</span>}
             {placed.length > 0 && <> · סודרו <span className="num">{placed.length}</span></>}
           </span>
           <button className="btn" onClick={undo} disabled={placed.length === 0}>בטל לחיצה</button>
@@ -1896,8 +1923,10 @@ const keep = (e: React.MouseEvent) => e.preventDefault();
 /** Under the field: the words to look at, what the model read, and the actions. The primary
  *  action is always first; rare actions (merge, split, the line's box, its kind, delete) wait
  *  under "more actions". */
-export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, onAddWord, onAi, aiBusy = false, fixedBar = false, mobileExtra, dense = false, slim = false }: {
+export function LineActions({ line, index, total, onMoveTo, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, onAddWord, onAi, aiBusy = false, fixedBar = false, mobileExtra, dense = false, slim = false }: {
   line: Line; index: number; total: number;
+  /** Move this line to another number on the page (the others keep their order). */
+  onMoveTo?: (n: number) => void;
   onApprove: () => void; onUnsure: () => void; onPrev: () => void;
   onMissing: () => void; onDelete: () => void; onRegion: (r: Region) => void; onUndo: () => void;
   onMergeNext: () => void; onMergePick: () => void; onSplit: () => void; onBox?: () => void; onOrder?: () => void;
@@ -2040,7 +2069,10 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
           { label: "מחק את השורה", icon: <Trash2 {...ICON} />, onClick: onDelete, danger: true },
         ]} region={line.region} onRegion={onRegion} lineNo={index + 1} />
         </>}
-        {slim && <RegionSelect region={line.region} onRegion={onRegion} />}
+        <span className="ms-auto inline-flex flex-wrap items-center gap-3">
+          {onMoveTo && <PositionField index={index} total={total} onMove={onMoveTo} />}
+          {slim && <RegionSelect region={line.region} onRegion={onRegion} />}
+        </span>
       </div>
       {slim && fixedBar && <div className="hidden bars:flex"><RegionSelect region={line.region} onRegion={onRegion} /></div>}
       {fixedBar && (
@@ -2071,6 +2103,28 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
         </div>
       )}
     </div>
+  );
+}
+
+/** The line's number on the page, to type another: the line moves there and the others keep their
+ *  order (the owner, 15.12.2026: "change it to another line without ordering the lines"). Enter
+ *  or leaving the field moves it; Escape puts the number back. */
+function PositionField({ index, total, onMove }: { index: number; total: number; onMove: (n: number) => void }) {
+  const [v, setV] = useState(String(index + 1));
+  useEffect(() => setV(String(index + 1)), [index]);
+  const commit = () => {
+    const n = Number(v);
+    if (Number.isInteger(n) && n >= 1 && n <= total && n !== index + 1) onMove(n);
+    else setV(String(index + 1));
+  };
+  return (
+    <label className="inline-flex items-center gap-2 whitespace-nowrap text-[14px] text-muted" title="כותבים מספר אחר ולוחצים Enter: השורה עוברת למקום הזה, והשאר שומרות על הסדר שלהן. Ctrl+Z מחזיר.">
+      מספר השורה
+      <input type="number" inputMode="numeric" min={1} max={total} value={v} aria-label="מספר השורה בעמוד"
+             className="num w-16 border border-line bg-surface px-1.5 py-1 text-[14px] text-ink"
+             onChange={(e) => setV(e.target.value)} onBlur={commit}
+             onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); commit(); } if (e.key === "Escape") setV(String(index + 1)); }} />
+    </label>
   );
 }
 
