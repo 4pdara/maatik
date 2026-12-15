@@ -1,0 +1,46 @@
+name: ui-shots
+
+# Screenshots of the editor and the AI review table (1440 and 390), against a mock engine on the
+# runner (web/scripts/shots). No Modal, no real manuscript, no money.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    env:
+      MAATIK_ENGINE_URL: http://127.0.0.1:8765
+      MAATIK_API_TOKEN: mock
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install pillow==12.0.0
+      - run: sudo apt-get install -y fonts-dejavu-core
+      - run: npm ci
+      - run: npx next build
+      - run: |
+          python scripts/shots/mock_engine.py /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf > mock.log 2>&1 &
+          npx next start -p 3000 > next.log 2>&1 &
+          sleep 8
+      - run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
+      - run: cp scripts/shots/shoot.mjs ./shoot.mjs && node shoot.mjs shots-out
+      - if: always()
+        run: cp mock.log next.log shots-out/ 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-shots
+          path: web/shots-out
