@@ -1192,7 +1192,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const fullScan = sideView ? sideView === "page" : !bars;
   const facing = (wide || bars) && mode === "side" && !fullScan && !scanWork;
   // The two ways to see "the page and the scan", always in sight (not only in the tools).
-  const sideViewSwitch = (wide || bars) && mode === "side" && (
+  const viewButtons = (
     <div className="flex" role="group" aria-label="תצוגת הדף והסריקה">
       {([[true, "עמוד מול עמוד", "כל הסריקה מול כל התעתוק"], [false, "שורה מול שורה", "כל שורה: החיתוך שלה מהסריקה והטקסט שלה צמודים"]] as const).map(([on, label, hint]) => (
         <button key={label} type="button" title={hint} aria-pressed={fullScan === on} onClick={() => changeFullScan(on)} disabled={scanWork && !on}
@@ -1202,6 +1202,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       ))}
     </div>
   );
+  const sideViewSwitch = (wide || bars) && mode === "side" && viewButtons;
   const T = { size: 18, strokeWidth: 1.5, "aria-hidden": true } as const;
   const aiTools: Tool[] = signedIn ? [
     { id: "ai-review", label: "בדיקת AI לעמוד", short: "בדיקת AI", icon: <ScanSearch {...T} />, onClick: () => setReviewOpen(true),
@@ -1403,14 +1404,17 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 </>}
                 {trainButton}
               </>}>
-        {wide && page ? sideViewSwitch : modeSwitch}
+        {/* On a computer the two views of the page, from the first paint (no flash of the old
+            "line" switch while the page loads); elsewhere the mode switch and the bar's icons. */}
+        <span className="wide-only">{viewButtons}</span>
+        <span className="wide-hide">{modeSwitch}</span>
         {/* With the toolbox beside the work these are in it; the bar keeps the view and training. */}
-        {!(wide && page) && <>
+        <span className="wide-hide contents">
         <button className="btn btn-icon" onClick={openSearch} title="חיפוש והחלפה (Alt+F)" aria-label="חיפוש והחלפה"><Search {...ICON} /></button>
         <button className="btn btn-icon" onClick={() => setKeysOpen(true)} title="קיצורי מקלדת (?)" aria-label="קיצורי מקלדת"><Keyboard {...ICON} /></button>
         <a className="link inline-flex items-center gap-1" href={exportUrl(slug, "docx")} title="כל כתב היד ל-Word, עם כותרת לכל דף"><Download {...ICON} /> ייצוא</a>
         {signedIn && page && <button className="btn btn-icon" onClick={() => setReviewOpen(true)} title="בדיקת AI לעמוד: טבלת תיקונים" aria-label="בדיקת AI לעמוד: טבלת תיקונים"><ScanSearch {...ICON} /></button>}
-        </>}
+        </span>
         {trainButton}
       </TopBar>
 
