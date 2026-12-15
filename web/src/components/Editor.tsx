@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ListChecks, ScanLine, ScanSearch, Sparkles, Check, CheckCheck, ChevronDown, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, BookPlus, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, MoreHorizontal, Plus, Scissors, Search, SkipBack, Tag, Trash2, X, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { PAGE_OFF_LINES, PAGE_OFF_SHARE, suspectPlacement } from "@/lib/placement";
-import { addToDictionary, cutAndReadLines, EngineError, exportUrl, getPage, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, recognizePage, rereadLineBox, savePage, waitForJob, type AssistantAction } from "@/lib/api";
+import { addToDictionary, cutAndReadLines, decideReview, EngineError, exportUrl, getPage, getReview, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, recognizePage, rereadLineBox, savePage, waitForJob, type AssistantAction, type Review } from "@/lib/api";
 import { hasTwoColumns, addArea, clampPoint, columnGaps, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { diffSegments } from "@/lib/diff";
 import { alignScanToRow, useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, PageSummary, Point, Region } from "@/lib/types";
 import { REGION_LABEL } from "@/lib/types";
-import { DoubtContext, MarkedText, firstDoubtSpan, formOf, markLabel, wordMarks, type DoubtMap } from "./doubt";
+import { DoubtContext, MarkedText, dictionaryOnly, fieldMarkClass, firstDoubtSpan, formOf, markClass, markLabel, wordMarks, type AiSuggestion, type DoubtMap } from "./doubt";
 import { ScanView, boxOf, quadFrom, quadOf, type Quad } from "./ScanView";
 import { LineCrop, StripScan, useLoadedImage, useNarrow } from "./StripView";
 import { ToolBelt, ToolStrip, useBars, useToolbox, type Tool, type ToolGroup } from "./Toolbox";
@@ -47,7 +47,21 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const [page, setPage] = useState<Page | null>(null);
   // The words of the dictionary seen on this page (and those added here): never marked.
   const [known, setKnown] = useState<Set<string>>(() => new Set());
-  const doubtMap: DoubtMap = useMemo(() => (page ? { marks: page.doubt, known } : undefined), [page?.doubt, known]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The AI review of this page (its last check): the corrections still offered are marked in
+  // the lines themselves, beside the dictionary's marks (the owner, 15.12.2026).
+  const [aiReview, setAiReview] = useState<Review | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setAiReview(null);
+    getReview(slug, pageNo).then((r) => { if (alive) setAiReview(r); }).catch(() => { /* no check yet */ });
+    return () => { alive = false; };
+  }, [slug, pageNo]);
+  const aiMap = useMemo(() => {
+    const m = new Map<string, AiSuggestion[]>();
+    for (const it of aiReview?.items ?? []) if (it.status === "suggested") m.set(it.line_id, [...(m.get(it.line_id) ?? []), it]);
+    return m;
+  }, [aiReview]);
+  const doubtMap: DoubtMap = useMemo(() => (page ? { marks: page.doubt, known, ai: aiMap } : undefined), [page?.doubt, known, aiMap]); // eslint-disable-line react-hooks/exhaustive-deps
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("strip");
@@ -240,6 +254,32 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     if (!p.lines.some((l) => l.id === activeId)) setActiveId(p.lines[0]?.id ?? null);
   }
 
+  /** A correction the AI review offers on a word of the line, taken or turned down there. The
+   *  engine puts it in (review/decide), as from the review's table: kept with the words it
+   *  replaced, and it can be taken back there. Taking it does not approve the line. */
+  const [aiBusy, setAiBusy] = useState(false);
+  async function decideAi(s: AiSuggestion, take: boolean) {
+    if (aiBusy) return;
+    setAiBusy(true);
+    try {
+      if (!(await flush())) { toast.show("לא הצלחתי לשמור קודם את השינויים בעמוד. נסה שוב."); return; }
+      const p = await getPage(slug, pageNo);
+      const r = await decideReview(slug, pageNo, p.revision, take ? [s.id] : [], take ? [] : [s.id]);
+      setAiReview(r.review);
+      if (take) {
+        await reload();
+        toast.show(r.result.missing.length ? `"${s.from}" כבר לא בשורה, ולכן התיקון לא נכנס.`
+          : `"${s.from}" הוחלף ב"${s.to}". השורה עוד לא אושרה. ביטול: בטבלת בדיקת ה-AI.`, 6000);
+      } else {
+        toast.show(`ההצעה "${s.to}" נדחתה. אפשר להחזיר אותה בטבלת בדיקת ה-AI.`);
+      }
+    } catch (e) {
+      toast.show(e instanceof EngineError && e.status === 409 ? "העמוד השתנה בינתיים. נסה שוב." : (e as Error).message);
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
   // Working time: once a minute, if the person typed or clicked in the last two minutes and
   // the page is visible, tell the engine. Idle time is not counted.
   useEffect(() => {
@@ -348,7 +388,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   /** Alt+4: the marked word under the cursor (or the line's only marked word) to the dictionary. */
   function addWordAtCursor() {
     if (!active) return;
-    const marks = wordMarks(active, doubtMap);
+    const marks = dictionaryOnly(wordMarks(active, doubtMap));
     const at = field.current?.selectionStart ?? -1;
     const m = marks.find((x) => at >= x.start && at <= x.end) ?? (marks.length === 1 ? marks[0] : null);
     if (!m) { toast.show(marks.length ? "שים את הסמן על המילה המסומנת, ואז Alt+4." : "אין בשורה הזו מילה מסומנת."); return; }
@@ -395,7 +435,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // Never approved by themselves: they are only chosen, for a look and one approval (Ctrl+Z undoes).
   const sureIds = useMemo(() => lines.filter((l) => l.status !== "approved" && l.source === "engine" && !OUTSIDE_TEXT.includes(l.region)
     && l.text.trim() && l.text === l.engine_text && !l.unplaced && !suspectPlacement(l)
-    && !!page?.doubt && l.id in page.doubt && page.doubt[l.id].length === 0).map((l) => l.id), [lines, page?.doubt]);
+    && !!page?.doubt && l.id in page.doubt && page.doubt[l.id].length === 0 && !aiMap.get(l.id)?.length).map((l) => l.id), [lines, page?.doubt, aiMap]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const lastPicked = useRef<string | null>(null);
   function togglePick(id: string, range: boolean) {
@@ -1100,6 +1140,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     // Select the word now (not a frame later), so the first key typed already replaces it.
     onPickWord: (span: [number, number]) => { field.current?.focus({ preventScroll: true }); field.current?.setSelectionRange(span[0], span[1]); },
     onAddWord: (word: string) => { void addWord(word); },
+    onAi: (sug: AiSuggestion, take: boolean) => { void decideAi(sug, take); }, aiBusy,
     // A suggestion taken: the word is replaced (Ctrl+Z brings it back), and the field keeps the focus.
     onReplaceWord: (span: [number, number], text: string) => {
       if (!active) return;
@@ -1580,7 +1621,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                       onPickHere={(id) => { setSearchOpen(null); setActiveId(id); lastEdited.current = null; focusField(); }} />
       )}
 {reviewOpen && (
-        <ReviewDialog slug={slug} pageNo={pageNo} lines={lines} onClose={() => setReviewOpen(false)}
+        <ReviewDialog slug={slug} pageNo={pageNo} lines={lines} img={scanImg} onReview={setAiReview} onClose={() => setReviewOpen(false)}
                       beforeRun={flush} afterChange={reload}
                       onPickLine={(n) => { const l = lines[n - 1]; if (l) pickLine(l.id); }} />
       )}
@@ -1796,7 +1837,7 @@ export function LineField({ line, index, fieldRef, size, onText, onSize, legend 
   let at = 0;
   marks.forEach((m, i) => {
     if (m.start > at) shown.push(line.text.slice(at, m.start));
-    shown.push(<mark key={i} className={m.level === "high" ? "fmark fmark-high" : "fmark"}>{m.text}</mark>);
+    shown.push(<mark key={i} className={fieldMarkClass(m.level)}>{m.text}</mark>);
     at = m.end;
   });
   shown.push(line.text.slice(at) + "​");
@@ -1828,6 +1869,7 @@ export function LineField({ line, index, fieldRef, size, onText, onSize, legend 
         <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[13px] text-muted" aria-hidden="true">
           {marks.some((m) => m.level === "high") && <span className="inline-flex items-center gap-1.5"><span className="doubt-high font-text text-[15px]">מילה</span>כנראה שגוי</span>}
           {marks.some((m) => m.level === "check") && <span className="inline-flex items-center gap-1.5"><span className="doubt-word font-text text-[15px]">מילה</span>כדאי לבדוק</span>}
+          {marks.some((m) => m.level === "ai") && <span className="inline-flex items-center gap-1.5"><span className="doubt-ai font-text text-[15px]">מילה</span>בדיקת AI קוראת אחרת</span>}
           <span>מסומנות גם בסריקה, בקו מתחת למילה</span>
         </div>
       )}
@@ -1840,7 +1882,7 @@ const keep = (e: React.MouseEvent) => e.preventDefault();
 /** Under the field: the words to look at, what the model read, and the actions. The primary
  *  action is always first; rare actions (merge, split, the line's box, its kind, delete) wait
  *  under "more actions". */
-export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, onAddWord, fixedBar = false, mobileExtra, dense = false, slim = false }: {
+export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, onAddWord, onAi, aiBusy = false, fixedBar = false, mobileExtra, dense = false, slim = false }: {
   line: Line; index: number; total: number;
   onApprove: () => void; onUnsure: () => void; onPrev: () => void;
   onMissing: () => void; onDelete: () => void; onRegion: (r: Region) => void; onUndo: () => void;
@@ -1855,6 +1897,9 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
   onReplaceWord?: (span: [number, number], text: string) => void;
   /** The marked word is correct: into the dictionary, so it is not marked again. */
   onAddWord?: (word: string) => void;
+  /** A correction the AI review offers on a word of the line: take it, or turn it down. */
+  onAi?: (s: AiSuggestion, take: boolean) => void;
+  aiBusy?: boolean;
   /** On a phone: the actions in a bar fixed above the bottom bar (the line view). */
   fixedBar?: boolean; onNext?: () => void; mobileExtra?: React.ReactNode;
   /** Beside the whole scan ("the page and the scan"): little above the line's actions, so each
@@ -1865,15 +1910,17 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
    *  rest of the line's tools are in the toolbox (the owner, 13.12.2026: no menus under the line). */
   slim?: boolean;
 }) {
-  const marks = wordMarks(line, useContext(DoubtContext));
+  const allMarks = wordMarks(line, useContext(DoubtContext));
+  const marks = dictionaryOnly(allMarks);
+  const aiMarks = allMarks.filter((m) => m.ai);
   const next = Math.min(index + 2, total);
   const [showWords, setShowWords] = useState(false);
   return (
     <div className={dense ? "grid gap-2" : "grid gap-3"}>
-      {dense && marks.length > 0 && (
+      {dense && allMarks.length > 0 && (
         <button type="button" className="link justify-self-start text-[15px]" aria-expanded={showWords} onClick={() => setShowWords((v) => !v)}>
-          {marks.length === 1 ? "מילה אחת מסופקת" : <><span className="num">{marks.length}</span> מילים מסופקות</>}
-          {showWords ? " · הסתר" : marks.some((m) => m.alt.length) ? " · הצג עם הצעות" : " · הצג לבחירה"}
+          {allMarks.length === 1 ? "מילה אחת מסומנת" : <><span className="num">{allMarks.length}</span> מילים מסומנות</>}
+          {showWords ? " · הסתר" : marks.some((m) => m.alt.length) || aiMarks.length ? " · הצג עם הצעות" : " · הצג לבחירה"}
         </button>
       )}
       {!dense && windowHint && (
@@ -1894,7 +1941,7 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
             {marks.map((m, i) => (
               <div key={i} className="flex flex-wrap items-center gap-2">
                 <button type="button" className="btn min-h-11 gap-2.5 bg-paper px-3.5 hover:!border-accent" onClick={() => onPickWord([m.start, m.end])}>
-                  <span className={`font-text text-[21px] ${m.level === "high" ? "doubt-high" : "doubt-word"}`}>{m.text}</span>
+                  <span className={`font-text text-[21px] ${markClass(m.level)}`}>{m.text}</span>
                   <span className="text-[13px] text-muted">{markLabel(m)}</span>
                 </button>
                 {/* Readings from the lexicon, to put in its place with one click (never by themselves). */}
@@ -1915,6 +1962,36 @@ export function LineActions({ line, index, total, onApprove, onUnsure, onPrev, o
                     <BookPlus {...ICON} /> הוסף למילון
                   </button>
                 )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {/* The AI review reads these words otherwise (the owner, 15.12.2026: also words the
+          dictionary does not mark). Nothing goes in until it is taken here or in the table. */}
+      {aiMarks.length > 0 && onAi && (!dense || showWords) && (
+        <div className="grid gap-2.5 border border-line bg-surface px-4 py-3">
+          <p className="m-0">
+            {aiMarks.length === 1 ? "בדיקת ה-AI קוראת מילה אחת בשורה אחרת." : <>בדיקת ה-AI קוראת <span className="num">{aiMarks.length}</span> מקומות בשורה אחרת.</>}
+            {" "}<span className="eyebrow">&quot;החלף&quot; שם את הקריאה שלה במקום (השורה לא מאושרת מזה). לחיצה על המילה בוחרת אותה בשדה.</span>
+          </p>
+          <div className="grid gap-2">
+            {aiMarks.map((m) => (
+              <div key={m.ai!.id} className="flex flex-wrap items-center gap-2">
+                <button type="button" className="btn min-h-11 gap-2.5 bg-paper px-3.5 hover:!border-accent" onClick={() => onPickWord([m.start, m.end])}>
+                  <span className="font-text text-[21px] doubt-ai">{m.text}</span>
+                </button>
+                <span className="text-muted" aria-hidden="true">←</span>
+                <button type="button" className="btn min-h-11 gap-2 px-3.5 hover:!border-accent" disabled={aiBusy}
+                        title={`החלף את "${m.text}" ב"${m.ai!.to}"`} onClick={() => onAi(m.ai!, true)}>
+                  <span className="font-text text-[21px]">{m.ai!.to}</span>
+                  <span className="text-[13px] text-muted">החלף</span>
+                </button>
+                <button type="button" className="btn btn-quiet min-h-10 px-2.5 text-[14px] text-muted hover:text-ink" disabled={aiBusy}
+                        title="המודל קרא נכון: לדחות את ההצעה" onClick={() => onAi(m.ai!, false)}>
+                  <X {...ICON} /> דחה
+                </button>
+                <span className="text-[13px] text-muted">{m.ai!.kind_label}{m.ai!.why ? ` · ${m.ai!.why}` : ""}</span>
               </div>
             ))}
           </div>

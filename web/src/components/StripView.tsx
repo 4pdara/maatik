@@ -54,10 +54,12 @@ function baselineAt(line: Line, x: number): number | null {
  *  line right under the word's own writing, along the line's baseline, in whichever row the
  *  word is, so it points at that word and not at the line below it (the owner, 10.12.2026).
  *  Nothing is drawn over the letters (the owner, 10.12.2026: frames on the words hid them). */
-export function LineCrop({ img, line, maxHeight, minHeight = 0, marks = true, label }: {
+export function LineCrop({ img, line, maxHeight, minHeight = 0, marks = true, label, highlight = null }: {
   img: HTMLImageElement; line: Line; maxHeight: number; marks?: boolean; label: string;
   /** Never lower than this: a longer line is folded into rows instead. */
   minHeight?: number;
+  /** One place on the scan to point at (a word of the AI review's table): underlined like a mark. */
+  highlight?: [number, number, number, number] | null;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const doubt = useContext(DoubtContext);
@@ -95,7 +97,8 @@ export function LineCrop({ img, line, maxHeight, minHeight = 0, marks = true, la
     setCssW(Math.round(segW * scale));
     const g = c.getContext("2d")!;
     const css = getComputedStyle(c);
-    const ms = marks ? wordMarks(line, doubt).filter((m) => m.box) : [];
+    const ms: { box: [number, number, number, number] | null; level: string }[] = marks ? wordMarks(line, doubt).filter((m) => m.box) : [];
+    if (highlight) ms.push({ box: highlight, level: "ai" });
     // In scan pixels: the underline sits this far under the baseline, and is this thick, on screen.
     const below = 3 / scale, inset = 2 / scale;
     for (let r = 0; r < rows; r++) {
@@ -115,17 +118,51 @@ export function LineCrop({ img, line, maxHeight, minHeight = 0, marks = true, la
         if (z <= a) continue;
         // Under the word: its baseline there, or, without a baseline, the bottom of its box.
         const ya = (baselineAt(line, a) ?? wy + wh) + below, yz = (baselineAt(line, z) ?? wy + wh) + below;
-        const high = m.level === "high";
-        g.lineWidth = (high ? 3 : 2.5) / scale;
-        g.strokeStyle = high ? (css.getPropertyValue("--danger").trim() || "#9b2c1f") : (css.getPropertyValue("--doubt-line").trim() || "#8a5a00");
+        const high = m.level === "high", ai = m.level === "ai";
+        g.lineWidth = (high || ai ? 3 : 2.5) / scale;
+        g.strokeStyle = ai ? (css.getPropertyValue("--accent").trim() || "#1e3557")
+          : high ? (css.getPropertyValue("--danger").trim() || "#9b2c1f") : (css.getPropertyValue("--doubt-line").trim() || "#8a5a00");
+        g.setLineDash(ai ? [8 / scale, 5 / scale] : []);
         g.beginPath();
         g.moveTo(a + dx, Math.min(ya - sy, sh - g.lineWidth / 2));
         g.lineTo(z + dx, Math.min(yz - sy, sh - g.lineWidth / 2));
         g.stroke();
       }
     }
-  }, [img, line, maxHeight, minHeight, marks, doubt, avail]);
+  }, [img, line, maxHeight, minHeight, marks, doubt, avail, highlight]);
   return <canvas ref={ref} style={{ width: cssW || undefined, maxWidth: "100%", height: "auto", display: "block", flex: "none" }} role="img" aria-label={label} />;
+}
+
+/** One word (or a few) cut from the scan, with a little of the writing on both sides, as tall
+ *  as the line: for comparing a correction with what is written (the AI review's table). */
+export function WordCrop({ img, line, box, height, label }: {
+  img: HTMLImageElement; line: Line; box: [number, number, number, number]; height: number; label: string;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [cssW, setCssW] = useState(0);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const lb = lineBox(line);
+    const sy = Math.max(0, Math.min(lb.y, box[1]) - 4), ey = Math.min(img.naturalHeight, Math.max(lb.y + lb.h, box[1] + box[3]) + 4);
+    const sh = ey - sy, side = Math.round(0.6 * sh);
+    const sx = Math.max(0, box[0] - side), ex = Math.min(img.naturalWidth, box[0] + box[2] + side);
+    const sw = ex - sx;
+    if (sw <= 0 || sh <= 0) return;
+    const scale = Math.min(height / sh, 3);
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    c.width = Math.round(sw * scale * dpr);
+    c.height = Math.round(sh * scale * dpr);
+    setCssW(Math.round(sw * scale));
+    const g = c.getContext("2d")!;
+    g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+    g.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+    // The sides, outside the word, a little paler: the eye goes to the word.
+    g.fillStyle = "rgba(251, 248, 242, 0.45)";
+    g.fillRect(0, 0, box[0] - sx, sh);
+    g.fillRect(box[0] + box[2] - sx, 0, ex - (box[0] + box[2]), sh);
+  }, [img, line, box, height]);
+  return <canvas ref={ref} style={{ width: cssW || undefined, maxWidth: "100%", height: "auto", display: "block" }} role="img" aria-label={label} />;
 }
 
 /** The scan strip of the line view: the line before (small, faded), the line being edited

@@ -4,10 +4,14 @@ import { createContext, useContext } from "react";
 import type { Line, Page, Word } from "@/lib/types";
 import { UNSURE_BELOW } from "@/lib/types";
 
-export type Level = "high" | "check";
-/** The engine's doubt marks for a page (per line, one entry per word the engine read), and the
- *  words in the dictionary, which are never marked (as their dictionary form, see formOf). */
-export type DoubtMap = { marks: Page["doubt"]; known: Set<string> } | undefined;
+export type Level = "high" | "check" | "ai";
+/** A correction the AI review of the page offers on a line (engine/maatik_engine/review.py),
+ *  not taken or turned down yet: `from` as the line reads, `to` as Claude sees it in the scan. */
+export interface AiSuggestion { id: string; from: string; to: string; why: string; kind_label: string; mechanical: boolean }
+/** The engine's doubt marks for a page (per line, one entry per word the engine read), the
+ *  words in the dictionary, which are never marked (as their dictionary form, see formOf), and
+ *  the AI review's offered corrections, per line id. */
+export type DoubtMap = { marks: Page["doubt"]; known: Set<string>; ai?: Map<string, AiSuggestion[]> } | undefined;
 
 /** A word as the dictionary keeps it (maatik_engine/doubt.py form): no niqqud, no punctuation
  *  at its ends, plain quote signs. */
@@ -17,7 +21,48 @@ export function formOf(word: string): string {
 }
 export const DoubtContext = createContext<DoubtMap>(undefined);
 
-export interface Mark { text: string; level: Level; start: number; end: number; box: Word["box"]; alt: string[]; joined: boolean }
+export interface Mark {
+  text: string; level: Level; start: number; end: number; box: Word["box"]; alt: string[]; joined: boolean;
+  /** A word the AI review says was read wrong, and what it reads there (level "ai"). */
+  ai?: AiSuggestion;
+}
+
+/** Where `words` stand in `text` as whole words, [start, end), the first time not inside one of
+ *  `taken` (same rule as the engine's review._find); null when they are not there. */
+export function findWords(text: string, words: string, taken: [number, number][] = []): [number, number] | null {
+  if (!words) return null;
+  for (let a = text.indexOf(words); a >= 0; a = text.indexOf(words, a + 1)) {
+    const b = a + words.length;
+    const before = a === 0 || /\s/.test(text[a - 1]);
+    const after = b === text.length || /\s/.test(text[b]) || !/\p{L}/u.test(text[b]);
+    if (before && after && !taken.some(([x, y]) => a < y && x < b)) return [a, b];
+  }
+  return null;
+}
+
+/** For each word the engine read (the line's words that have text), the index of the same word
+ *  among the words of the text as it is now, or null (see matchWords). */
+function engineAt(l: Line): { words: Word[]; toks: RegExpMatchArray[]; at: (number | null)[] } {
+  const words = l.words.filter((w) => w.text.trim());
+  const toks = [...l.text.matchAll(/\S+/g)];
+  const same = l.text === l.engine_text;
+  const at = same && toks.length === words.length ? words.map((_, i) => i) : matchWords(words.map((w) => w.text.trim()), toks.map((t) => t[0]));
+  return { words, toks, at };
+}
+
+/** The place on the scan of the text [start, end) of a line: the box around the engine's words
+ *  that are still there as the engine read them; null when none is. */
+export function spanBox(l: Line, start: number, end: number): Word["box"] {
+  const { words, toks, at } = engineAt(l);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  words.forEach((w, i) => {
+    const t = at[i] === null || at[i] === undefined ? undefined : toks[at[i]!];
+    if (!t || t.index === undefined || !w.box || t.index < start || t.index + t[0].length > end) return;
+    const [x, y, bw, bh] = w.box;
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + bw); y1 = Math.max(y1, y + bh);
+  });
+  return x0 < x1 ? [x0, y0, x1 - x0, y1 - y0] : null;
+}
 
 /** The words of a line that the engine probably read wrong ("high") or that are worth a look
  *  ("check"), with where they sit in the line's text and the readings to offer for them (two
@@ -27,15 +72,32 @@ export interface Mark { text: string; level: Level; start: number; end: number; 
  *  the engine (pages recognised before doubt marks existed), the engine's low confidence is
  *  used, as before. */
 export function wordMarks(l: Line, doubt: DoubtMap): Mark[] {
-  if (l.status === "approved" || l.source !== "engine" || l.region === "decoration") return [];
-  const words = l.words.filter((w) => w.text.trim());
+  if (l.status === "approved" || l.region === "decoration") return [];
+  const out: Mark[] = l.source === "engine" ? dictionaryMarks(l, doubt) : [];
+  // The AI review's corrections still offered on this line, on the words as they read now (the
+  // owner, 15.12.2026: the AI marks the words read wrong in the model's own reading, also those
+  // the dictionary does not mark). Where one falls on a word the dictionary marked, it takes
+  // that word's place: it says what is written there.
+  const sug = doubt?.ai?.get(l.id);
+  if (!sug?.length) return out;
+  const taken: [number, number][] = [];
+  const ai: Mark[] = [];
+  for (const s of sug) {
+    const span = findWords(l.text, s.from, taken);
+    if (!span) continue;
+    taken.push(span);
+    ai.push({ text: l.text.slice(span[0], span[1]), level: "ai", start: span[0], end: span[1], box: spanBox(l, span[0], span[1]), alt: [], joined: false, ai: s });
+  }
+  return [...out.filter((m) => !ai.some((a) => m.start < a.end && a.start < m.end)), ...ai].sort((a, b) => a.start - b.start);
+}
+
+function dictionaryMarks(l: Line, doubt: DoubtMap): Mark[] {
   const marks = doubt?.marks?.[l.id];
-  const toks = [...l.text.matchAll(/\S+/g)];
   const same = l.text === l.engine_text;
   // Once the text was changed, word by word: each word the engine read keeps its mark while it
   // is still in the text as the engine read it, in order (a suggestion that cut a joined word
   // in two, say, leaves the other words of the line marked).
-  const at = same && toks.length === words.length ? words.map((_, i) => i) : matchWords(words.map((w) => w.text.trim()), toks.map((t) => t[0]));
+  const { words, toks, at } = engineAt(l);
   const out: Mark[] = [];
   words.forEach((w, i) => {
     const level: Level | null = marks
@@ -69,9 +131,16 @@ export function matchWords(engine: string[], now: string[]): (number | null)[] {
   return out;
 }
 
-/** What a mark says: probably wrong, worth a look, or two words read as one. */
+/** What a mark says: the AI review reads otherwise, probably wrong, worth a look, or two words read as one. */
 export const markLabel = (m: Pick<Mark, "level" | "joined">) =>
-  m.joined ? "אולי חסר רווח" : m.level === "high" ? "כנראה שגוי" : "כדאי לבדוק";
+  m.level === "ai" ? "בדיקת AI" : m.joined ? "אולי חסר רווח" : m.level === "high" ? "כנראה שגוי" : "כדאי לבדוק";
+
+/** The class of a marked word in text, and behind the text field. */
+export const markClass = (level: Level) => (level === "ai" ? "doubt-ai" : level === "high" ? "doubt-high" : "doubt-word");
+export const fieldMarkClass = (level: Level) => (level === "ai" ? "fmark fmark-ai" : level === "high" ? "fmark fmark-high" : "fmark");
+
+/** The dictionary's marks only: the words the dictionary and the engine are unsure of. */
+export const dictionaryOnly = (marks: Mark[]) => marks.filter((m) => m.level !== "ai");
 
 export const doubtfulWords = (l: Line, doubt: DoubtMap) => wordMarks(l, doubt).map((m) => m.text);
 export const isDoubtful = (l: Line, doubt: DoubtMap) => wordMarks(l, doubt).length > 0;
@@ -92,8 +161,8 @@ export function MarkedText({ line }: { line: Line }) {
   let at = 0;
   marks.forEach((m, i) => {
     if (m.start > at) out.push(<span key={`t${i}`}>{line.text.slice(at, m.start)}</span>);
-    out.push(<span key={`m${i}`} className={m.level === "high" ? "doubt-high" : "doubt-word"}
-                   title={markLabel(m)}>{m.text}</span>);
+    out.push(<span key={`m${i}`} className={markClass(m.level)}
+                   title={m.ai ? `בדיקת AI: ${m.ai.to}` : markLabel(m)}>{m.text}</span>);
     at = m.end;
   });
   if (at < line.text.length) out.push(<span key="end">{line.text.slice(at)}</span>);

@@ -36,7 +36,9 @@ def test_abbreviations_are_not_opened():
     assert not rv.expands_abbreviation("הנז", "הנשבר")
 
 
-def test_run_applies_mechanical_fixes_to_waiting_lines_only(monkeypatch):
+def test_run_applies_nothing_until_the_owner_takes_it(monkeypatch):
+    """15.12.2026: every correction waits for the owner, the clear ones (only spaces or quote
+    marks) marked as such; the page is not changed by the review."""
     page = {"lines": [_line(0, "כיחטאנו ראשינן"), _line(1, "ושבעלפק זצל", status="approved")]}
     answers = {0: [{"line": 1, "from": "כיחטאנו", "to": "כי חטאנו", "kind": "split", "why": ""},
                    {"line": 1, "from": "ראשינן", "to": "ראשינו", "kind": "final", "why": ""},
@@ -46,13 +48,17 @@ def test_run_applies_mechanical_fixes_to_waiting_lines_only(monkeypatch):
     import types
     monkeypatch.setitem(sys.modules, "anthropic", types.SimpleNamespace(Anthropic=lambda **k: None))
     review, page = rv.run(page, None)
-    st = {(i["from"], i["status"]) for i in review["items"]}
-    assert st == {("כיחטאנו", "applied"), ("ראשינן", "suggested"), ("זצל", "suggested")}
+    st = {(i["from"], i["status"], i["mechanical"]) for i in review["items"]}
+    assert st == {("כיחטאנו", "suggested", True), ("ראשינן", "suggested", False), ("זצל", "suggested", True)}
     lines = sorted(page["lines"], key=lambda l: l["order"])
-    assert lines[0]["text"] == "כי חטאנו ראשינן" and lines[0]["engine_text"] == "כיחטאנו ראשינן"
-    assert lines[1]["text"] == "ושבעלפק זצל"                   # approved: never changed by the review
-    # The owner takes the letter fix and takes back the split.
+    assert lines[0]["text"] == "כיחטאנו ראשינן" and "ai_fixes" not in lines[0]   # nothing went in
+    assert lines[1]["text"] == "ושבעלפק זצל"
+    # The owner takes both fixes of the first line, then takes the split back.
     ids = {i["from"]: i["id"] for i in review["items"]}
-    out = rv.decide(review, page, accept=[ids["ראשינן"]], reject=[ids["כיחטאנו"]])
-    assert out == {"accepted": 1, "undone": 1, "rejected": 0, "missing": []}
+    out = rv.decide(review, page, accept=[ids["כיחטאנו"], ids["ראשינן"]], reject=[])
+    assert out == {"accepted": 2, "undone": 0, "rejected": 0, "missing": []}
+    assert lines[0]["text"] == "כי חטאנו ראשינו" and lines[0]["engine_text"] == "כיחטאנו ראשינן"
+    assert lines[0]["status"] == "pending"                           # taking a fix never approves the line
+    out = rv.decide(review, page, accept=[], reject=[ids["כיחטאנו"]])
+    assert out == {"accepted": 0, "undone": 1, "rejected": 0, "missing": []}
     assert lines[0]["text"] == "כיחטאנו ראשינו"

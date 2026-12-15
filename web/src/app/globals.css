@@ -80,6 +80,11 @@ body {
   .rv-ok-row td { background: rgba(46, 138, 79, 0.07); }
   .rv-table th, .rv-table td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: start; vertical-align: top; }
   .rv-table thead th { position: sticky; top: 0; background: var(--surface); font-weight: 500; }
+  /* one correction: its row, and the line of the scan right under it (no rule between them) */
+  .rv-item tr:first-child td:not([rowspan]) { border-bottom: 0; padding-bottom: 2px; }
+  .rv-item td[rowspan] { vertical-align: middle; }
+  .rv-scanrow td { padding-top: 2px; }
+  .rv-after { background: var(--accent-tint); padding-inline: 3px; border-radius: var(--radius); }
   .chip-ok { border-color: transparent; background: var(--approved-bg); color: var(--approved); }
   .chip-test { border-color: var(--doubt-line); color: var(--doubt-line); }
   .eyebrow { font-size: 15px; line-height: 22px; color: var(--ink-muted); }
@@ -97,6 +102,9 @@ body {
   .fmark { background: var(--doubt-bg); box-shadow: inset 0 -2px 0 var(--doubt-line); color: transparent; border-radius: 1px; }
   .fmark-high { background: rgba(155, 44, 31, 0.12); box-shadow: inset 0 -2px 0 var(--danger); }
   .doubt-high { background: rgba(155, 44, 31, 0.12); border-block-end: 2px solid var(--danger); color: var(--ink); padding-inline: 2px; }
+  /* a word the AI review reads otherwise (the one accent colour, dashed: not the dictionary's marks) */
+  .doubt-ai { background: var(--accent-tint); border-block-end: 2px dashed var(--accent); color: var(--ink); padding-inline: 2px; }
+  .fmark-ai { background: var(--accent-tint); box-shadow: none; background-image: linear-gradient(to left, var(--accent) 60%, transparent 60%); background-size: 8px 2px; background-repeat: repeat-x; background-position: bottom; }
   .gutter { padding-inline: max(var(--gutter), env(safe-area-inset-right, 0px)) max(var(--gutter), env(safe-area-inset-left, 0px)); }
   .kbd kbd { font-family: var(--font-ui); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 0 5px; background: var(--surface); font-size: 14px; }
   .scrim { position: fixed; inset: 0; background: rgba(34, 29, 22, 0.32); z-index: 50; display: grid; place-items: center; padding: 16px; }
@@ -138,6 +146,7 @@ body {
   /* Doubtful words: a line under the word, never over it. */
   .wbox { fill: none; stroke: var(--doubt-line); stroke-width: 3; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
   .wbox-high { fill: none; stroke: var(--danger); stroke-width: 3.5; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+  .wbox-ai { fill: none; stroke: var(--accent); stroke-width: 3; stroke-dasharray: 8 5; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
   /* "Marks on the scan" off: only the current line's outline stays, thin. */
   .marks-off .ln { fill: transparent; stroke: transparent; }
   .marks-off .ln-on { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 4; }

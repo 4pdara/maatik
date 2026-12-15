@@ -1420,8 +1420,8 @@ def _review_dir(slug: str) -> Path:
               secrets=[modal.Secret.from_name(ASSISTANT_SECRET_NAME)], cpu=1.0, memory=2048, timeout=600)
 def review_page(slug: str, page: int, asked_by: str | None = None) -> dict:
     """AI review of one page (maatik_engine/review.py): Claude checks every line against the
-    scan; corrections that only move a space or add quote marks are applied to lines not yet
-    approved, every other one is offered. The review is kept in reviews/NNNN.json. Counts in
+    scan; every correction is offered (none goes in by itself, the owner, 15.12.2026), the clear
+    ones (only a space or quote marks moved) marked as such. The review is kept in reviews/NNNN.json. Counts in
     the assistant's monthly cap and usage log."""
     import copy
     import os
@@ -1458,26 +1458,10 @@ def review_page(slug: str, page: int, asked_by: str | None = None) -> dict:
     if error:
         volume.commit()
         return {"error": error, "usd": usd, "month_usd": round(spent + usd, 4), "cap_usd": asst.CAP_USD}
-    # Apply the mechanical corrections to the page as it is now (the editor may have saved
-    # while Claude was reading): a correction whose words are gone is only offered.
+    # Nothing goes into the page by itself (the owner, 15.12.2026): every correction waits in the
+    # review table, and in the editor's marks, for the owner to take it (review/decide).
     volume.reload()
     cur = _read_json(path) or pg
-    by_id = {l["id"]: l for l in cur["lines"]}
-    changed = False
-    for it in review["items"]:
-        if it["status"] != "applied":
-            continue
-        l = by_id.get(it["line_id"])
-        new = rv.replace_once(l.get("text") or "", it["from"], it["to"]) if l and l.get("status") != "approved" else None
-        if new is None:
-            it["status"] = "suggested"
-            continue
-        l["text"] = new
-        l.setdefault("ai_fixes", []).append({"from": it["from"], "to": it["to"], "kind": it["kind"], "at": review["at"], "by": "ai"})
-        changed = True
-    if changed:
-        cur["revision"] += 1
-        _write_json(path, cur)
     review["revision"] = cur["revision"]
     d = _review_dir(slug)
     d.mkdir(parents=True, exist_ok=True)

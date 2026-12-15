@@ -5,14 +5,20 @@ and the text of those lines, and lists what does not match the scan: words read 
 split in two, missing quote marks of an abbreviation, a letter read as a similar one, a letter
 missing or extra. For each: the line, the words as typed, the correction, the kind, and why.
 
-What is done with them (rule 3 of CLAUDE.md, as the owner decided on 13.12.2026):
-- A correction that keeps every letter and only moves a space or adds quote marks (joined
-  words, a split word, ‭זצל → זצ"ל‬) is applied at once to a line that is not approved yet. It is
-  checked here, letter by letter, not taken on Claude's word (`mechanical`).
-- Every other correction (a letter changed, added or removed) is only offered: the owner ticks
-  the ones to take. In the trial Claude fixed 23 of 58 misread words and broke 6 right ones
-  (experiments/ai_options, 09.12.2026), so it does not change letters by itself.
+What is done with them (rule 3 of CLAUDE.md, as the owner decided on 15.12.2026; before that,
+13.12.2026, the corrections that only move a space or quote marks went in by themselves):
+- Nothing goes into the page by itself. Every correction is offered in the review table, with
+  the words before, the words after and the scan of that line, and the owner ticks the ones to
+  take. A correction that keeps every letter and only moves a space or adds quote marks (joined
+  words, a split word, ‭זצל → זצ"ל‬) is marked as clear (`mechanical`, checked here letter by
+  letter, not taken on Claude's word), so the table ticks it in advance; it still waits for the
+  owner's approval. In the trial Claude fixed 23 of 58 misread words and broke 6 right ones
+  (experiments/ai_options, 09.12.2026).
+- The offered corrections are also marked in the editor, on the words of the line as the model
+  read them (beside the dictionary's doubt marks), to take or turn down there.
 - Approved lines are never changed by the review; corrections there are offered only.
+- A correction taken does not approve the line: the line is approved by a person, as always,
+  so nothing Claude wrote reaches training unless a person approved that line.
 - What the engine read (engine_text) is never changed. Every correction is kept with the words
   it replaced, shown in the review table, and can be taken back.
 - No abbreviation is expanded, no spelling, grammar or wording changed (checked: a correction
@@ -189,9 +195,8 @@ def ask_band(client, img_path: Path, band: list[dict]) -> tuple[list[dict], dict
 
 
 def run(page: dict, img_path: Path, by: str | None = None, workers: int = 6) -> tuple[dict, dict]:
-    """Review the whole page: (review, page) — the review record, and the page with the
-    mechanical corrections applied to lines that are not approved. Raises RuntimeError when
-    every band failed."""
+    """Review the whole page: (review, page) — the review record, and the page unchanged (every
+    correction waits for the owner, see `decide`). Raises RuntimeError when every band failed."""
     from concurrent.futures import ThreadPoolExecutor
 
     import anthropic
@@ -213,15 +218,8 @@ def run(page: dict, img_path: Path, by: str | None = None, workers: int = 6) -> 
     for fixes, _, _ in answers:
         for f in fixes:
             l = by_id[f["line_id"]]
-            item = {**f, "id": f"r{len(items) + 1}", "line_no": order.get(l["id"]), "kind_label": KINDS[f["kind"]],
-                    "status": "suggested", "approved_line": l.get("status") == "approved"}
-            if f["mechanical"] and l.get("status") != "approved":
-                new = replace_once(l.get("text") or "", f["from"], f["to"])
-                if new is not None:
-                    l["text"] = new
-                    l.setdefault("ai_fixes", []).append({"from": f["from"], "to": f["to"], "kind": f["kind"], "at": now, "by": "ai"})
-                    item["status"] = "applied"
-            items.append(item)
+            items.append({**f, "id": f"r{len(items) + 1}", "line_no": order.get(l["id"]), "kind_label": KINDS[f["kind"]],
+                          "status": "suggested", "approved_line": l.get("status") == "approved"})
     items.sort(key=lambda i: (i["line_no"] or 0))
     review = {"at": now, "by": by, "model": MODEL, "bands": len(parts), "errors": errors, "usd": use["usd"],
               "input_tokens": use["input_tokens"], "output_tokens": use["output_tokens"], "items": items,

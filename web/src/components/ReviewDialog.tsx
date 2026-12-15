@@ -5,21 +5,30 @@ import { Check, RotateCcw, ScanSearch } from "lucide-react";
 import { EngineError, decideReview, getPage, getReview, startReview, waitForJob, type Review, type ReviewItem } from "@/lib/api";
 import type { Line } from "@/lib/types";
 import { Modal } from "./Modal";
-import { useNarrow } from "./StripView";
+import { LineCrop, WordCrop, useNarrow } from "./StripView";
+import { findWords, spanBox } from "./doubt";
 
 const ICON = { size: 18, strokeWidth: 1.5 } as const;
+type Box = [number, number, number, number];
 
-/** The AI review of a page (engine/maatik_engine/review.py), as a comparison table: what our
- *  model read, what Claude sees in the scan, the kind of mistake, and its state. Corrections
- *  that only move a space or add quote marks were put in already (green, "תוקן"); the others
- *  are offered, to tick and approve together. Every correction can be taken back. */
-export function ReviewDialog({ slug, pageNo, lines, onClose, beforeRun, afterChange, onPickLine }: {
+/** The AI review of a page (engine/maatik_engine/review.py), as a comparison table made before
+ *  anything goes in (the owner, 15.12.2026): for each place Claude reads otherwise, the word in
+ *  the scan, what our model read (before), what Claude reads (after), the kind of mistake, and
+ *  the whole line of the scan under it with the word underlined. Nothing goes into the page by
+ *  itself: the clear ones (only a space or quote marks moved, the same letters) come ticked, the
+ *  rest are ticked by hand, and "אשר את המסומנים" puts them in. Every correction can be taken back.
+ *  The offered corrections are marked in the lines themselves too (doubt.tsx, level "ai"). */
+export function ReviewDialog({ slug, pageNo, lines, img, onClose, beforeRun, afterChange, onPickLine, onReview }: {
   slug: string; pageNo: number; lines: Line[]; onClose: () => void;
+  /** The page's scan, loaded (null while it loads). */
+  img: HTMLImageElement | null;
   /** Save the editor's work before the engine changes the page. True when all is saved. */
   beforeRun: () => Promise<boolean>;
   /** Load the page again after the engine changed it. */
   afterChange: () => Promise<void>;
   onPickLine: (n: number) => void;
+  /** The review as it is now (after a check, or a choice), for the marks in the lines. */
+  onReview?: (r: Review) => void;
 }) {
   const [review, setReview] = useState<Review | null>(null);
   const [busy, setBusy] = useState<"load" | "run" | "save" | null>("load");
@@ -27,9 +36,12 @@ export function ReviewDialog({ slug, pageNo, lines, onClose, beforeRun, afterCha
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [all, setAll] = useState(false);
   const phone = useNarrow();
+  const clearOnes = (r: Review) => new Set(r.items.filter((i) => i.status === "suggested" && i.mechanical && !i.approved_line).map((i) => i.id));
+  const show = (r: Review) => { setReview(r); onReview?.(r); };
 
   useEffect(() => {
-    getReview(slug, pageNo).then(setReview).catch(() => setReview(null)).finally(() => setBusy(null));
+    getReview(slug, pageNo).then((r) => { show(r); setPicked(clearOnes(r)); }).catch(() => setReview(null)).finally(() => setBusy(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, pageNo]);
 
   async function run() {
@@ -39,11 +51,12 @@ export function ReviewDialog({ slug, pageNo, lines, onClose, beforeRun, afterCha
       const { job_id } = await startReview(slug, pageNo);
       const r = await waitForJob<{ review?: Review; error?: string; usd?: number; month_usd?: number; cap_usd?: number }>(job_id, 8 * 60_000);
       if (r.error || !r.review) { setMsg({ ok: false, text: r.error ?? "הבדיקה לא החזירה תשובה." }); return; }
-      setReview(r.review);
-      setPicked(new Set());
-      await afterChange();
-      const applied = r.review.items.filter((i) => i.status === "applied").length;
-      setMsg({ ok: true, text: `הבדיקה הסתיימה. עלתה ${((r.usd ?? 0) * 100).toFixed(1)} סנט; החודש ${(r.month_usd ?? 0).toFixed(2)}$ מתוך ${(r.cap_usd ?? 10).toFixed(0)}$.${applied ? ` ${applied} תיקונים ברורים הוכנסו לעמוד.` : ""}` });
+      show(r.review);
+      const clear = clearOnes(r.review);
+      setPicked(clear);
+      const n = r.review.items.filter((i) => i.status === "suggested").length;
+      setMsg({ ok: true, text: `הבדיקה הסתיימה. עלתה ${((r.usd ?? 0) * 100).toFixed(1)} סנט; החודש ${(r.month_usd ?? 0).toFixed(2)}$ מתוך ${(r.cap_usd ?? 10).toFixed(0)}$.`
+        + (n ? ` ${n} תיקונים מחכים לאישור${clear.size ? `, ${clear.size} מהם ברורים וכבר מסומנים` : ""}. שום דבר לא נכנס לעמוד עדיין.` : "") });
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
     } finally {
@@ -58,15 +71,15 @@ export function ReviewDialog({ slug, pageNo, lines, onClose, beforeRun, afterCha
       if (!(await beforeRun())) { setMsg({ ok: false, text: "לא הצלחתי לשמור קודם את השינויים בעמוד. נסה שוב." }); return; }
       const page = await getPage(slug, pageNo);  // the revision the engine has now
       const r = await decideReview(slug, pageNo, page.revision, accept, reject);
-      setReview(r.review);
-      setPicked(new Set());
+      show(r.review);
+      setPicked((p) => new Set([...p].filter((id) => r.review.items.some((i) => i.id === id && i.status === "suggested"))));
       await afterChange();
       const parts = [];
-      if (r.result.accepted) parts.push(`${r.result.accepted} תיקונים אושרו`);
+      if (r.result.accepted) parts.push(`${r.result.accepted} תיקונים נכנסו לעמוד`);
       if (r.result.undone) parts.push(`${r.result.undone} תיקונים בוטלו`);
       if (r.result.rejected) parts.push(`${r.result.rejected} הצעות נדחו`);
       if (r.result.missing.length) parts.push(`${r.result.missing.length} לא נמצאו עוד בשורה (הטקסט השתנה בינתיים)`);
-      setMsg({ ok: !r.result.missing.length, text: parts.join(". ") + "." });
+      setMsg({ ok: !r.result.missing.length, text: parts.join(". ") + (r.result.accepted ? ". השורות עצמן עוד לא אושרו." : ".") });
     } catch (e) {
       setMsg({ ok: false, text: e instanceof EngineError && e.status === 409 ? "העמוד השתנה בינתיים. נסה שוב." : (e as Error).message });
     } finally {
@@ -76,6 +89,7 @@ export function ReviewDialog({ slug, pageNo, lines, onClose, beforeRun, afterCha
 
   const items = review?.items ?? [];
   const offered = items.filter((i) => i.status === "suggested");
+  const clearOffered = offered.filter((i) => i.mechanical && !i.approved_line);
   const counts = useMemo(() => ({
     applied: items.filter((i) => i.status === "applied").length,
     accepted: items.filter((i) => i.status === "accepted").length,
@@ -83,13 +97,30 @@ export function ReviewDialog({ slug, pageNo, lines, onClose, beforeRun, afterCha
     rejected: items.filter((i) => i.status === "rejected").length,
   }), [items, offered.length]);
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const byId = useMemo(() => new Map(lines.map((l) => [l.id, l])), [lines]);
+  /** The line of a correction, and where its words are on the scan (the words as the line reads
+   *  now: before, while offered; after, once in. Failing that, in the text the model read). */
+  const place = (it: ReviewItem): { line: Line | undefined; box: Box | null } => {
+    const line = byId.get(it.line_id);
+    if (!line) return { line, box: null };
+    const words = it.status === "applied" || it.status === "accepted" ? it.to : it.from;
+    const span = findWords(line.text, words);
+    let box = span ? spanBox(line, span[0], span[1]) : null;
+    if (!box && line.engine_text) {
+      const was = { ...line, text: line.engine_text };
+      const s2 = findWords(was.text, it.from);
+      box = s2 ? spanBox(was, s2[0], s2[1]) : null;
+    }
+    return { line, box: box as Box | null };
+  };
+  const pick = (n: number) => { onPickLine(n); onClose(); };
 
   return (
     <Modal title={`בדיקת AI לעמוד ${pageNo}`} wide onClose={() => { if (!busy || busy === "load") onClose(); }}>
       <p className="m-0 text-[15px] text-muted">
-        Claude בודק כל שורה מול הסריקה, בקטעים של כמה שורות. תיקון שרק מפריד מילים מחוברות, מחבר מילה מפוצלת או מוסיף גרשיים
-        (כל האותיות נשארות אותן אותיות) נכנס לבד לשורות שעוד לא אושרו. כל תיקון אחר הוא הצעה: מסמנים ומאשרים.
-        ראשי תיבות לא נפתחים, ושורות מאושרות לא משתנות בלי אישור.
+        Claude בודק כל שורה מול הסריקה. <b className="text-ink">שום תיקון לא נכנס לעמוד לפני שמאשרים אותו.</b> לכל תיקון רואים את המילה בסריקה,
+        מה המודל קרא ומה Claude קורא שם, ומתחת את כל השורה. תיקון ברור (אותן אותיות, רק רווח או גרשיים זזים) כבר מסומן; את השאר מסמנים, ואז &quot;אשר את המסומנים&quot;.
+        ההצעות מסומנות גם בשורות עצמן, בקו מקווקו. ראשי תיבות לא נפתחים, ותיקון לא מאשר את השורה.
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <button className="btn btn-primary" onClick={run} disabled={!!busy}>
@@ -112,41 +143,45 @@ export function ReviewDialog({ slug, pageNo, lines, onClose, beforeRun, afterCha
       {items.length > 0 && (
         <>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-[14px]">
-            {counts.applied > 0 && <span><span className="rv-ok px-1.5">{counts.applied}</span> תוקנו אוטומטית</span>}
-            {counts.accepted > 0 && <span><span className="rv-ok px-1.5">{counts.accepted}</span> אושרו</span>}
-            {counts.suggested > 0 && <span><b className="num">{counts.suggested}</b> הצעות לבדיקה</span>}
+            {counts.suggested > 0 && <span><b className="num">{counts.suggested}</b> מחכים לאישור</span>}
+            {counts.accepted > 0 && <span><span className="rv-ok px-1.5">{counts.accepted}</span> אושרו ונכנסו</span>}
+            {counts.applied > 0 && <span><span className="rv-ok px-1.5">{counts.applied}</span> נכנסו לבד (בדיקה ישנה)</span>}
             {counts.rejected > 0 && <span className="text-muted"><span className="num">{counts.rejected}</span> נדחו</span>}
           </div>
           {phone ? (
             <ul className="m-0 grid list-none gap-2 p-0">
-              {items.map((it) => <Card key={it.id} it={it} picked={picked.has(it.id)} onToggle={() => toggle(it.id)}
-                                       busy={!!busy} onDecide={decide} onPickLine={(n) => { onPickLine(n); onClose(); }} />)}
+              {items.map((it) => <Card key={it.id} it={it} img={img} {...place(it)} picked={picked.has(it.id)} onToggle={() => toggle(it.id)}
+                                       busy={!!busy} onDecide={decide} onPickLine={pick} />)}
             </ul>
           ) : (
-          <div className="max-h-[52dvh] overflow-auto border border-line">
+          <div className="max-h-[56dvh] overflow-auto border border-line">
             <table className="rv-table w-full border-collapse text-[15px]">
-              <thead>
+              <thead className="relative z-[1]">
                 <tr className="text-[13px] text-muted">
                   <th className="w-8"><span className="sr-only">בחירה</span></th>
-                  <th>שורה</th><th>המודל קרא</th><th>התיקון</th><th>סוג הטעות</th><th>מצב</th>
+                  <th>שורה</th><th>בסריקה</th><th>לפני (המודל קרא)</th><th>אחרי (Claude קורא)</th><th>סוג הטעות</th><th>מצב</th>
                 </tr>
               </thead>
-              <tbody>
-                {items.map((it) => <Row key={it.id} it={it} picked={picked.has(it.id)} onToggle={() => toggle(it.id)}
-                                        busy={!!busy} onDecide={decide} onPickLine={(n) => { onPickLine(n); onClose(); }} />)}
-              </tbody>
+              {items.map((it) => <Row key={it.id} it={it} img={img} {...place(it)} picked={picked.has(it.id)} onToggle={() => toggle(it.id)}
+                                      busy={!!busy} onDecide={decide} onPickLine={pick} />)}
             </table>
           </div>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            <button className="btn" disabled={!!busy || !offered.length}
-                    onClick={() => setPicked(picked.size === offered.length ? new Set() : new Set(offered.map((i) => i.id)))}>
-              {picked.size === offered.length && offered.length ? "בטל את הסימון" : `סמן את כל ההצעות (${offered.length})`}
-            </button>
             <button className="btn btn-primary" disabled={!!busy || !picked.size} onClick={() => decide([...picked], [])}>
               <Check {...ICON} /> {busy === "save" ? "שומר…" : `אשר את המסומנים (${picked.size})`}
             </button>
             <button className="btn" disabled={!!busy || !picked.size} onClick={() => decide([], [...picked])}>דחה את המסומנים</button>
+            <span className="flex-1" />
+            <button className="btn btn-quiet" disabled={!!busy || !offered.length}
+                    onClick={() => setPicked(picked.size === offered.length ? new Set() : new Set(offered.map((i) => i.id)))}>
+              {picked.size === offered.length && offered.length ? "בטל את הסימון" : `סמן את כל ההצעות (${offered.length})`}
+            </button>
+            {clearOffered.length > 0 && clearOffered.length < offered.length && (
+              <button className="btn btn-quiet" disabled={!!busy} onClick={() => setPicked(new Set(clearOffered.map((i) => i.id)))}>
+                סמן רק את הברורים ({clearOffered.length})
+              </button>
+            )}
           </div>
         </>
       )}
@@ -161,47 +196,68 @@ export function ReviewDialog({ slug, pageNo, lines, onClose, beforeRun, afterCha
   );
 }
 
-function Row({ it, picked, onToggle, busy, onDecide, onPickLine }: {
-  it: ReviewItem; picked: boolean; onToggle: () => void; busy: boolean;
+type ItemProps = {
+  it: ReviewItem; img: HTMLImageElement | null; line: Line | undefined; box: Box | null; picked: boolean; onToggle: () => void; busy: boolean;
   onDecide: (accept: string[], reject: string[]) => void; onPickLine: (n: number) => void;
-}) {
+};
+
+function State({ it, busy, onDecide }: Pick<ItemProps, "it" | "busy" | "onDecide">) {
   const done = it.status === "applied" || it.status === "accepted";
   return (
-    <tr className={done ? "rv-ok-row" : it.status === "rejected" ? "text-muted" : ""}>
-      <td className="text-center">
-        {it.status === "suggested" && (
-          <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={picked} onChange={onToggle}
-                 aria-label={`סמן את התיקון בשורה ${it.line_no}: ${it.from} ← ${it.to}`} />
-        )}
-      </td>
-      <td className="num">{it.line_no ? <button className="link link-inline" onClick={() => onPickLine(it.line_no!)}>{it.line_no}</button> : "—"}</td>
-      <td className="font-text text-[18px]"><bdi className={it.status === "rejected" ? "" : "line-through decoration-[var(--danger)] decoration-1"}>{it.from}</bdi></td>
-      <td className="font-text text-[18px]"><bdi className={it.status === "rejected" ? "line-through" : ""}>{it.to}</bdi></td>
-      <td>
-        <span className="block">{it.kind_label}</span>
-        {it.why && <span className="block text-[13px] text-muted">{it.why}</span>}
-        {it.approved_line && <span className="block text-[13px] text-muted">שורה מאושרת</span>}
-      </td>
-      <td className="whitespace-nowrap">
-        {it.status === "applied" && <span className="rv-ok px-1.5 py-0.5 text-[13px]">תוקן אוטומטית</span>}
-        {it.status === "accepted" && <span className="rv-ok px-1.5 py-0.5 text-[13px]">אושר</span>}
-        {it.status === "suggested" && <span className="text-[13px] text-muted">הצעה</span>}
-        {it.status === "rejected" && <span className="text-[13px]">נדחה</span>}
-        {done && <button className="link link-inline ms-2 text-[13px]" disabled={busy} onClick={() => onDecide([], [it.id])}><RotateCcw size={13} strokeWidth={1.5} /> בטל</button>}
-        {it.status === "rejected" && <button className="link link-inline ms-2 text-[13px]" disabled={busy} onClick={() => onDecide([it.id], [])}>החזר</button>}
-      </td>
-    </tr>
+    <>
+      {it.status === "applied" && <span className="rv-ok px-1.5 py-0.5 text-[13px]">נכנס לבד</span>}
+      {it.status === "accepted" && <span className="rv-ok px-1.5 py-0.5 text-[13px]">אושר</span>}
+      {it.status === "suggested" && <span className="text-[13px] text-muted">{it.mechanical && !it.approved_line ? "ברור, מחכה לאישור" : "מחכה לאישור"}</span>}
+      {it.status === "rejected" && <span className="text-[13px]">נדחה</span>}
+      {done && <button className="link link-inline ms-2 text-[13px]" disabled={busy} onClick={() => onDecide([], [it.id])}><RotateCcw size={13} strokeWidth={1.5} /> בטל</button>}
+      {it.status === "rejected" && <button className="link link-inline ms-2 text-[13px]" disabled={busy} onClick={() => onDecide([it.id], [])}>החזר</button>}
+    </>
   );
 }
 
-/** One correction as a card (phone). */
-function Card({ it, picked, onToggle, busy, onDecide, onPickLine }: {
-  it: ReviewItem; picked: boolean; onToggle: () => void; busy: boolean;
-  onDecide: (accept: string[], reject: string[]) => void; onPickLine: (n: number) => void;
-}) {
+const Before = ({ it }: { it: ReviewItem }) => <bdi className={it.status === "rejected" ? "" : "line-through decoration-[var(--danger)] decoration-1"}>{it.from}</bdi>;
+const After = ({ it }: { it: ReviewItem }) => <bdi className={it.status === "rejected" ? "line-through" : "rv-after"}>{it.to}</bdi>;
+
+function Row({ it, img, line, box, picked, onToggle, busy, onDecide, onPickLine }: ItemProps) {
+  const done = it.status === "applied" || it.status === "accepted";
+  const cls = done ? "rv-ok-row" : it.status === "rejected" ? "text-muted" : "";
+  return (
+    <tbody className="rv-item">
+      <tr className={cls}>
+        <td className="text-center" rowSpan={2}>
+          {it.status === "suggested" && (
+            <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--accent)]" checked={picked} onChange={onToggle}
+                   aria-label={`סמן את התיקון בשורה ${it.line_no}: ${it.from} ← ${it.to}`} />
+          )}
+        </td>
+        <td className="num" rowSpan={2}>{it.line_no ? <button className="link link-inline" onClick={() => onPickLine(it.line_no!)}>{it.line_no}</button> : "—"}</td>
+        <td className="bg-scan">
+          {img && line && box ? <WordCrop img={img} line={line} box={box} height={46} label={`"${it.from}" בסריקה`} /> : <span className="text-[13px] text-muted">—</span>}
+        </td>
+        <td className="font-text text-[19px]"><Before it={it} /></td>
+        <td className="font-text text-[19px]"><After it={it} /></td>
+        <td>
+          <span className="block">{it.kind_label}</span>
+          {it.why && <span className="block text-[13px] text-muted">{it.why}</span>}
+          {it.approved_line && <span className="block text-[13px] text-muted">שורה מאושרת</span>}
+        </td>
+        <td className="whitespace-nowrap"><State it={it} busy={busy} onDecide={onDecide} /></td>
+      </tr>
+      <tr className={`${cls} rv-scanrow`}>
+        <td colSpan={5} className="bg-scan">
+          {img && line ? <LineCrop img={img} line={line} maxHeight={40} marks={false} highlight={box} label={`שורה ${it.line_no} בסריקה`} />
+            : <span className="text-[13px] text-muted">{line ? "הסריקה נטענת…" : "השורה כבר לא בעמוד"}</span>}
+        </td>
+      </tr>
+    </tbody>
+  );
+}
+
+/** One correction as a card (phone): the line of the scan, then the word, before and after. */
+function Card({ it, img, line, box, picked, onToggle, busy, onDecide, onPickLine }: ItemProps) {
   const done = it.status === "applied" || it.status === "accepted";
   return (
-    <li className={`grid gap-1 border border-line px-3 py-2 ${done ? "rv-ok-row bg-[rgba(46,138,79,0.07)]" : it.status === "rejected" ? "text-muted" : "bg-surface"}`}>
+    <li className={`grid gap-1.5 border border-line px-3 py-2 ${done ? "rv-ok-row bg-[rgba(46,138,79,0.07)]" : it.status === "rejected" ? "text-muted" : "bg-surface"}`}>
       <div className="flex items-center gap-2">
         {it.status === "suggested" && (
           <input type="checkbox" className="h-[22px] w-[22px] accent-[var(--accent)]" checked={picked} onChange={onToggle}
@@ -209,19 +265,18 @@ function Card({ it, picked, onToggle, busy, onDecide, onPickLine }: {
         )}
         <span className="text-[14px] text-muted">שורה {it.line_no ? <button className="link link-inline num" onClick={() => onPickLine(it.line_no!)}>{it.line_no}</button> : "—"}</span>
         <span className="flex-1" />
-        {it.status === "applied" && <span className="rv-ok px-1.5 py-0.5 text-[13px]">תוקן אוטומטית</span>}
-        {it.status === "accepted" && <span className="rv-ok px-1.5 py-0.5 text-[13px]">אושר</span>}
-        {it.status === "suggested" && <span className="text-[13px] text-muted">הצעה</span>}
-        {it.status === "rejected" && <span className="text-[13px]">נדחה</span>}
+        <State it={it} busy={busy} onDecide={onDecide} />
       </div>
-      <div className="font-text text-[19px]">
-        <bdi className={it.status === "rejected" ? "" : "line-through decoration-[var(--danger)] decoration-1"}>{it.from}</bdi>
-        <span className="mx-2 text-muted">←</span>
-        <bdi className={it.status === "rejected" ? "line-through" : ""}>{it.to}</bdi>
+      {img && line && (
+        <div className="bg-scan p-1"><LineCrop img={img} line={line} maxHeight={40} minHeight={30} marks={false} highlight={box} label={`שורה ${it.line_no} בסריקה`} /></div>
+      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-text text-[20px]">
+        {img && line && box && <span className="bg-scan p-0.5"><WordCrop img={img} line={line} box={box} height={42} label={`"${it.from}" בסריקה`} /></span>}
+        <Before it={it} />
+        <span className="font-ui text-muted">←</span>
+        <After it={it} />
       </div>
       <div className="text-[14px]">{it.kind_label}{it.why ? <span className="text-muted"> · {it.why}</span> : null}{it.approved_line ? <span className="text-muted"> · שורה מאושרת</span> : null}</div>
-      {done && <button className="link link-inline self-start text-[14px]" disabled={busy} onClick={() => onDecide([], [it.id])}>בטל את התיקון</button>}
-      {it.status === "rejected" && <button className="link link-inline self-start text-[14px]" disabled={busy} onClick={() => onDecide([it.id], [])}>החזר</button>}
     </li>
   );
 }
