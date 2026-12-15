@@ -7,6 +7,7 @@ import { SCRIPT_TYPES } from "@/lib/labels";
 import { DoubtRun } from "@/components/DoubtRun";
 import { PageGrid } from "@/components/PageGrid";
 import { currentUser } from "@/lib/auth-server";
+import { canRunCostly } from "@/lib/roles";
 import { engineFetch, engineJson } from "@/lib/engine-server";
 import type { Manuscript, Models, PageSummary } from "@/lib/types";
 import type { ImportReport } from "@/components/TranscriptionImport";
@@ -60,7 +61,7 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
               menu={<>
                 <ManuscriptActions slug={slug} unrecognized={unrecognized} />
                 <a className="btn" href={`/m/${slug}/errors`}>איפה המודל טועה, אות אחרי אות</a>
-                <DoubtRun slug={slug} pages={pages.filter((p) => p.recognized).length} />
+                {canRunCostly(user.role) && <DoubtRun slug={slug} pages={pages.filter((p) => p.recognized).length} />}
               </>} />
       <FreshOnReturn id={`ms:${slug}`} />
       <main className="gutter grid gap-6 py-8 phone:py-5">
@@ -128,7 +129,7 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
               </span>
               </>
             )}
-            <span className="phone:hidden"><DoubtRun slug={slug} pages={pages.filter((p) => p.recognized).length} /></span>
+            {canRunCostly(user.role) && <span className="phone:hidden"><DoubtRun slug={slug} pages={pages.filter((p) => p.recognized).length} /></span>}
           </div>
         </section>
 

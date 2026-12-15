@@ -1701,8 +1701,9 @@ def api():
         return name
 
     # Who may do what (Uriel, 15.12.2026): an editor (מגיה) may do everything except train
-    # models (shared-model training, calibrate-all, a manuscript's training permission) and
-    # manage users (users, invites). Those stay behind require_admin; the rest needs require_user.
+    # models (shared-model training, calibrate-all, a manuscript's training permission),
+    # manage users (users, invites), and the whole-library runs that cost the most: marking a
+    # whole manuscript's doubtful words, rebuilding the lexicon and weighing every mark again. Those stay behind require_admin; the rest needs require_user.
     def require_user(request: Request, users: dict) -> str:
         name = actor(request)
         if not name or name not in users or users[name].get("disabled"):
@@ -2354,11 +2355,76 @@ def api():
             raise HTTPException(status_code=404, detail="no transcription imported yet")
         return rep
 
-    @web.post("/v1/manuscripts/{slug}/doubt")
-    def start_doubt(slug: str, request: Request):
-        """Mark the doubtful words on every recognised page (a few cents for a manuscript)."""
+    # Modal's bill for the engine in December 2026 (29.32$) was 2.2 times what the runs logged
+    # (13.12$): parallel workers whose records were overwritten, machines that stay up a little
+    # after a job (STATUS.md, 15.12.2026). An estimate from the logged runs is shown with it.
+    BILLED_OVER_LOGGED = 2.2
+
+    def _logged_runs(paths, kinds: set[str]) -> list[dict]:
+        out = []
+        for path in paths:
+            try:
+                lines = path.read_text(encoding="utf-8").splitlines()
+            except OSError:
+                continue
+            for line in lines:
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if r.get("kind") in kinds and r.get("status") in ("ok", "partial") and r.get("estimated_usd") is not None:
+                    out.append(r)
+        return out
+
+    def _doubt_estimate(slug: str) -> dict:
+        """What marking the whole manuscript would cost, from the doubt runs logged so far: this
+        manuscript's own when it has some (its pages are like each other), otherwise all of them."""
+        pages = sum(1 for _ in _page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))
+
+        def per_page(runs):
+            n = sum(len((r.get("summary") or {}).get("pages") or []) for r in runs)
+            usd = sum(r["estimated_usd"] for r in runs if (r.get("summary") or {}).get("pages"))
+            return (usd / n, n) if n else (None, 0)
+
+        own = _logged_runs([_ms_dir(slug) / "runs.jsonl"], {"doubt"})
+        rate, n = per_page(own)
+        basis = "this manuscript"
+        if rate is None:
+            rate, n = per_page(_logged_runs((DATA / "manuscripts").glob("*/runs.jsonl"), {"doubt"}))
+            basis = "all manuscripts"
+        if rate is None:
+            return {"pages": pages, "usd": None, "usd_billed": None, "based_on_pages": 0, "basis": None}
+        return {"pages": pages, "usd_per_page": round(rate, 4), "usd": round(rate * pages, 2),
+                "usd_billed": round(rate * pages * BILLED_OVER_LOGGED, 2), "based_on_pages": n, "basis": basis}
+
+    def _lexicon_estimate(kind: str) -> dict:
+        """The cost of the last (up to 5) logged runs of build_lexicon or rescore_doubt."""
+        runs = _logged_runs([DATA / "lexicon" / "runs.jsonl"], {kind})[-5:]
+        if not runs:
+            return {"kind": kind, "usd": None, "usd_billed": None, "based_on_runs": 0}
+        usd = sum(r["estimated_usd"] for r in runs) / len(runs)
+        sec = sum(r.get("seconds") or 0 for r in runs) / len(runs)
+        return {"kind": kind, "usd": round(usd, 2), "usd_billed": round(usd * BILLED_OVER_LOGGED, 2),
+                "minutes": round(sec / 60, 1), "based_on_runs": len(runs)}
+
+    @web.get("/v1/manuscripts/{slug}/doubt/estimate")
+    def doubt_estimate(slug: str, request: Request):
+        """What "mark doubtful words" on the whole manuscript would cost (admin only)."""
         check_slug(slug)
         fresh()
+        if actor(request):
+            require_admin(request, load_users())
+        return _doubt_estimate(slug)
+
+    @web.post("/v1/manuscripts/{slug}/doubt")
+    def start_doubt(slug: str, request: Request):
+        """Mark the doubtful words on every recognised page (admin only: BEREL on 8 cores, the
+        dearest run of December 2026; see /doubt/estimate). New pages are marked by themselves
+        when they are recognised, for every user."""
+        check_slug(slug)
+        fresh()
+        if actor(request):  # through the site: admins only; without a user: the engine token holder
+            require_admin(request, load_users())
         if not LEXICON.exists():
             raise HTTPException(status_code=409, detail="המילון עוד לא נבנה. מנהל בונה אותו פעם אחת.")
         if not any(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json")):
@@ -2402,17 +2468,25 @@ def api():
 
     @web.post("/v1/lexicon")
     def start_build_lexicon(request: Request):
-        """Build (or rebuild) the word-form lexicon from Sefaria. Any signed-in user; about 10 minutes."""
-        if actor(request):  # through the site: any signed-in user; without a user: the engine token holder
-            require_user(request, load_users())
+        """Build (or rebuild) the word-form lexicon from Sefaria. Admin only; about 10 minutes."""
+        if actor(request):  # through the site: admins only; without a user: the engine token holder
+            require_admin(request, load_users())
         return {"job_id": build_lexicon.spawn(actor(request)).object_id}
 
     @web.post("/v1/lexicon/rescore")
     def start_rescore(request: Request):
-        """Weigh the marks already made against today's lexicon (rescore_doubt). Any signed-in user."""
+        """Weigh the marks already made against today's lexicon (rescore_doubt). Admin only."""
         if actor(request):
-            require_user(request, load_users())
+            require_admin(request, load_users())
         return {"job_id": rescore_doubt.spawn(None, actor(request)).object_id}
+
+    @web.get("/v1/lexicon/estimate")
+    def lexicon_estimate(request: Request):
+        """What rebuilding the lexicon and weighing the marks again would cost (admin only)."""
+        fresh()
+        if actor(request):
+            require_admin(request, load_users())
+        return {"build": _lexicon_estimate("build_lexicon"), "rescore": _lexicon_estimate("rescore_doubt")}
 
     @web.get("/v1/lexicon")
     def lexicon_info():
