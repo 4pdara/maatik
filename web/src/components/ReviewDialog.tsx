@@ -159,7 +159,7 @@ export function ReviewDialog({ slug, pageNo, lines, img, onClose, beforeRun, aft
               <thead className="relative z-[1]">
                 <tr className="text-[13px] text-muted">
                   <th className="w-8"><span className="sr-only">בחירה</span></th>
-                  <th>שורה</th><th>בסריקה</th><th>לפני<span className="block font-normal">המודל קרא</span></th><th>אחרי<span className="block font-normal">Claude קורא</span></th><th>סוג הטעות</th><th>מצב</th>
+                  <th>שורה</th><th>בסריקה</th><th className="whitespace-nowrap">לפני<span className="block font-normal">המודל קרא</span></th><th className="whitespace-nowrap">אחרי<span className="block font-normal">Claude קורא</span></th><th>סוג הטעות</th><th>מצב</th>
                 </tr>
               </thead>
               {items.map((it) => <Row key={it.id} it={it} img={img} {...place(it)} picked={picked.has(it.id)} onToggle={() => toggle(it.id)}
@@ -234,8 +234,8 @@ function Row({ it, img, line, box, picked, onToggle, busy, onDecide, onPickLine 
         <td className="bg-scan">
           {img && line && box ? <WordCrop img={img} line={line} box={box} height={46} label={`"${it.from}" בסריקה`} /> : <span className="text-[13px] text-muted">—</span>}
         </td>
-        <td className="font-text text-[19px]"><Before it={it} /></td>
-        <td className="font-text text-[19px]"><After it={it} /></td>
+        <td className="font-text text-[19px] whitespace-nowrap"><Before it={it} /></td>
+        <td className="font-text text-[19px] whitespace-nowrap"><After it={it} /></td>
         <td>
           <span className="block">{it.kind_label}</span>
           {it.why && <span className="block text-[13px] text-muted">{it.why}</span>}
