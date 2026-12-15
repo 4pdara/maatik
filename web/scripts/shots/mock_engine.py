@@ -81,6 +81,7 @@ ROUTES = {
     f"/v1/manuscripts/{SLUG}/pages": PAGES,
     f"/v1/manuscripts/{SLUG}/pages/1": PAGE,
     f"/v1/manuscripts/{SLUG}/pages/1/review": REVIEW,
+    f"/v1/manuscripts/{SLUG}/training": {"approved_train_lines": 1, "last_trained_lines": 1, "last_version": "v3", "job": None},
     "/v1/manuscripts": [{**MS, "pages": 1, "recognized": 1, "approved_lines": 1, "lines": 6}],
 }
 

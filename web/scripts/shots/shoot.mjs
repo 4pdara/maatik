@@ -20,7 +20,7 @@ for (const width of [1440, 390]) {
     await page.screenshot({ path: `${out}/editor-line-${width}.png`, fullPage: true }); }
   const name = "בדיקת AI לעמוד: טבלת תיקונים";
   let opened = false;
-  for (const b of await page.getByRole("button", { name }).all()) {
+  for (const b of await page.getByRole("button", { name: /בדיקת AI\s*לעמוד/ }).all()) {
     if (await b.isVisible()) { await b.click(); opened = true; break; }
   }
   if (!opened) {
