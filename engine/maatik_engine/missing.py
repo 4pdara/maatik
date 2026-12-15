@@ -8,7 +8,7 @@ a straight baseline along the bottom of its letters. Where the line is cut and r
 caller's (recognition cuts it with Kraken's polygonizer, as a line added by hand).
 
 The text block is where the found main lines are, per page of a double scan and per column
-(extend.walk_limits): the margins, the edges of the scan and the space between two pages are left
+(walk_limits): the margins, the edges of the scan and the space between two pages are left
 alone, as are areas the sideways reader handles (writing up or down the page).
 """
 
@@ -20,6 +20,43 @@ MIN_FILL = 0.04      # share of the band's box that is free ink
 EDGE = 0.5           # how far past the text block (line heights) a band may start
 
 
+def walk_limits(lines: list[dict], page_width: int, edge: float | None = None) -> dict[str, tuple[float, float]]:
+    """Each line's cell of the page, as (lowest x, highest x): between the fold of a scan of two
+    pages and the gaps between columns, and with `edge` (in typical line heights) no further than
+    that past the edge of the text block the line stands in (the margin, where notes and
+    catchwords are). The text block missing_lines looks in. (Written 14.12.2026 to stop a line-end
+    stretch at those places; the stretch itself was measured worse and removed 15.12.2026.)"""
+    from .columns import column_gaps
+    from .layout import fold
+
+    main = [l for l in lines if l.get("region") == "main" and len(l.get("baseline") or []) >= 2]
+    cuts = [x for x, _ in column_gaps(lines, page_width)]
+    X = fold(main)
+    if X is not None:
+        cuts.append(X)
+    span = lambda l: (min(p[0] for p in l["baseline"]), max(p[0] for p in l["baseline"]))
+    def cell(l):
+        lo, hi = span(l)
+        c = (lo + hi) / 2
+        return (max([x for x in cuts if x <= c], default=0.0), min([x for x in cuts if x > c], default=float(page_width)))
+    out = {l["id"]: cell(l) for l in lines if len(l.get("baseline") or []) >= 2}
+    if edge is None or not main:
+        return out
+    hs = sorted(max(p[1] for p in l["boundary"]) - min(p[1] for p in l["boundary"]) for l in main if len(l.get("boundary") or []) >= 3)
+    th = hs[len(hs) // 2] if hs else 40
+    edges = {}
+    for key in set(out.values()):
+        mine = [span(l) for l in main if out.get(l["id"]) == key]
+        if len(mine) < 3:
+            continue
+        lefts, rights = sorted(a for a, _ in mine), sorted(b for _, b in mine)
+        edges[key] = (lefts[len(lefts) // 10], rights[(len(rights) * 9) // 10])
+    for i, key in out.items():
+        if key in edges:
+            out[i] = (max(key[0], edges[key][0] - edge * th), min(key[1], edges[key][1] + edge * th))
+    return out
+
+
 def missing_lines(page: dict, gray, *, min_len: float = MIN_LEN, min_fill: float = MIN_FILL,
                   edge: float = EDGE) -> list[dict]:
     """Proposed lines, each {"baseline": [[x, y], [x, y]], "box": [x0, y0, x1, y1]}. `gray`: the page
@@ -27,7 +64,6 @@ def missing_lines(page: dict, gray, *, min_len: float = MIN_LEN, min_fill: float
     import numpy as np
     from scipy import ndimage
 
-    from .extend import walk_limits
     from .sideways import _lines_mask, ink_mask, typical_height
 
     lines = page.get("lines", [])
@@ -49,7 +85,7 @@ def missing_lines(page: dict, gray, *, min_len: float = MIN_LEN, min_fill: float
         block[y0:y1, max(0, int(lo)):min(W, int(hi))] = True
     free &= block
     # As dark as the page's own writing: show-through from the back of the leaf is paler
-    # (14.12.2026: 3 of 8 false finds on 50 proofread pages), as in extend.py.
+    # (14.12.2026: 3 of 8 false finds on 50 proofread pages).
     ink_all = ink_mask(gray)
     own = np.concatenate([gray[max(0, int(min(p[1] for p in l["boundary"]))):int(max(p[1] for p in l["boundary"])),
                                max(0, int(min(p[0] for p in l["boundary"]))):int(max(p[0] for p in l["boundary"]))][
