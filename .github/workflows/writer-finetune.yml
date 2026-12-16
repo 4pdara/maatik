@@ -13,7 +13,7 @@ on:
         description: "words of the manuscript's name"
         default: "רפאל אבן צור"
       mode:
-        description: "survey (numbers only), run, or report (an earlier run's report again)"
+        description: "survey (numbers only), run, reread (an earlier run's model, stamp needed), or report"
         default: "survey"
       holdout:
         description: "approved pages to hold out, comma-separated (empty: chosen by the script)"
@@ -21,7 +21,7 @@ on:
       epochs:
         default: "8"
       stamp:
-        description: "for mode report: the run's stamp"
+        description: "for modes reread and report: the run's stamp"
         default: ""
 
 permissions:
@@ -58,6 +58,10 @@ jobs:
             openssl pkeyutl -encrypt -pubin -inkey ../experiments/keys/writer-ft.pub.pem \
               -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in key.bin -out ../sealed/key.bin.enc
             rm -f key.bin report.json
+            # Also in the log (still encrypted), for sessions that cannot download artifacts.
+            for f in key.bin.enc report.json.enc; do
+              echo "SEALED_BEGIN $f"; base64 -w0 ../sealed/$f | fold -w 60000; echo; echo "SEALED_END $f"
+            done
           fi
       - uses: actions/upload-artifact@v4
         with:

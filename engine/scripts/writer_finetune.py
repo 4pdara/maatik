@@ -17,7 +17,7 @@ Measured:
 The log gets numbers only. The full report (with the text) is written to report.json and to the
 Volume; the workflow encrypts report.json before it leaves the runner (writer-finetune.yml).
 
-    modal run engine/scripts/writer_finetune.py --name "רפאל אבן צור" [--mode survey]
+    modal run engine/scripts/writer_finetune.py --name "רפאל אבן צור" [--mode survey|run|reread|report] [--stamp ...]
 """
 
 import json
@@ -135,7 +135,7 @@ def train(slug: str, holdout: list[int], epochs: int, stamp: str) -> dict:
                             "new_model": score([(r["new_model"], r["approved"]) for r in rows if r["page"] == p])}
                         for p in holdout},
         }
-        res = {"start_model": start_label, "new_model": str(new), "train_lines": train_lines,
+        res = {"heldout_pages": holdout, "start_model": start_label, "new_model": str(new), "train_lines": train_lines,
                "fit_pages": [int(p.stem) for p in fit], "validation_pages": [int(p.stem) for p in (val or [])],
                "test_lines": test_lines, "training": result, "heldout": heldout, "heldout_rows": rows}
         M._write_json(run / "train.json", res)
@@ -178,6 +178,7 @@ def reread(slug: str, n: int, start: str, new: str, stamp: str) -> dict:
                          "first": l.get("engine_text") if l.get("source") == "engine" else None,
                          "current": l.get("text") or "", "start_model": old.get(l["id"], ""),
                          "new_model": got.get(l["id"], "")})
+        (EXP / slug / stamp / "pages").mkdir(parents=True, exist_ok=True)
         M._write_json(EXP / slug / stamp / "pages" / f"{n:04d}.json",
                       {"page": n, "revision_read": page.get("revision"), "lines": rows})
         M.volume.commit()
@@ -192,6 +193,12 @@ def save(slug: str, stamp: str, report: dict, read_seconds: float, pages: int) -
                       "started_at": report["started_at"], "status": "ok", "seconds": read_seconds,
                       "estimated_usd": M._estimate_usd(read_seconds, READ_CPU, READ_MEMORY_MIB)})
     M.volume.commit()
+
+
+@app.function(image=cpu_image, volumes=VOL, cpu=0.25, memory=512, timeout=300)
+def load_train(slug: str, stamp: str) -> dict:
+    M.volume.reload()
+    return M._read_json(EXP / slug / stamp / "train.json", {})
 
 
 @app.function(image=cpu_image, volumes=VOL, cpu=0.25, memory=512, timeout=300)
@@ -246,12 +253,22 @@ def main(name: str = "רפאל אבן צור", mode: str = "run", holdout: str =
     print(f"ESTIMATE_USD {est:.2f}")
     if mode == "survey":
         return
+    if mode not in ("run", "reread"):
+        print(f"STOP: unknown mode {mode}")
+        raise SystemExit(1)
     if not held or est > MAX_USD:
         print("STOP: no page to hold out, or over the cost limit")
         raise SystemExit(1)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     started = datetime.now(timezone.utc).isoformat()
-    t = train.remote(s["slug"], held, epochs, stamp)
+    if mode == "reread":   # read again with the model an earlier run trained (no new training)
+        t = load_train.remote(s["slug"], stamp)
+        if not t:
+            print(f"STOP: no train.json for stamp {stamp}")
+            raise SystemExit(1)
+        held = t.get("heldout_pages") or held
+    else:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        t = train.remote(s["slug"], held, epochs, stamp)
     h = t["heldout"]
     print("TRAINED " + json.dumps({"train_lines": t["train_lines"], "test_lines": t["test_lines"],
                                    "validation_pages": t["validation_pages"], "start_model": t["start_model"],
