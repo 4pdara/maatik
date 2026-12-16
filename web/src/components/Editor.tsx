@@ -1111,11 +1111,17 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const approved = lines.filter((l) => l.status === "approved").length;
   const pending = lines.filter((l) => l.status !== "approved" && !OUTSIDE_TEXT.includes(l.region));
   const pendingDoubt = pending.filter((l) => wordMarks(l, doubtMap).length > 0).length;
+  const wheelZoom = useRef(false);
+  function changeZoom(next: number, fromWheel = false) {
+    wheelZoom.current = fromWheel;
+    setZoom(next);
+  }
   useScrollSync(listBox, scanBox, lines, page?.image.width ?? 1, together && mode === "side");
   // "The page and the scan": the active line on the scan level with its row of text, once the
   // list has scrolled the row into view. Always, also with "scroll together" off (the owner,
   // 15.12.2026: the line of the manuscript stays opposite its line in the editor).
   useEffect(() => {
+    if (wheelZoom.current) { wheelZoom.current = false; return; }
     if (mode !== "side" || !active || !page) return;
     const t = setTimeout(() => alignScanToRow(listBox.current, scanBox.current, active, page.image.width), 60);
     return () => clearTimeout(t);
@@ -1631,7 +1637,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       )}
 
       {page && mode === "side" && (
-        <main className={`gutter grid min-h-0 flex-1 ${facing ? "grid-cols-1" : "grid-cols-[minmax(0,1.85fr)_minmax(400px,1fr)]"} gap-7 py-4 max-lg:grid-cols-1 lg:grid-rows-[minmax(0,1fr)] bars:pb-[150px]`}>
+        <main className={`${facing ? "px-4 phone:px-2" : "gutter"} grid min-h-0 flex-1 ${facing ? "grid-cols-1" : "grid-cols-[minmax(0,1.85fr)_minmax(400px,1fr)]"} gap-7 py-4 max-lg:grid-cols-1 lg:grid-rows-[minmax(0,1fr)] bars:pb-[150px]`}>
           <section className={`flex min-h-0 min-w-0 flex-col gap-3 max-lg:h-[48dvh] ${facing ? "hidden" : ""}`} aria-label="הסריקה">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <ViewSwitch view={view} onChange={changeView} />
@@ -1659,14 +1665,15 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                 גלילה משותפת
               </label>
               <span className="inline-flex items-center">
-                <button className="btn btn-icon btn-quiet" onClick={() => setZoom((z) => Math.max(1, z - 0.5))} aria-label="הקטן" disabled={zoom <= 1}><ZoomOut {...ICON} /></button>
-                <span className="num eyebrow w-12 text-center">{Math.round(zoom * 100)}%</span>
-                <button className="btn btn-icon btn-quiet" onClick={() => setZoom((z) => Math.min(3, z + 0.5))} aria-label="הגדל" disabled={zoom >= 3}><ZoomIn {...ICON} /></button>
+                <button className="btn btn-icon btn-quiet" onClick={() => changeZoom(Math.max(0.5, Math.round((zoom - 0.25) * 100) / 100))} aria-label="הקטן" disabled={zoom <= 0.5}><ZoomOut {...ICON} /></button>
+                <button type="button" className="btn btn-quiet num eyebrow min-h-8 px-1.5 text-center" onClick={() => changeZoom(1)}
+                        title="לחץ לאיפוס ל-100%. אפשר גם להגדיל ולהקטין בגלגלת העכבר ולגרור את הסריקה להזזה.">{Math.round(zoom * 100)}%</button>
+                <button className="btn btn-icon btn-quiet" onClick={() => changeZoom(Math.min(4, Math.round((zoom + 0.25) * 100) / 100))} aria-label="הגדל" disabled={zoom >= 4}><ZoomIn {...ICON} /></button>
               </span>
             </div>
             {toolBanners}
             <ScanView src={scanSrc} width={page.image.width} height={page.image.height} lines={lines}
-                      activeId={activeId} zoom={zoom} showOrder={showOrder || tool === "order"} ordSize={ordSize} marks={showMarks} drawing={drawing ?? (tool === "split" ? [] : null)} frameRef={scanBox}
+                      activeId={activeId} zoom={zoom} onZoom={changeZoom} showOrder={showOrder || tool === "order"} ordSize={ordSize} marks={showMarks} drawing={drawing ?? (tool === "split" ? [] : null)} frameRef={scanBox}
                       follow={false}
                       onPick={pickLine} onPoint={(pt) => (tool === "split" ? splitAt(pt) : addPoint(pt))}
                       box={boxEdit && boxEdit.id === activeId && boxEdit.kind === "frame" && !boxEdit.outline ? boxEdit.box : null}

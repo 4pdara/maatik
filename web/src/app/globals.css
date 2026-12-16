@@ -131,7 +131,9 @@ body {
   .gutter { padding-inline: max(var(--gutter), env(safe-area-inset-right, 0px)) max(var(--gutter), env(safe-area-inset-left, 0px)); }
   .kbd kbd { font-family: var(--font-ui); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 0 5px; background: var(--surface); font-size: 14px; }
   .scrim { position: fixed; inset: 0; background: rgba(34, 29, 22, 0.32); z-index: 50; display: grid; place-items: center; padding: 16px; }
+  .scrim-full { padding: 0; }
   .dialog { background: var(--paper); border: 1px solid var(--line); box-shadow: var(--pop-shadow); width: min(780px, 100%); max-height: calc(100dvh - 32px); overflow: auto; border-radius: var(--radius); }
+  .dialog-full { width: 100%; max-width: none; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; display: flex; flex-direction: column; overflow: hidden; }
   .toast { position: fixed; inset-block-end: calc(20px + env(safe-area-inset-bottom, 0px)); inset-inline-start: 50%; transform: translateX(50%); background: var(--ink); color: var(--paper); padding: 10px 16px; border-radius: var(--radius); font-size: 15px; z-index: 60; box-shadow: var(--pop-shadow); max-width: calc(100vw - 32px); }
 
   /* scan with line shapes */
@@ -330,19 +332,20 @@ body {
   .tbx-danger, .tbx-danger > svg { color: var(--danger); }
   /* a line beside its own writing (the page and the scan, on a computer): the scan on the right,
      as it always was, and the text facing it in the same row (the owner, 13.12.2026) */
-  .face-row { display: grid; grid-template-columns: 34px minmax(0, 1.6fr) minmax(0, 1fr) 28px; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding: 4px 8px; min-height: 52px; }
-  .face-scan { background: var(--scan-bg); display: flex; justify-content: flex-start; align-items: center; min-height: 44px; padding: 2px 6px; overflow: hidden; }
+  .face-row { display: grid; grid-template-columns: 28px minmax(0, 2.2fr) minmax(0, 1fr) 24px; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); padding: 4px 4px; min-height: 52px; }
+  .face-scan { background: var(--scan-bg); display: flex; justify-content: flex-start; align-items: center; min-height: 44px; padding: 2px 4px; overflow: hidden; }
   .face-row.on { background: var(--accent-tint); align-items: start; padding-block: 8px; }
+  .face-row.on.has-side { grid-template-columns: 28px minmax(0, 1fr) clamp(200px, 18vw, 250px); gap: 8px; }
   .face-row.on .face-scan { outline: 2px solid var(--accent); outline-offset: -2px; }
   .face-row.done { background: var(--approved-bg); }
   /* the active line on a computer (Moti Ovadia, 15.12.2026): its text under its writing, where
-     the row had empty space, and the reading suggestions in the column beside the writing, so
-     both stay in sight together. The column widths stay as they were (the line's size). */
-  .face-main { display: grid; gap: 10px; min-width: 0; align-content: start; }
-  .face-side { display: grid; align-content: start; gap: 8px; min-width: 0; max-height: min(70vh, 560px); overflow: auto; background: var(--paper); border: 1px solid var(--line); padding: 10px 12px; }
-  .sug-row { display: grid; gap: 6px; padding-block: 6px; border-top: 1px solid var(--line); }
+     the row had empty space, and the reading suggestions in a compact column beside the writing,
+     so the scan stretches across the full available width (the owner, 16.12.2026). */
+  .face-main { display: grid; gap: 8px; min-width: 0; align-content: start; }
+  .face-side { display: grid; align-content: start; gap: 6px; min-width: 0; max-height: min(70vh, 560px); overflow: auto; background: var(--paper); border: 1px solid var(--line); padding: 8px 10px; }
+  .sug-row { display: grid; gap: 4px; padding-block: 5px; border-top: 1px solid var(--line); }
   .sug-row:first-child { border-top: 0; padding-top: 0; }
-  .sug-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); cursor: pointer; white-space: nowrap; }
+  .sug-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); cursor: pointer; white-space: nowrap; }
   .sug-chip:hover:not(:disabled) { border-color: var(--ink); }
   .sug-chip:disabled { opacity: .45; cursor: default; }
   /* the AI review's reading: the accent colour and a dashed edge, like its mark on the word */

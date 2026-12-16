@@ -1,7 +1,7 @@
 "use client";
 
 import { markTitle } from "@/lib/textmarks";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Line, Point } from "@/lib/types";
 import { lineBox } from "@/lib/geometry";
 import { DoubtContext, wordMarks } from "./doubt";
@@ -32,10 +32,13 @@ export function boxOf(q: Quad): Box4 | null {
 }
 
 export function ScanView({
-  src, width, height, lines, activeId, zoom, showOrder, drawing, onPick, onPoint, frameRef, box, onBox, outline, onLasso,
+  src, width, height, lines, activeId, zoom, onZoom, minZoom = 0.5, maxZoom = 4, showOrder, drawing, onPick, onPoint, frameRef, box, onBox, outline, onLasso,
   baseline, onBaselineEnd, follow = true, ordSize = "m", marks = true,
 }: {
   src: string; width: number; height: number; lines: Line[]; activeId: string | null; zoom: number;
+  /** Called when the user zooms with the mouse wheel (fromWheel = true). When omitted, ScanView keeps its own zoom. */
+  onZoom?: (z: number, fromWheel?: boolean) => void;
+  minZoom?: number; maxZoom?: number;
   showOrder: boolean; drawing: Point[] | null; onPick: (id: string) => void; onPoint: (p: Point) => void;
   /** Editing the active line's box: the frame with handles, and where a drag moves it. */
   box?: Quad | null; onBox?: (b: Quad) => void;
@@ -56,6 +59,27 @@ export function ScanView({
 }) {
   const frame = useRef<HTMLDivElement | null>(null);
   const svg = useRef<SVGSVGElement>(null);
+  const [localZoom, setLocalZoom] = useState(zoom);
+  useEffect(() => { if (!onZoom) setLocalZoom(zoom); }, [zoom, onZoom]);
+  const effZoom = onZoom ? zoom : localZoom;
+  const zoomRef = useRef(effZoom);
+  zoomRef.current = effZoom;
+  const applyZoomRef = useRef((next: number, fromWheel: boolean) => {
+    if (onZoom) onZoom(next, fromWheel);
+    else setLocalZoom(next);
+  });
+  applyZoomRef.current = (next: number, fromWheel: boolean) => {
+    if (onZoom) onZoom(next, fromWheel);
+    else setLocalZoom(next);
+  };
+  // Anchor the scan under the mouse cursor during wheel zoom, and avoid jumping back to the active line.
+  const wheelAnchor = useRef<{ rx: number; ry: number; cx: number; cy: number } | null>(null);
+  const skipAutoScroll = useRef(false);
+  // Click-and-drag panning with the mouse (threshold 5px so ordinary clicks still select lines).
+  const pan = useRef<{ id: number; x: number; y: number; sl: number; st: number; moved: boolean } | null>(null);
+  const suppressClick = useRef(false);
+  const [panning, setPanning] = useState(false);
+
   // Image pixels per screen pixel, so handles stay the same size on screen at any zoom.
   const [k, setK] = useState(1);
   useEffect(() => {
@@ -66,10 +90,47 @@ export function ScanView({
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [width, zoom]);
+  }, [width, effZoom]);
   const drag = useRef<{ edge: string; start: Point; box: Quad } | null>(null);
   const endDrag = useRef<0 | 1 | null>(null);
   const [loop, setLoop] = useState<Point[] | null>(null);
+
+  useEffect(() => {
+    const el = frame.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY === 0) return;
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const cx = e.clientX - rect.left;
+      const cy = e.clientY - rect.top;
+      const imgEl = el.querySelector("img");
+      const iw = imgEl?.clientWidth || el.scrollWidth || 1;
+      const ih = imgEl?.clientHeight || el.scrollHeight || 1;
+      const cur = zoomRef.current;
+      const delta = Math.max(-180, Math.min(180, e.deltaY));
+      const factor = Math.exp(-delta * (e.ctrlKey ? 0.008 : 0.0014));
+      const next = Math.round(Math.max(minZoom, Math.min(maxZoom, cur * factor)) * 100) / 100;
+      if (next === cur) return;
+      wheelAnchor.current = { rx: (el.scrollLeft + cx) / iw, ry: (el.scrollTop + cy) / ih, cx, cy };
+      applyZoomRef.current(next, true);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [minZoom, maxZoom]);
+
+  useLayoutEffect(() => {
+    const a = wheelAnchor.current;
+    const el = frame.current;
+    if (!a || !el) return;
+    wheelAnchor.current = null;
+    skipAutoScroll.current = true;
+    const imgEl = el.querySelector("img");
+    const iw = imgEl?.clientWidth || el.scrollWidth || 1;
+    const ih = imgEl?.clientHeight || el.scrollHeight || 1;
+    el.scrollLeft = a.rx * iw - a.cx;
+    el.scrollTop = a.ry * ih - a.cy;
+  }, [effZoom]);
 
   function toImage(e: { clientX: number; clientY: number }): Point | null {
     const m = svg.current?.getScreenCTM();
@@ -93,6 +154,7 @@ export function ScanView({
   const active = lines.find((l) => l.id === activeId) ?? null;
 
   useEffect(() => {
+    if (skipAutoScroll.current) { skipAutoScroll.current = false; return; }
     const f = frame.current;
     if (!f || !active) return;
     const s = (f.querySelector("img")?.clientWidth || f.scrollWidth) / width;
@@ -100,7 +162,7 @@ export function ScanView({
     const left = (b.x + b.w / 2) * s - f.clientWidth / 2;
     f.scrollTo(follow ? { top: (b.y + b.h / 2) * s - f.clientHeight / 2, left, behavior: "smooth" } : { left, behavior: "smooth" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeId, zoom, width]);
+  }, [activeId, effZoom, width]);
 
   function click(e: React.MouseEvent<SVGSVGElement>) {
     if (box || !drawing || !svg.current) return;
@@ -145,10 +207,48 @@ export function ScanView({
   const doubtMap = useContext(DoubtContext);
   const doubt = active ? wordMarks(active, doubtMap).filter((m) => m.box) : [];
 
+  function startPan(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.pointerType === "touch") return;
+    if (e.button !== 0 && e.button !== 1) return;
+    if (e.button === 0 && (drawing || onLasso)) return;
+    if ((e.target as Element)?.closest?.(".box-handle, .handle-hit")) return;
+    const f = frame.current;
+    if (!f) return;
+    if (e.button === 1) e.preventDefault();
+    pan.current = { id: e.pointerId, x: e.clientX, y: e.clientY, sl: f.scrollLeft, st: f.scrollTop, moved: false };
+  }
+  function movePan(e: React.PointerEvent<HTMLDivElement>) {
+    const p = pan.current, f = frame.current;
+    if (!p || !f || p.id !== e.pointerId) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    if (!p.moved) {
+      if (Math.hypot(dx, dy) < 5) return;
+      p.moved = true;
+      setPanning(true);
+      try { f.setPointerCapture(e.pointerId); } catch { /* pointer may have left */ }
+    }
+    e.preventDefault();
+    f.scrollLeft = p.sl - dx;
+    f.scrollTop = p.st - dy;
+  }
+  function endPan(e: React.PointerEvent<HTMLDivElement>) {
+    const p = pan.current;
+    if (!p || p.id !== e.pointerId) return;
+    if (p.moved) {
+      suppressClick.current = true;
+      setTimeout(() => { suppressClick.current = false; }, 0);
+    }
+    pan.current = null;
+    setPanning(false);
+  }
+
   return (
     // The scan is a picture, not text: it is laid out left to right so scrolling maths is simple.
-    <div ref={(el) => { frame.current = el; if (frameRef) frameRef.current = el; }} dir="ltr" className={`relative min-h-0 flex-1 overflow-auto border border-line bg-scan ${drawing || onLasso ? "cursor-crosshair" : ""}`}>
-      <div className="relative" style={{ width: `${zoom * 100}%`, paddingInlineEnd: gutter }}>
+    <div ref={(el) => { frame.current = el; if (frameRef) frameRef.current = el; }} dir="ltr"
+         onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan}
+         onClickCapture={(e) => { if (suppressClick.current) { e.stopPropagation(); e.preventDefault(); suppressClick.current = false; } }}
+         className={`relative min-h-0 flex-1 overflow-auto border border-line bg-scan ${drawing || onLasso ? "cursor-crosshair" : panning ? "cursor-grabbing select-none" : "cursor-grab"}`}>
+      <div className="relative" style={{ width: `${effZoom * 100}%`, paddingInlineEnd: gutter }}>
         <div className="relative">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={src} alt="סריקת העמוד" className="block h-auto w-full max-w-none select-none" draggable={false} />
