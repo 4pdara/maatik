@@ -2607,6 +2607,16 @@ def api():
         from maatik_engine import doubt as _doubt
 
         pg["known_words"] = _doubt.known_forms(pg, set(_user_words()))
+        # Erased words and holes: back in place if the text changed elsewhere (review, assistant).
+        from maatik_engine import textmarks
+
+        for l in pg["lines"]:
+            if "marks" in l:
+                ms = textmarks.clean(l["text"], l["marks"])
+                if ms:
+                    l["marks"] = ms
+                else:
+                    l.pop("marks")
         return pg
 
     @web.put("/v1/manuscripts/{slug}/pages/{page}")
@@ -2626,6 +2636,7 @@ def api():
         if body.get("schema_version") != 1 or not isinstance(body.get("lines"), list):
             raise HTTPException(status_code=422, detail="not a schema 1 page")
         from maatik_engine import pagejson as pj
+        from maatik_engine import textmarks
 
         old = {l["id"]: l for l in current["lines"]}
         # Lines deleted in the editor are kept aside, so an undo restores them exactly
@@ -2639,6 +2650,8 @@ def api():
                 raise HTTPException(status_code=422, detail="bad line")
             # The column the person set on the line (R / L / full), or none (15.12.2026).
             column = l.get("column") if l.get("column") in ("R", "L", "full") else None
+            # Erased words and holes the proofreader marked in the text (16.12.2026, textmarks.py).
+            text_marks = l.get("marks")
             if l.get("id") in known:
                 # Geometry and origin of a known line come from the stored page, not the client.
                 o = known[l["id"]]
@@ -2668,6 +2681,11 @@ def api():
                 l["column"] = column
             else:
                 l.pop("column", None)
+            text_marks = textmarks.clean(l["text"], text_marks)
+            if text_marks:
+                l["marks"] = text_marks
+            else:
+                l.pop("marks", None)
             lines.append(l)
         lines.sort(key=lambda l: l["order"])
         for i, l in enumerate(lines):

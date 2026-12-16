@@ -16,6 +16,8 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
 
+from . import textmarks
+
 FONT = "David"  # ships with Windows and Office; Word substitutes if missing
 BODY_PT = 14
 NOTE_PT = 12
@@ -94,7 +96,8 @@ def build(name: str, pages: list[tuple[int, str | None, dict]], *, approved_only
         if approved_only:
             lines = [l for l in lines if l["status"] == "approved"]
         for l in lines:
-            text = l["text"].strip()
+            # Erased words and holes the proofreader marked become their signs (textmarks).
+            text = textmarks.render(l["text"], l.get("marks")).strip()
             if not text:
                 continue
             region = l.get("region", "main")

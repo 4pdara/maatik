@@ -22,6 +22,7 @@ import xml.etree.ElementTree as ET
 from copy import deepcopy
 
 from .layout import reading_order
+from . import textmarks
 
 SCHEMA_VERSION = 1
 ALTO_NS = "http://www.loc.gov/standards/alto/ns-v4#"
@@ -594,10 +595,13 @@ def without_editorial_marks(text: str) -> str:
 
 def training_page(page: dict) -> dict:
     """Copy of the page holding only approved lines, as ketos may learn from them: without the
-    punctuation a transcriber added (lines left with nothing are dropped)."""
+    punctuation a transcriber added (lines left with nothing are dropped), and without lines
+    where the scan and the text disagree (a hole, an erased word not read: textmarks)."""
     p = deepcopy(page)
     lines = []
     for l in approved_lines(p):
+        if not textmarks.trainable(l):
+            continue
         l["text"] = without_editorial_marks(l["text"])
         if l["text"]:
             lines.append(l)
@@ -686,4 +690,8 @@ def page_text(page: dict, *, approved_only: bool = False) -> str:
              if l.get("region") not in FURNITURE + NOT_TEXT]
     if approved_only:
         lines = [l for l in lines if l["status"] == "approved"]
-    return "\n".join(f"[חתימה: {l['text']}]" if l.get("region") == "signature" else l["text"] for l in lines)
+    def text(l: dict) -> str:
+        # An erased word or a hole marked by the proofreader becomes its sign (textmarks).
+        return textmarks.render(l["text"], l.get("marks"))
+
+    return "\n".join(f"[חתימה: {text(l)}]" if l.get("region") == "signature" else text(l) for l in lines)

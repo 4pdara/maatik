@@ -114,6 +114,25 @@ def test_save_page_and_conflict(client):
     assert client.put(f"/v1/manuscripts/{slug}/pages/1", json=page).status_code == 409
 
 
+def test_erased_and_hole_marks_are_kept_on_save_and_exported(client):
+    slug = _seed(client)
+    page = client.get(f"/v1/manuscripts/{slug}/pages/1").json()
+    page["lines"][1]["marks"] = [{"kind": "erased", "start": 4, "end": 6, "t": "כל", "box": [10, 20, 30, 40]},
+                                 {"kind": "hole", "start": 12, "end": 12, "t": ""},
+                                 {"kind": "bogus", "start": 0, "end": 1}]
+    r = client.put(f"/v1/manuscripts/{slug}/pages/1", json=page, headers={"x-maatik-user": "moti"})
+    assert r.status_code == 200, r.text
+    saved = client.get(f"/v1/manuscripts/{slug}/pages/1").json()
+    assert [(m["kind"], m["start"], m["end"]) for m in saved["lines"][1]["marks"]] == [("erased", 4, 6), ("hole", 12, 12)]
+    assert saved["lines"][1]["marks"][0]["box"] == [10, 20, 30, 40]
+    assert "marks" not in saved["lines"][0]
+    assert "ועל [מחוק: כל] ישראל[חור]" in client.get(f"/v1/manuscripts/{slug}/export.txt").text
+    # Taking the marks off (no field) removes them.
+    saved["lines"][1].pop("marks")
+    assert client.put(f"/v1/manuscripts/{slug}/pages/1", json=saved, headers={"x-maatik-user": "moti"}).status_code == 200
+    assert "marks" not in client.get(f"/v1/manuscripts/{slug}/pages/1").json()["lines"][1]
+
+
 def test_admin_only_and_page_delete_restore(client):
     slug = _seed(client)
     assert client.post("/v1/invites", json={"role": "editor"}, headers={"x-maatik-user": "moti"}).status_code == 403
