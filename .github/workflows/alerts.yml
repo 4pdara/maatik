@@ -1,0 +1,40 @@
+name: alerts
+
+# Daily: Modal spending and failed engine runs (engine/scripts/check_alerts.py). When something is
+# over its limit the run fails and an issue titled "התראה" is opened (the owner is notified by
+# GitHub). Numbers only.
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: |
+          modal billing report --for yesterday --json > day.json
+          modal billing report --for "this month" --json > month.json
+      - id: check
+        run: modal run engine/scripts/check_alerts.py --day-bill day.json --month-bill month.json
+      - name: Open an issue
+        if: failure() && steps.check.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BODY=$(cat alert.txt 2>/dev/null || echo "הבדיקה היומית נכשלה")
+          gh issue create --repo "${{ github.repository }}" --title "התראה: $(date -u +%Y-%m-%d)" --body "$BODY"
