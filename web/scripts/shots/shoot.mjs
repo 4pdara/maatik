@@ -28,9 +28,21 @@ for (const width of [1440, 390]) {
     log.push(`${width} marks: erased ${await page.locator(".tmark-erased").count()}, hole ${await page.locator(".tmark-hole").count()}`);
   }
   // The word between the lines (kept with line 2): its row, and its line's tools with the choice of line.
-  const word = page.locator('[data-id="lb"] button').first();
-  if (await word.count()) { await word.click().catch(() => {}); await page.waitForTimeout(800);
-    await page.screenshot({ path: `${out}/between-${width}.png`, fullPage: true }); }
+  //    On a phone the editor opens on one line, so this is taken on its own page in the page view
+  //    (the list of lines), the way a proofreader picks it there; the rest of the shots stay as they were.
+  {
+    const p2 = await ctx.newPage();
+    await p2.goto("http://127.0.0.1:3000/m/demo/p/1", { waitUntil: "load", timeout: 60000 });
+    await p2.evaluate(() => { localStorage.setItem("maatik-mode", "side"); localStorage.setItem("maatik-side-view", "page"); });
+    await p2.reload({ waitUntil: "load" }); await p2.waitForTimeout(4000);
+    const word = p2.locator('[data-id="lb"] button').first();
+    if (await word.count()) { await word.click().catch(() => {}); await p2.waitForTimeout(800);
+      await p2.locator('[data-id="lb"]').scrollIntoViewIfNeeded().catch(() => {});
+      await p2.screenshot({ path: `${out}/between-${width}.png`, fullPage: true });
+      log.push(`${width} between: choice shown ${await p2.getByLabel("שייכת לשורה").filter({ visible: true }).count()}`);
+    } else log.push(`${width} between: no row for the word`);
+    await p2.close();
+  }
   const name = "בדיקת AI לעמוד: טבלת תיקונים";
   let opened = false;
   for (const b of await page.getByRole("button", { name: /בדיקת AI\s*לעמוד/ }).all()) {
