@@ -71,7 +71,7 @@ export function LineField({ line, index, fieldRef, size, onText, onSize, legend 
                   spellCheck={false} rows={1} style={font}
                   value={line.text} onChange={(e) => onText(e.target.value.replace(/\s*[\r\n]+\s*/g, " "))} />
       </div>
-      {kinds.size > 0 && (
+      {legend && kinds.size > 0 && (
         <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[13px] text-muted">
           {kinds.has("erased") && <span className="inline-flex items-center gap-1.5"><span className="tmark-key tmark-erased" aria-hidden="true" />מחיקה של הכותב</span>}
           {kinds.has("hole") && <span className="inline-flex items-center gap-1.5"><span className="tmark-key tmark-hole" aria-hidden="true" />חור בנייר</span>}
