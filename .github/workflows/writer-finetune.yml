@@ -1,0 +1,67 @@
+name: writer-finetune
+
+# Train a model on one writer's approved pages and compare the reading before and after
+# (engine/scripts/writer_finetune.py). Pages and the manuscript's models are not changed.
+# The log gets numbers only; the report with the text is encrypted with
+# experiments/keys/writer-ft.pub.pem before it is uploaded (only the session holding the
+# private key can open it).
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "words of the manuscript's name"
+        default: "רפאל אבן צור"
+      mode:
+        description: "survey (numbers only), run, or report (an earlier run's report again)"
+        default: "survey"
+      holdout:
+        description: "approved pages to hold out, comma-separated (empty: chosen by the script)"
+        default: ""
+      epochs:
+        default: "8"
+      stamp:
+        description: "for mode report: the run's stamp"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+      IN_NAME: ${{ inputs.name }}
+      IN_MODE: ${{ inputs.mode }}
+      IN_HOLDOUT: ${{ inputs.holdout }}
+      IN_EPOCHS: ${{ inputs.epochs }}
+      IN_STAMP: ${{ inputs.stamp }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - working-directory: engine
+        run: modal run scripts/writer_finetune.py --name "$IN_NAME" --mode "$IN_MODE" --holdout "$IN_HOLDOUT" --epochs "$IN_EPOCHS" --stamp "$IN_STAMP"
+      - name: encrypt the report
+        working-directory: engine
+        run: |
+          mkdir -p ../sealed
+          if [ -f report.json ]; then
+            openssl rand -out key.bin 32
+            openssl enc -aes-256-cbc -pbkdf2 -salt -in report.json -out ../sealed/report.json.enc -pass file:key.bin
+            openssl pkeyutl -encrypt -pubin -inkey ../experiments/keys/writer-ft.pub.pem \
+              -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in key.bin -out ../sealed/key.bin.enc
+            rm -f key.bin report.json
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: writer-finetune
+          path: sealed
+          if-no-files-found: ignore
+          retention-days: 3
