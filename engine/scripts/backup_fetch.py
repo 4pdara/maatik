@@ -78,6 +78,9 @@ def main() -> None:
         manifest["parts"][p["name"]] = entry
         for c in entry["pieces"]:
             print(f"UPLOAD {c['file']} {c['bytes']} sha256:{c['sha256']}:{out / c['file']}", flush=True)
+    for name, prev in last["parts"].items():  # a manuscript deleted on the site keeps its last backup
+        if name not in manifest["parts"] and prev.get("drive_ids"):
+            manifest["parts"][name] = dict(prev, gone=prev.get("gone") or manifest["at"][:10])
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
     todo = [p for p in manifest["parts"].values() if p.get("upload")]
     print(f"parts {len(parts)}, to upload {len(todo)} ({sum(len(p['pieces']) for p in todo)} pieces), "
