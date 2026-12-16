@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { currentUser } from "@/lib/auth-server";
 import { engineFetch } from "@/lib/engine-server";
 import { isAllowed } from "@/lib/engine-routes";
+import { authOn } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -12,8 +13,19 @@ async function pass(req: NextRequest, ctx: { params: Promise<{ path: string[] }>
   if (!isAllowed(req.method, joined)) {
     return Response.json({ detail: "not allowed" }, { status: 404 });
   }
+  // A change asked by another site (a form or script there, with this site's cookie) is refused:
+  // the browser marks every request with where it came from (security review, 15.12.2026).
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    const site = req.headers.get("sec-fetch-site");
+    if (site && site !== "same-origin" && site !== "none") {
+      return Response.json({ detail: "not allowed" }, { status: 403 });
+    }
+  }
   const user = await currentUser();
   if (!user) return Response.json({ detail: "צריך להתחבר מחדש. רענן את העמוד." }, { status: 401 });
+  // With login on, the engine always hears who asks (the admin-only runs are checked by name);
+  // only local work without login leaves the name out.
+  const who = authOn() ? user.username : undefined;
   const init: RequestInit = { method: req.method };
   if (req.method === "PUT" || req.method === "POST") {
     const body = await req.arrayBuffer();
@@ -23,11 +35,11 @@ async function pass(req: NextRequest, ctx: { params: Promise<{ path: string[] }>
     }
   }
   try {
-    let r = await engineFetch(`/${joined}${req.nextUrl.search}`, init, user.username === "local" ? undefined : user.username);
+    let r = await engineFetch(`/${joined}${req.nextUrl.search}`, init, who);
     // A read can fail for a moment while the engine's storage refreshes; try once more.
     if (req.method === "GET" && (r.status === 404 || r.status >= 500)) {
       await new Promise((ok) => setTimeout(ok, 400));
-      r = await engineFetch(`/${joined}${req.nextUrl.search}`, init, user.username === "local" ? undefined : user.username);
+      r = await engineFetch(`/${joined}${req.nextUrl.search}`, init, who);
     }
     const headers = new Headers();
     const type = r.headers.get("content-type");

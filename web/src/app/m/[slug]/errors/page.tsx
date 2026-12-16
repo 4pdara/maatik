@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ErrorReportRun } from "@/components/ErrorReportRun";
 import { SignInAgain } from "@/components/SignInAgain";
@@ -58,6 +59,8 @@ function Diff({ segs, side }: { segs: Segment[]; side: "ref" | "hyp" }) {
 
 export default async function ErrorsPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  // Only a real slug reaches the engine (security review, 15.12.2026).
+  if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(slug)) notFound();
   const user = await currentUser();
   if (!user) return <SignInAgain />;
   let ms: Manuscript | null = null;

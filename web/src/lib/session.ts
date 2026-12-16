@@ -60,5 +60,12 @@ export async function sitePasswordMatches(givenRaw: string): Promise<boolean> {
 
 /** Only same-site paths are allowed as the page to return to after login. */
 export function safeNext(next: string | null | undefined): string {
-  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/api/") ? next : "/";
+  // Not "//host" nor "/\host" (browsers read both as another site), and no control characters
+  // (security review, 15.12.2026); a path of this site only.
+  if (!next || !next.startsWith("/") || next.startsWith("/api/") || /[\\\u0000-\u001f\u007f]/.test(next)) return "/";
+  try {
+    return new URL(next, "https://site.invalid").origin === "https://site.invalid" && !next.startsWith("//") ? next : "/";
+  } catch {
+    return "/";
+  }
 }

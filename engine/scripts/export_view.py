@@ -53,7 +53,17 @@ def export(slugs: list[str], pages: list[str], sheet_width: int) -> dict:
         mf = d / "manuscript.json"
         if mf.exists():
             names[d.name] = json.loads(mf.read_text(encoding="utf-8")).get("name") or d.name
+    public = set()
+    for d in sorted(root.iterdir()):
+        mf = d / "manuscript.json"
+        if mf.exists() and json.loads(mf.read_text(encoding="utf-8")).get("training_permission") == "public":
+            public.add(d.name)
     for slug in (slugs or sorted(names)):
+        # The repository is public, so the artifact is too (security review 15.12.2026): only
+        # manuscripts in the public domain.
+        if slug not in public:
+            print("skipped, not public domain:", slug)
+            continue
         d = root / slug
         thumbs = []
         for p in sorted((d / "pages").glob("*.json")):

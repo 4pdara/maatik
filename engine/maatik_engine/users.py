@@ -17,6 +17,9 @@ from datetime import datetime, timezone
 ROLES = ("admin", "editor")
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,31}$")
 MIN_PASSWORD = 10
+# "local" is the site's name for working without login; it must not be a real account (the
+# security review of 15.12.2026: a user called local reached the admin-only runs).
+RESERVED = {"local", "admin", "root", "system", "engine"}
 _N, _R, _P = 2 ** 14, 8, 1
 
 
@@ -50,6 +53,8 @@ def clean_password(password: str) -> str:
 def validate_new(username: str, display_name: str, password: str, role: str) -> str | None:
     if not USERNAME_RE.match(username or ""):
         return "שם משתמש: 2 עד 32 תווים, אותיות באנגלית קטנות, ספרות, נקודה, מקף או קו תחתון"
+    if username in RESERVED:
+        return "שם המשתמש הזה שמור. בחר שם אחר."
     if not isinstance(display_name, str) or not (1 <= len(display_name.strip()) <= 60):
         return "שם לתצוגה: 1 עד 60 תווים"
     if not isinstance(password, str) or len(clean_password(password)) < MIN_PASSWORD:

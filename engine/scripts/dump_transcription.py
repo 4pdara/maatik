@@ -29,6 +29,10 @@ def dump(slug: str) -> str:
     files = [f for f in sorted((ms / "transcription").glob("*")) if f.is_file()]
     rep = load_json(ms / "reports" / "transcription.json", {}) or {}
     m = load_json(ms / "manuscript.json", {}) or {}
+    # The repository is public, so this run's log is too (security review 15.12.2026): only a
+    # manuscript in the public domain is printed.
+    if m.get("training_permission") != "public":
+        return json.dumps({"refused": "not public domain (training_permission != public): its text is not printed"})
     text = tr.read_file(files[-1].read_bytes(), files[-1].name)
     out = {"files": [f.name for f in files], "skipped": (rep.get("transcription") or {}).get("skipped"),
            "marks": m.get("transcription_marks"), "paragraphs": []}
