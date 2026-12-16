@@ -1,7 +1,7 @@
 """Train a model on one writer's approved pages and compare the reading before and after
 (Moti's request, 16.12.2026: "חידושי דינים" by R' Refael Even Tzur, 10 approved pages).
 
-Nothing the editor shows is changed:
+Modes survey, run, reread and report change nothing the editor shows:
 - the model is trained into experiments/writer-ft/<slug>/<stamp>/model on the Volume, not into
   the manuscript's models/ folder, so it is not a version of the manuscript and never active;
 - the pages are not written: the new reading of the pages not yet approved is kept beside them,
@@ -17,7 +17,13 @@ Measured:
 The log gets numbers only. The full report (with the text) is written to report.json and to the
 Volume; the workflow encrypts report.json before it leaves the runner (writer-finetune.yml).
 
-    modal run engine/scripts/writer_finetune.py --name "רפאל אבן צור" [--mode survey|run|reread|report] [--stamp ...]
+Mode apply (only on the owner's word; he chose it on 16.12.2026) copies a run's model into the
+manuscript's models/ as the next version, makes it active, stores the held-out pages as the
+split's test pages, and reads again the lines that are not approved and still hold the engine's
+reading (apply_reread, as the editor does). Approved lines are never touched. Mode rollback puts
+the earlier readings and the earlier model back (the model's folder stays).
+
+    modal run engine/scripts/writer_finetune.py --name "רפאל אבן צור" [--mode survey|run|reread|report|apply|rollback] [--stamp ...]
 """
 
 import json
@@ -185,6 +191,208 @@ def reread(slug: str, n: int, start: str, new: str, stamp: str) -> dict:
     return {"page": n, "rows": rows, "seconds": round(time.monotonic() - t0, 2)}
 
 
+# ---- Making the new model the manuscript's own, and putting its reading into the pages ----
+# The owner chose this on 16.12.2026 ("גם וגם"). Approved lines are never touched; every
+# changed line keeps its earlier reading in experiments/writer-ft/<slug>/<stamp>/applied/, and
+# mode rollback puts it back (and makes the earlier model active again). A model is never
+# deleted or written over.
+
+def _approved_sig(page: dict) -> str:
+    import hashlib
+
+    return hashlib.sha256(json.dumps([l for l in page["lines"] if l.get("status") == "approved"],
+                                     ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+@app.function(image=cpu_image, volumes=VOL, cpu=0.5, memory=1024, timeout=600)
+def activate(slug: str, stamp: str, held: list[int], by: str) -> dict:
+    """The model trained in run <stamp> becomes the next version under the manuscript's
+    models/ and its active model. The pages held out become the split's test pages (they were
+    never trained on). Nothing is read again here."""
+    import shutil
+
+    M.volume.reload()
+    ms = M._ms_dir(slug)
+    mpath = ms / "manuscript.json"
+    m = M._read_json(mpath, {})
+    t = M._read_json(EXP / slug / stamp / "train.json")
+    if not t:
+        return {"status": "stop", "why": f"no train.json for {stamp}"}
+    for v in sorted((ms / "models").glob("v*")):
+        met = M._read_json(v / "metrics.json") or {}
+        if met.get("from_writer_finetune") == stamp:
+            if m.get("active_model") != v.name:
+                return {"status": "stop", "why": f"{v.name} was made from this run but {m.get('active_model')} is active"}
+            return {"status": "already", "version": v.name}
+    if m.get("active_model"):
+        return {"status": "stop", "why": f"the manuscript already has its own active model {m['active_model']}"}
+    split = m.get("split")
+    if split and not set(held) <= set(split.get("test", [])):
+        return {"status": "stop", "why": f"stored split {split.get('test')} differs from the held-out pages {held}"}
+    backup = EXP / slug / stamp / "backup"
+    backup.mkdir(parents=True, exist_ok=True)
+    if not (backup / "manuscript.json").exists():
+        M._write_json(backup / "manuscript.json", m)
+    src = Path(t["new_model"])
+    versions = [int(p.name[1:]) for p in (ms / "models").glob("v*") if p.name[1:].isdigit()]
+    version = f"v{max(versions, default=0) + 1}"
+    out = ms / "models" / version
+    out.mkdir(parents=True, exist_ok=False)
+    shutil.copy2(src, out / src.name)
+    h = t["heldout"]
+    pages = sorted(int(f.stem) for f in M._page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))
+    metrics = {
+        "version": version, "trained_from": t["start_model"],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "train_pages": sorted(t["fit_pages"] + t["validation_pages"]), "test_pages": held,
+        "train_lines": t["train_lines"], "test_lines": t["test_lines"],
+        "before": h["start_model"], "after": h["new_model"], "first_reading": h["first_reading"],
+        "promoted": True,
+        "settings": {"lrate": 0.0001, "augment": False, "max_epochs": t["training"].get("max_epochs"),
+                     "frozen_batchnorm": True, "device": "cuda:0"},
+        "training": t["training"], "started_by": by, "from_writer_finetune": stamp,
+        "note": "trained by engine/scripts/writer_finetune.py; made active on the owner's word (16.12.2026)",
+    }
+    M._write_json(out / "metrics.json", metrics)
+    if not split:
+        m["split"] = {"test": sorted(held), "train": [p for p in pages if p not in held]}
+    m["active_model"] = version
+    M._write_json(mpath, m)
+    M._log_run(slug, {"kind": "writer-finetune-activate", "slug": slug, "version": version, "stamp": stamp,
+                      "started_by": by, "started_at": metrics["created_at"], "status": "ok",
+                      "seconds": 0, "estimated_usd": 0})
+    M.volume.commit()
+    return {"status": "ok", "version": version, "split_test": m["split"]["test"]}
+
+
+@app.function(image=cpu_image, volumes=VOL, cpu=READ_CPU, memory=READ_MEMORY_MIB, timeout=1800, retries=1)
+def apply_page(slug: str, n: int, stamp: str, version: str, by: str) -> dict:
+    """The lines of page n that are not approved and still hold the engine's own reading, read
+    again with the manuscript's active model (it must be <version>) inside their outlines, and
+    saved as the editor saves a line read again (pagejson.apply_reread)."""
+    import tempfile
+
+    from maatik_engine import pagejson as pj
+    from maatik_engine.recognize import reread_lines
+
+    t0 = time.monotonic()
+    M.volume.reload()
+    path = M._page_dir(slug) / f"{n:04d}.json"
+    page = M._read_json(path)
+    weights, mv = M._active_weights(slug)
+    if mv != version:
+        return {"page": n, "status": "stop", "why": f"active model is {mv}"}
+
+    def eligible(l: dict) -> bool:
+        return (l.get("status") != "approved" and l.get("source") == "engine"
+                and (l.get("text") or "") == (l.get("engine_text") or "")
+                and len(l.get("boundary") or []) >= 3 and l.get("model_version") != version)
+
+    ids = [l["id"] for l in _text_lines(page) if eligible(l)]
+    if not ids:
+        return {"page": n, "status": "nothing", "seconds": round(time.monotonic() - t0, 2)}
+    with tempfile.TemporaryDirectory() as tmp:
+        read = reread_lines(page, ids, M._page_dir(slug) / page["image"]["file"], weights, Path(tmp),
+                            threads=int(READ_CPU))
+    M.volume.reload()
+    latest = M._read_json(path)
+    sig = _approved_sig(latest)
+    backup = EXP / slug / stamp / "backup" / "pages"
+    backup.mkdir(parents=True, exist_ok=True)
+    if not (backup / f"{n:04d}.json").exists():
+        M._write_json(backup / f"{n:04d}.json", latest)
+    old = {l["id"]: l for l in page["lines"]}
+    changed, skipped, empty, words, words_changed = [], 0, 0, 0, 0
+    for i, l in enumerate(latest["lines"]):
+        if l["id"] not in read:
+            continue
+        o = old.get(l["id"])
+        if not eligible(l) or o is None or l.get("boundary") != o.get("boundary"):
+            skipped += 1   # changed in the editor while it was being read
+            continue
+        got = read[l["id"]]
+        new_text = " ".join(w["text"] for w in got)
+        if not new_text.strip() and (l.get("text") or "").strip():
+            empty += 1     # read as nothing: the earlier reading stays
+            continue
+        a, b = _changed_words(l.get("text") or "", new_text)
+        words_changed += a
+        words += b
+        changed.append({"id": l["id"], "new_text": new_text,
+                        "undo": {k: l.get(k) for k in ("text", "words", "engine_text", "model_version")}})
+        latest["lines"][i] = pj.apply_reread(l, got, version)
+    if _approved_sig(latest) != sig:
+        raise RuntimeError("an approved line would change: nothing written")
+    if changed:
+        latest["revision"] = latest["revision"] + 1
+        M._write_json(path, latest)
+        adir = EXP / slug / stamp / "applied"
+        adir.mkdir(parents=True, exist_ok=True)
+        prev = M._read_json(adir / f"{n:04d}.json", {"lines": []})
+        first = {r["id"]: r["undo"] for r in prev["lines"]}
+        for r in changed:
+            r["undo"] = first.get(r["id"], r["undo"])
+        keep = {r["id"]: r for r in prev["lines"]}
+        keep.update({r["id"]: r for r in changed})
+        M._write_json(adir / f"{n:04d}.json", {"page": n, "version": version, "revision_written": latest["revision"],
+                                               "lines": list(keep.values())})
+    seconds = round(time.monotonic() - t0, 2)
+    M._log_run(slug, {"kind": "writer-finetune-apply", "slug": slug, "page": n, "model": version, "started_by": by,
+                      "started_at": datetime.now(timezone.utc).isoformat(), "status": "ok", "lines": len(changed),
+                      "seconds": seconds, "estimated_usd": M._estimate_usd(seconds, READ_CPU, READ_MEMORY_MIB)})
+    M.volume.commit()
+    return {"page": n, "status": "ok", "lines": len(changed), "skipped": skipped, "empty": empty,
+            "words": words, "words_changed": words_changed, "approved_unchanged": True, "seconds": seconds}
+
+
+@app.function(image=cpu_image, volumes=VOL, cpu=0.5, memory=1024, timeout=600)
+def rollback_page(slug: str, n: int, stamp: str) -> dict:
+    """Each line changed by apply_page gets its earlier reading back, while it still holds what
+    apply_page put there and is not approved. A line someone worked on since is left as it is."""
+    M.volume.reload()
+    applied = M._read_json(EXP / slug / stamp / "applied" / f"{n:04d}.json")
+    if not applied:
+        return {"page": n, "status": "nothing"}
+    path = M._page_dir(slug) / f"{n:04d}.json"
+    page = M._read_json(path)
+    sig = _approved_sig(page)
+    by_id = {l["id"]: i for i, l in enumerate(page["lines"])}
+    restored, kept = 0, 0
+    for r in applied["lines"]:
+        i = by_id.get(r["id"])
+        l = page["lines"][i] if i is not None else None
+        if (l and l.get("status") != "approved" and l.get("model_version") == applied["version"]
+                and (l.get("text") or "") == r["new_text"] and (l.get("engine_text") or "") == r["new_text"]):
+            page["lines"][i] = dict(l, **r["undo"])
+            restored += 1
+        else:
+            kept += 1
+    if _approved_sig(page) != sig:
+        raise RuntimeError("an approved line would change: nothing written")
+    if restored:
+        page["revision"] += 1
+        M._write_json(path, page)
+        M.volume.commit()
+    return {"page": n, "status": "ok", "restored": restored, "kept": kept}
+
+
+@app.function(image=cpu_image, volumes=VOL, cpu=0.5, memory=1024, timeout=600)
+def deactivate(slug: str, stamp: str) -> dict:
+    """The manuscript's active model and split as they were before activate (the model's
+    folder stays: a model is never deleted)."""
+    M.volume.reload()
+    mpath = M._ms_dir(slug) / "manuscript.json"
+    m = M._read_json(mpath, {})
+    b = M._read_json(EXP / slug / stamp / "backup" / "manuscript.json")
+    if b is None:
+        return {"status": "nothing"}
+    m["active_model"] = b.get("active_model")
+    m["split"] = b.get("split")
+    M._write_json(mpath, m)
+    M.volume.commit()
+    return {"status": "ok", "active_model": m["active_model"]}
+
+
 @app.function(image=cpu_image, volumes=VOL, cpu=0.25, memory=512, timeout=300)
 def save(slug: str, stamp: str, report: dict, read_seconds: float, pages: int) -> None:
     M.volume.reload()
@@ -253,6 +461,9 @@ def main(name: str = "רפאל אבן צור", mode: str = "run", holdout: str =
     print(f"ESTIMATE_USD {est:.2f}")
     if mode == "survey":
         return
+    if mode in ("apply", "rollback"):
+        _apply_or_rollback(s, mode, stamp, held)
+        return
     if mode not in ("run", "reread"):
         print(f"STOP: unknown mode {mode}")
         raise SystemExit(1)
@@ -315,3 +526,45 @@ def _start_path(slug: str) -> str:
 def start_path(slug: str) -> str:
     M.volume.reload()
     return _start_model(slug)[0]
+
+
+def _apply_or_rollback(s: dict, mode: str, stamp: str, held: list[int]) -> None:
+    """mode apply: activate, then read again and save the not-approved lines of every page
+    that has some. mode rollback: the lines back, then the earlier model. Numbers only."""
+    slug = s["slug"]
+    pages = [p["page"] for p in s["pages"] if p["approved"] < p["text_lines"]]
+    if not stamp:
+        print("STOP: a stamp is needed")
+        raise SystemExit(1)
+    if mode == "rollback":
+        res = list(rollback_page.starmap([(slug, n, stamp) for n in pages], return_exceptions=True))
+        bad = [str(r)[:200] for r in res if isinstance(r, Exception)]
+        ok = [r for r in res if not isinstance(r, Exception)]
+        print("ROLLBACK " + json.dumps({"pages": len(ok), "restored": sum(r.get("restored", 0) for r in ok),
+                                        "kept": sum(r.get("kept", 0) for r in ok), "failed": bad}))
+        print("DEACTIVATE " + json.dumps(deactivate.remote(slug, stamp)))
+        return
+    if 0.1 + len(pages) * 0.004 > MAX_USD:
+        print("STOP: over the cost limit")
+        raise SystemExit(1)
+    a = activate.remote(slug, stamp, held, "claude-session (owner's choice 16.12.2026)")
+    print("ACTIVATE " + json.dumps(a))
+    if a["status"] not in ("ok", "already"):
+        raise SystemExit(1)
+    res = list(apply_page.starmap([(slug, n, stamp, a["version"], "claude-session") for n in pages],
+                                  return_exceptions=True))
+    bad = [str(r)[:200] for r in res if isinstance(r, Exception)]
+    ok = [r for r in res if not isinstance(r, Exception)]
+    stops = [r for r in ok if r["status"] == "stop"]
+    secs = sum(r.get("seconds", 0) for r in ok)
+    print("APPLY " + json.dumps({"pages": len(ok), "lines": sum(r.get("lines", 0) for r in ok),
+                                 "words": sum(r.get("words", 0) for r in ok),
+                                 "words_changed": sum(r.get("words_changed", 0) for r in ok),
+                                 "skipped_edited_meanwhile": sum(r.get("skipped", 0) for r in ok),
+                                 "read_empty_kept": sum(r.get("empty", 0) for r in ok),
+                                 "approved_unchanged": all(r.get("approved_unchanged", True) for r in ok),
+                                 "stopped": stops, "failed": bad}))
+    print("APPLY_BY_PAGE " + json.dumps([[r["page"], r.get("lines", 0), r.get("words_changed", 0)] for r in ok]))
+    print(f"READ_SECONDS {secs:.0f}  READ_USD {M._estimate_usd(secs, READ_CPU, READ_MEMORY_MIB):.3f}")
+    if bad or stops:
+        raise SystemExit(1)

@@ -1,7 +1,8 @@
 name: writer-finetune
 
 # Train a model on one writer's approved pages and compare the reading before and after
-# (engine/scripts/writer_finetune.py). Pages and the manuscript's models are not changed.
+# (engine/scripts/writer_finetune.py). Pages and the manuscript's models are not changed,
+# except in modes apply and rollback (the owner's word only).
 # The log gets numbers only; the report with the text is encrypted with
 # experiments/keys/writer-ft.pub.pem before it is uploaded (only the session holding the
 # private key can open it).
@@ -13,7 +14,7 @@ on:
         description: "words of the manuscript's name"
         default: "רפאל אבן צור"
       mode:
-        description: "survey (numbers only), run, reread (an earlier run's model, stamp needed), or report"
+        description: "survey (numbers only), run, reread or report (stamp), apply or rollback (stamp; owner's word only)"
         default: "survey"
       holdout:
         description: "approved pages to hold out, comma-separated (empty: chosen by the script)"
