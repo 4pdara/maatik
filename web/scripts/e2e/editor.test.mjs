@@ -117,7 +117,10 @@ async function run(width, height, label) {
   const was = Number((wordText.match(/לשורה\s*(\d+)/) || [])[1] || 0);
   check(was > 0, `${label}: a word between the lines shows the line it belongs to (${wordText.slice(0, 40).replace(/\n/g, " ")})`);
   await page.locator(`[data-id="${WORD}"] button`).first().click();
-  const to = was === 2 ? 3 : 2;
+  // A line before the word, other than its own (the choice lists every line but the word's own row).
+  const own = (await rowIds()).indexOf(WORD) + 1;
+  const to = [1, 2, 3].find((n) => n !== was && n < own) ?? 0;
+  check(to > 0, `${label}: there is a line before the word to attach it to (word in row ${own})`);
   try {
     await page.getByLabel("שייכת לשורה").filter({ visible: true }).first().selectOption(String(to), { timeout: 8000 });
   } catch (e) {
