@@ -1,0 +1,133 @@
+"""The engine's HTTP API (modal_app.api) on a temporary data folder, without Modal: the routes that
+only read and write files (no recognition, training or Claude). Written before splitting
+modal_app.py (16.12.2026), so the split can be checked against it. Skipped when modal or fastapi
+is not installed."""
+
+import io
+import json
+
+import pytest
+
+modal = pytest.importorskip("modal")
+pytest.importorskip("fastapi")
+pytest.importorskip("httpx")
+from fastapi.testclient import TestClient  # noqa: E402
+
+TOKEN = "test-token-123"
+
+
+class _Volume:
+    def reload(self):
+        pass
+
+    def commit(self):
+        pass
+
+
+def _jpeg(w=400, h=300):
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (w, h), "white").save(buf, "JPEG")
+    return buf.getvalue()
+
+
+def _line(i, text, status="pending"):
+    y = 40 + i * 60
+    return {"id": f"l_{i:012x}", "order": i, "region": "main",
+            "baseline": [[380, y + 40], [20, y + 40]], "boundary": [[20, y], [380, y], [380, y + 50], [20, y + 50]],
+            "text": text, "words": [], "engine_text": text, "llm": None, "source": "engine",
+            "status": status, "model_version": "ppocrv6-small"}
+
+
+@pytest.fixture()
+def client(tmp_path, monkeypatch):
+    import modal_app as m
+    from maatik_engine import users as usr
+
+    data = tmp_path / "data"
+    data.mkdir()
+    for name, value in {"DATA": data, "SHARED": data / "models", "LEXICON": data / "lexicon" / "sefaria-forms.tsv.gz",
+                        "USER_WORDS": data / "lexicon" / "user-words.json",
+                        "ASSISTANT_USAGE": data / "assistant" / "usage.jsonl",
+                        "WRITER_INDEX": data / "models" / "writers" / "index.json"}.items():
+        monkeypatch.setattr(m, name, value)
+    monkeypatch.setattr(m, "volume", _Volume())
+    monkeypatch.setenv("MAATIK_API_TOKEN", TOKEN)
+    users = [usr.new_user("owner", "בעל השירות", "secret-password-1", "admin", None),
+             usr.new_user("moti", "מגיה", "secret-password-2", "editor", "owner")]
+    (data / "users.json").write_text(json.dumps(users, ensure_ascii=False), encoding="utf-8")
+    raw = getattr(m.api, "_raw_f_", None) or m.api.info.raw_f
+    c = TestClient(raw())
+    c.headers["Authorization"] = f"Bearer {TOKEN}"
+    c.data = data
+    return c
+
+
+def _seed(c):
+    r = c.post("/v1/manuscripts", json={"name": "כתב יד לבדיקה"}, headers={"x-maatik-user": "owner"})
+    assert r.status_code == 200, r.text
+    slug = r.json()["slug"]
+    assert c.put(f"/v1/manuscripts/{slug}/pages/1/image", content=_jpeg()).status_code == 200
+    page = {"schema_version": 1, "revision": 1, "image": {"file": "0001.jpg", "width": 400, "height": 300},
+            "lines": [_line(0, "שלום עליכם", "approved"), _line(1, "ועל כל ישראל"), _line(2, "אמן")]}
+    (c.data / "manuscripts" / slug / "pages" / "0001.json").write_text(json.dumps(page, ensure_ascii=False), encoding="utf-8")
+    return slug
+
+
+def test_auth_and_health(client):
+    assert client.get("/v1/health").status_code == 200
+    assert client.get("/v1/health", headers={"Authorization": "Bearer wrong"}).status_code == 401
+
+
+def test_read_routes(client):
+    slug = _seed(client)
+    ok = [
+        "/v1/manuscripts", f"/v1/manuscripts/{slug}", f"/v1/manuscripts/{slug}/pages",
+        f"/v1/manuscripts/{slug}/pages/1", f"/v1/manuscripts/{slug}/pages/1/image",
+        f"/v1/manuscripts/{slug}/training", f"/v1/manuscripts/{slug}/export.txt",
+        f"/v1/manuscripts/{slug}/export.docx", f"/v1/manuscripts/{slug}/search?q=ישראל",
+        f"/v1/manuscripts/{slug}/doubt-stats", f"/v1/manuscripts/{slug}/models", "/v1/users", "/v1/stats",
+        "/v1/shared-models", "/v1/dictionary", "/v1/storage",
+    ]
+    for path in ok:
+        r = client.get(path, headers={"x-maatik-user": "owner"})
+        assert r.status_code == 200, (path, r.status_code, r.text[:200])
+    assert "ועל כל ישראל" in client.get(f"/v1/manuscripts/{slug}/export.txt").text
+    hits = client.get(f"/v1/manuscripts/{slug}/search?q=ישראל").json()
+    assert json.dumps(hits, ensure_ascii=False).count("ישראל") >= 1
+    assert client.get(f"/v1/manuscripts/{slug}/pages/2").status_code == 404
+    assert client.get("/v1/manuscripts/BAD/pages/1").status_code in (400, 404, 422)
+
+
+def test_save_page_and_conflict(client):
+    slug = _seed(client)
+    page = client.get(f"/v1/manuscripts/{slug}/pages/1").json()
+    page["lines"][1]["text"] = "ועל כל ישראל אמן"
+    page["lines"][1]["status"] = "approved"
+    r = client.put(f"/v1/manuscripts/{slug}/pages/1", json=page, headers={"x-maatik-user": "moti"})
+    assert r.status_code == 200, r.text
+    saved = client.get(f"/v1/manuscripts/{slug}/pages/1").json()
+    assert saved["revision"] == page["revision"] + 1
+    assert saved["lines"][1]["text"] == "ועל כל ישראל אמן" and saved["lines"][1]["status"] == "approved"
+    # an old revision is refused (no lost updates)
+    assert client.put(f"/v1/manuscripts/{slug}/pages/1", json=page).status_code == 409
+
+
+def test_admin_only_and_page_delete_restore(client):
+    slug = _seed(client)
+    assert client.post("/v1/invites", json={"role": "editor"}, headers={"x-maatik-user": "moti"}).status_code == 403
+    assert client.post(f"/v1/manuscripts/{slug}/pages/1/doubt", headers={"x-maatik-user": "moti"}).status_code == 403
+    r = client.delete(f"/v1/manuscripts/{slug}/pages/1", headers={"x-maatik-user": "owner"})
+    assert r.status_code == 200, r.text
+    assert client.get(f"/v1/manuscripts/{slug}/pages/1").status_code == 404
+    r = client.post(f"/v1/manuscripts/{slug}/pages/1/restore", headers={"x-maatik-user": "owner"})
+    assert r.status_code == 200, r.text
+    assert client.get(f"/v1/manuscripts/{slug}/pages/1").json()["lines"][0]["text"] == "שלום עליכם"
+
+
+def test_backup_needs_engine_token_only(client):
+    _seed(client)
+    assert client.get("/v1/backup/parts", headers={"x-maatik-user": "owner"}).status_code == 403
+    parts = client.get("/v1/backup/parts").json()["parts"]
+    assert {p["name"] for p in parts} >= {"system"}
