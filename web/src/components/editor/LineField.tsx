@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import type { Line } from "@/lib/types";
 import { REGION_LABEL } from "@/lib/types";
 import { DoubtContext, fieldMarkClass, wordMarks } from "../doubt";
+import { markedRuns } from "@/lib/textmarks";
 
 export function LineField({ line, index, fieldRef, size, onText, onSize, legend = true, reading = false }: {
   line: Line; index: number; fieldRef: React.RefObject<HTMLTextAreaElement | null>; size: number;
@@ -36,6 +37,9 @@ export function LineField({ line, index, fieldRef, size, onText, onSize, legend 
     at = m.end;
   });
   shown.push(line.text.slice(at) + "​");
+  // Erased words and holes: their own layer under the doubt marks (the two can fall on one word).
+  const runs = line.marks?.length ? markedRuns(line.text, line.marks) : [];
+  const kinds = new Set(runs.flatMap((r) => (r.mark ? [r.mark.kind] : [])));
   return (
     <div className="grid gap-1">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -55,11 +59,25 @@ export function LineField({ line, index, fieldRef, size, onText, onSize, legend 
         )}
       </div>
       <div className="relative bg-surface focus-within:bg-white">
+        {runs.length > 0 && (
+          <div aria-hidden="true" className="field field-wrap pointer-events-none absolute inset-0 !border-b-transparent !bg-transparent text-transparent" style={font}>
+            {runs.map((r, i) => !r.mark ? r.text
+              : <span key={i} className={`tmark tmark-${r.mark.kind}${r.mark.start === r.mark.end ? " tmark-point" : ""}`}>{r.text}</span>)}
+            {"​"}
+          </div>
+        )}
         <div aria-hidden="true" className="field field-wrap pointer-events-none absolute inset-0 !border-b-transparent !bg-transparent text-transparent" style={font}>{shown}</div>
         <textarea id="line-field" ref={fieldRef} className="field field-wrap relative !bg-transparent" dir="rtl" lang="he" autoComplete="off"
                   spellCheck={false} rows={1} style={font}
                   value={line.text} onChange={(e) => onText(e.target.value.replace(/\s*[\r\n]+\s*/g, " "))} />
       </div>
+      {kinds.size > 0 && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[13px] text-muted">
+          {kinds.has("erased") && <span className="inline-flex items-center gap-1.5"><span className="tmark-key tmark-erased" aria-hidden="true" />מחיקה של הכותב</span>}
+          {kinds.has("hole") && <span className="inline-flex items-center gap-1.5"><span className="tmark-key tmark-hole" aria-hidden="true" />חור בנייר</span>}
+          <span>סימון שוב באותו מקום מוריד אותו</span>
+        </div>
+      )}
       {legend && marks.length > 0 && (
         <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[13px] text-muted" aria-hidden="true">
           {marks.some((m) => m.level === "high") && <span className="inline-flex items-center gap-1.5"><span className="doubt-high font-text text-[15px]">מילה</span>כנראה שגוי</span>}

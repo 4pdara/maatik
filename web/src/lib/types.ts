@@ -10,6 +10,12 @@ export interface Word {
   doubtful: boolean;
 }
 
+/** What the proofreader marked inside a line's text (engine/maatik_engine/textmarks.py): a word
+ *  the writer erased or struck out, or a hole in the paper. [start, end) of `text`; start == end
+ *  where nothing could be read. `t` is the marked text, `box` its place on the scan if known. */
+export type TextMarkKind = "erased" | "hole";
+export interface TextMark { kind: TextMarkKind; start: number; end: number; t: string; box?: [number, number, number, number] }
+
 export interface Line {
   id: string;
   order: number;
@@ -39,6 +45,8 @@ export interface Line {
   column?: "R" | "L" | "full";
   /** Corrections made by the AI review (or taken from it by the owner), with the words they replaced. */
   ai_fixes?: { from: string; to: string; kind: string; at: string; by: string }[];
+  /** Erased words and holes marked in the text (16.12.2026). */
+  marks?: TextMark[];
   /** The split of the transcription gave this line text very far from what the engine read
    *  (another line's text), so it was held back: the line shows what the engine read. */
   unplaced?: boolean;

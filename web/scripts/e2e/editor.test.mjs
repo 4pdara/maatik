@@ -74,6 +74,41 @@ async function run(width, height, label) {
   const approvedAfter = await approvedRows();
   check(approvedAfter === approvedBefore + 1, `${label}: approving a line is saved (approved rows before ${approvedBefore}, after ${approvedAfter})`);
 
+  // 4. Erased words and holes (Moti, 16.12.2026): Alt+5 marks the selected word as erased, the
+  //    mark is saved and is there after a reload; Alt+6 between words marks a hole with nothing
+  //    readable; Alt+5 again on the word takes its mark off.
+  const firstWord = () => field(page).evaluate((el) => {
+    const m = el.value.match(/\S+/);
+    if (!m) return null;
+    el.focus(); el.setSelectionRange(m.index, m.index + m[0].length);
+    return m[0];
+  });
+  const word = await firstWord();
+  if (!word) check(false, `${label}: the line has a word to mark`);
+  else {
+    await page.keyboard.press("Alt+5");
+    await page.waitForTimeout(300);
+    check(await page.locator("div.relative:has(#line-field) .tmark-erased").count() === 1, `${label}: Alt+5 marks the selected word as erased`);
+    await field(page).evaluate((el) => { const i = el.value.indexOf(" "); el.focus(); if (i > 0) el.setSelectionRange(i + 1, i + 1); });
+    await page.keyboard.press("Alt+6");
+    await page.waitForTimeout(300);
+    check(await page.locator(".tmark-hole.tmark-point").count() > 0, `${label}: Alt+6 between words marks a hole`);
+    await saved(page).catch(() => {});
+    await page.waitForTimeout(800);
+    await page.reload({ waitUntil: "networkidle" });
+    await field(page).waitFor({ timeout: 15000 });
+    check(await page.locator(".tmark-erased").count() > 0 && await page.locator(".tmark-hole").count() > 0,
+          `${label}: the erased word and the hole are saved and still there after a reload`);
+    await firstWord();
+    await page.keyboard.press("Alt+5");
+    await page.waitForTimeout(300);
+    check(await page.locator("div.relative:has(#line-field) .tmark-erased").count() === 0,
+          `${label}: Alt+5 again on the word takes the erased mark off`);
+    await field(page).evaluate((el) => { const i = el.value.indexOf(" "); el.focus(); if (i > 0) el.setSelectionRange(i + 1, i + 1); });
+    await page.keyboard.press("Alt+6");
+    await saved(page).catch(() => {});
+  }
+
   check(errors.length === 0, `${label}: no script errors${errors.length ? ": " + errors[0] : ""}`);
   await b.close();
 }

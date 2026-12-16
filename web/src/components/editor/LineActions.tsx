@@ -1,7 +1,7 @@
 "use client";
 
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, BookPlus, CircleHelp, Combine, Crop, ListOrdered, FileText, MoreHorizontal, Plus, Scissors, Tag, Trash2, X, Undo2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, BookPlus, CircleDashed, CircleHelp, Combine, Crop, ListOrdered, FileText, MoreHorizontal, Plus, Scissors, Strikethrough, Tag, Trash2, X, Undo2 } from "lucide-react";
 import type { Line, Region } from "@/lib/types";
 import { REGION_LABEL } from "@/lib/types";
 import { DoubtContext, dictionaryOnly, markClass, markLabel, wordMarks, type AiSuggestion } from "../doubt";
@@ -11,13 +11,15 @@ import { ICON } from "./shared";
 import { ModelReading } from "./LineList";
 import { keep } from "./LineField";
 
-export function LineActions({ line, index, total, onMoveTo, column, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, onAddWord, onAi, aiBusy = false, fixedBar = false, mobileExtra, dense = false, slim = false, words = true }: {
+export function LineActions({ line, index, total, onMoveTo, column, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, onAddWord, onAi, onMarkText, aiBusy = false, fixedBar = false, mobileExtra, dense = false, slim = false, words = true }: {
   line: Line; index: number; total: number;
   /** Move this line to another number on the page (the others keep their order). */
   onMoveTo?: (n: number) => void;
   /** The line's column: set by hand, or found automatically (shown as "auto: …"). */
   column?: { value: "R" | "L" | "full" | null; auto: "R" | "L" | "full"; set: (c: "R" | "L" | "full" | null) => void };
   onApprove: () => void; onUnsure: () => void; onPrev: () => void;
+  /** Mark the selected words (or the place of the cursor) as erased by the writer, or as a hole in the paper. */
+  onMarkText?: (kind: "erased" | "hole") => void;
   onMissing: () => void; onDelete: () => void; onRegion: (r: Region) => void; onUndo: () => void;
   onMergeNext: () => void; onMergePick: () => void; onSplit: () => void; onBox?: () => void; onOrder?: () => void;
   /** Where the transcription starts and ends: is this line marked as either, and the marking. */
@@ -158,6 +160,11 @@ export function LineActions({ line, index, total, onMoveTo, column, onApprove, o
             { label: span.end ? "בטל: התעתוק נגמר בשורה הזו" : "התעתוק נגמר בשורה הזו", icon: <FileText {...ICON} />, onClick: () => span.mark("end", !span.end), hint: "השורות שאחריה לא יקבלו טקסט מהתעתוק" },
           ] : []),
           "sep",
+          ...(onMarkText ? [
+            { label: "סמן מחיקה", icon: <Strikethrough {...ICON} />, onClick: () => onMarkText("erased"), hint: "על המילים המסומנות בשדה, או במקום הסמן (Alt+5)" },
+            { label: "סמן חור בנייר", icon: <CircleDashed {...ICON} />, onClick: () => onMarkText("hole"), hint: "על מה שהושלם, או במקום הסמן כשחסרות אותיות (Alt+6)" },
+            "sep" as const,
+          ] : []),
           { label: "בטל את הפעולה האחרונה", icon: <Undo2 {...ICON} />, onClick: onUndo, hint: "Ctrl+Z" },
           "sep",
           { label: "מחק את השורה", icon: <Trash2 {...ICON} />, onClick: onDelete, danger: true },
@@ -191,6 +198,11 @@ export function LineActions({ line, index, total, onMoveTo, column, onApprove, o
             { label: span.end ? "בטל: התעתוק נגמר בשורה הזו" : "התעתוק נגמר בשורה הזו", icon: <FileText {...ICON} />, onClick: () => span.mark("end", !span.end), hint: "השורות שאחריה לא יקבלו טקסט מהתעתוק" },
           ] : []),
           "sep",
+          ...(onMarkText ? [
+            { label: "סמן מחיקה", icon: <Strikethrough {...ICON} />, onClick: () => onMarkText("erased"), hint: "על המילים המסומנות בשדה, או במקום הסמן (Alt+5)" },
+            { label: "סמן חור בנייר", icon: <CircleDashed {...ICON} />, onClick: () => onMarkText("hole"), hint: "על מה שהושלם, או במקום הסמן כשחסרות אותיות (Alt+6)" },
+            "sep" as const,
+          ] : []),
           { label: "בטל את הפעולה האחרונה", icon: <Undo2 {...ICON} />, onClick: onUndo, hint: "Ctrl+Z" },
           "sep",
           { label: "מחק את השורה", icon: <Trash2 {...ICON} />, onClick: onDelete, danger: true },

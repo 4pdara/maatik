@@ -18,6 +18,15 @@ for (const width of [1440, 390]) {
   const field = page.locator("textarea, [contenteditable=true]").first();
   if (await field.count()) { await field.click(); await page.waitForTimeout(800);
     await page.screenshot({ path: `${out}/editor-line-${width}.png`, fullPage: true }); }
+  // An erased word and a hole in the paper, marked in the field (Alt+5 / Alt+6).
+  if (await field.count()) {
+    await field.evaluate((el) => { const m = el.value.match(/\S+/); el.focus(); if (m) el.setSelectionRange(m.index, m.index + m[0].length); });
+    await page.keyboard.press("Alt+5"); await page.waitForTimeout(300);
+    await field.evaluate((el) => { const i = el.value.lastIndexOf(" "); el.focus(); if (i > 0) el.setSelectionRange(i, i); });
+    await page.keyboard.press("Alt+6"); await page.waitForTimeout(1500);
+    await page.screenshot({ path: `${out}/editor-marks-${width}.png`, fullPage: true });
+    log.push(`${width} marks: erased ${await page.locator(".tmark-erased").count()}, hole ${await page.locator(".tmark-hole").count()}`);
+  }
   const name = "בדיקת AI לעמוד: טבלת תיקונים";
   let opened = false;
   for (const b of await page.getByRole("button", { name: /בדיקת AI\s*לעמוד/ }).all()) {

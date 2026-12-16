@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CheckCheck, ChevronDown, ClipboardPaste, ListOrdered, Eye, SkipBack } from "lucide-react";
 import type { Line, PageSummary } from "@/lib/types";
+import { markedRuns, markTitle } from "@/lib/textmarks";
 import { ICON, VIEW_LABEL, type SaveState, type ScanFilter } from "./shared";
 
 export function SaveBadge({ state, onRetry }: { state: SaveState; onRetry: () => void }) {
@@ -120,7 +121,10 @@ export function PageText({ lines, activeId, onPick }: { lines: Line[]; activeId:
             <span data-pl={l.id} role="button" tabIndex={-1} onClick={() => onPick(l.id)}
                   className={`cursor-pointer rounded-[2px] px-0.5 hover:underline hover:decoration-line-strong ${on ? "bg-accent-tint text-ink outline outline-1 outline-accent" : l.status === "approved" ? "text-ink" : "text-muted"}`}>
               <sup className="num me-0.5 font-ui text-[11px] text-muted">{i + 1}</sup>
-              {l.text || <span className="font-ui text-[14px]">(שורה ריקה)</span>}
+              {!l.text ? <span className="font-ui text-[14px]">(שורה ריקה)</span>
+                : !l.marks?.length ? l.text
+                : markedRuns(l.text, l.marks).map((r, j) => !r.mark ? r.text
+                  : <span key={j} className={`tmark-text tmark-${r.mark.kind}${r.mark.start === r.mark.end ? " tmark-point" : ""}`} title={markTitle(r.mark)}>{r.text}</span>)}
             </span>{" "}
           </span>
         );

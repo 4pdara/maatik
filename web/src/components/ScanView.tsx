@@ -1,5 +1,6 @@
 "use client";
 
+import { markTitle } from "@/lib/textmarks";
 import { useContext, useEffect, useRef, useState } from "react";
 import type { Line, Point } from "@/lib/types";
 import { lineBox } from "@/lib/geometry";
@@ -181,6 +182,13 @@ export function ScanView({
             <line key={i} className={w.level === "ai" ? "wbox-ai" : w.level === "high" ? "wbox-high" : "wbox"} x1={w.box![0]} x2={w.box![0] + w.box![2]}
                   y1={w.box![1] + w.box![3] + 6 * k} y2={w.box![1] + w.box![3] + 6 * k} />
           ))}
+          {lines.flatMap((l) => (l.marks ?? []).filter((m) => m.box).map((m, j) => (
+            // Erased words and holes the editor marked: a frame around the place on the scan.
+            <rect key={`${l.id}-t${j}`} className={`tbox-${m.kind}`} x={m.box![0] - 3 * k} y={m.box![1] - 3 * k}
+                  width={m.box![2] + 6 * k} height={m.box![3] + 6 * k} rx={2 * k}>
+              <title>{markTitle(m)}</title>
+            </rect>
+          )))}
           {showOrder && ord.inScan.map(({ id, x, y, n }) => (
             <text key={id} className="ord" x={x} y={y} style={{ fontSize: ordFs, strokeWidth: ordFs / 3.5 }}>{n}</text>
           ))}

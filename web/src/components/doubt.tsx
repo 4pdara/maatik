@@ -3,6 +3,7 @@
 import { createContext, useContext } from "react";
 import type { Line, Page, Word } from "@/lib/types";
 import { UNSURE_BELOW } from "@/lib/types";
+import { cleanMarks, markTitle } from "@/lib/textmarks";
 
 export type Level = "high" | "check" | "ai";
 /** A correction the AI review of the page offers on a line (engine/maatik_engine/review.py),
@@ -157,15 +158,24 @@ export function MarkedText({ line }: { line: Line }) {
   const doubt = useContext(DoubtContext);
   const marks = wordMarks(line, doubt);
   if (!line.text) return <span className="text-muted">(שורה ריקה)</span>;
-  if (!marks.length) return <>{line.text}</>;
+  const tm = cleanMarks(line.text, line.marks) ?? [];
+  if (!marks.length && !tm.length) return <>{line.text}</>;
+  // Cut the text at the ends of every mark of both kinds (doubt, and erased words / holes).
+  const cuts = new Set<number>([0, line.text.length]);
+  for (const m of [...marks, ...tm]) { cuts.add(m.start); cuts.add(m.end); }
+  const at = [...cuts].sort((a, b) => a - b);
   const out: React.ReactNode[] = [];
-  let at = 0;
-  marks.forEach((m, i) => {
-    if (m.start > at) out.push(<span key={`t${i}`}>{line.text.slice(at, m.start)}</span>);
-    out.push(<span key={`m${i}`} className={markClass(m.level)}
-                   title={m.ai ? `בדיקת AI: ${m.ai.to}` : markLabel(m)}>{m.text}</span>);
-    at = m.end;
-  });
-  if (at < line.text.length) out.push(<span key="end">{line.text.slice(at)}</span>);
+  for (let i = 0; i < at.length; i++) {
+    for (const p of tm) if (p.start === p.end && p.start === at[i])
+      out.push(<span key={`p${i}${p.kind}`} className={`tmark-text tmark-${p.kind} tmark-point`} title={markTitle(p)} role="img" aria-label={markTitle(p)} />);
+    if (i === at.length - 1) break;
+    const a = at[i], b = at[i + 1], text = line.text.slice(a, b);
+    const d = marks.find((m) => m.start <= a && b <= m.end);
+    const t = tm.find((m) => m.start < m.end && m.start <= a && b <= m.end);
+    let node: React.ReactNode = text;
+    if (d) node = <span className={markClass(d.level)} title={d.ai ? `בדיקת AI: ${d.ai.to}` : markLabel(d)}>{node}</span>;
+    if (t) node = <span className={`tmark-text tmark-${t.kind}`} title={markTitle(t)}>{node}</span>;
+    out.push(<span key={`s${i}`}>{node}</span>);
+  }
   return <>{out}</>;
 }

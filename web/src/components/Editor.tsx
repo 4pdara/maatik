@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ListChecks, ScanLine, ScanSearch, Sparkles, Check, CheckCheck, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, Download, Eye, FileText, Keyboard, Plus, Scissors, Search, SkipBack, Trash2, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
+import { ListChecks, ScanLine, ScanSearch, Sparkles, Check, CheckCheck, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, CircleDashed, Download, Eye, FileText, Keyboard, Plus, Scissors, Search, SkipBack, Strikethrough, Trash2, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { PAGE_OFF_LINES, PAGE_OFF_SHARE, suspectPlacement } from "@/lib/placement";
 import { addToDictionary, cutAndReadLines, decideReview, EngineError, exportUrl, getPage, getReview, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, recognizePage, rereadLineBox, savePage, waitForJob, type AssistantAction, type Review } from "@/lib/api";
 import { hasTwoColumns, gutterX, isTwoColumns, pagesOfScan, addArea, clampPoint, columnGaps, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { alignScanToRow, useScrollSync } from "@/lib/scroll-sync";
-import type { Line, Manuscript, Page, PageSummary, Point, Region } from "@/lib/types";
-import { DoubtContext, dictionaryOnly, firstDoubtSpan, formOf, wordMarks, type AiSuggestion, type DoubtMap } from "./doubt";
+import type { Line, Manuscript, Page, PageSummary, Point, Region, TextMarkKind } from "@/lib/types";
+import { carryMarks, joinMarks, pieceMarks, toggleMark, TEXT_MARK_LABEL } from "@/lib/textmarks";
+import { DoubtContext, dictionaryOnly, firstDoubtSpan, formOf, spanBox, wordMarks, type AiSuggestion, type DoubtMap } from "./doubt";
 import { ScanView, boxOf, quadFrom, quadOf, type Quad } from "./ScanView";
 import { StripScan, useLoadedImage } from "./StripView";
 import { ToolBelt, ToolStrip, useBars, useToolbox, type Tool, type ToolGroup } from "./Toolbox";
@@ -307,7 +308,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       history.current.push(p.lines);
       if (history.current.length > 100) history.current.shift();
     }
-    const next = { ...p, lines: sortLines(lines) };
+    // Erased words and holes move with the text when it changes (typing, a replace, a reading).
+    const next = { ...p, lines: sortLines(carryMarks(p.lines, lines)) };
     pageRef.current = next;
     setPage(next);
     dirty.current = true;
@@ -471,6 +473,48 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     if (idx < lines.length - 1) go(idx + 1);
     toast.show("השורה נשארה לא מאושרת, ולא תיכנס לאימון.");
   }
+  /** Mark an erased word or a hole in the paper (Moti, 16.12.2026), on the selected text; with
+   *  no selection, on the word the cursor is inside, or, between words, at that place (letters
+   *  that could not be read). The same again on a marked place takes the mark off. */
+  function markText(kind: TextMarkKind) {
+    if (!active) return;
+    const el = field.current;
+    const t = active.text;
+    let s = el ? el.selectionStart : t.length, e = el ? el.selectionEnd : s;
+    if (s === e) {
+      const letter = (i: number) => i >= 0 && i < t.length && !/\s/.test(t[i]);
+      if (letter(s - 1) && letter(s)) {
+        while (letter(s - 1)) s--;
+        while (letter(e)) e++;
+      }
+    }
+    let box = s < e ? spanBox(active, s, e) : null;
+    if (s === e) {
+      // Between the word before and the word after, on the scan (Hebrew: the earlier word is to the right).
+      const before = [...t.slice(0, s).matchAll(/\S+/g)].pop();
+      const after = t.slice(s).match(/\S+/);
+      const a = before?.index !== undefined ? spanBox(active, before.index, before.index + before[0].length) : null;
+      const b = after?.index !== undefined ? spanBox(active, s + after.index, s + after.index + after[0].length) : null;
+      if (a && b && b[0] + b[2] < a[0]) {
+        const y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1] + a[3], b[1] + b[3]);
+        box = [b[0] + b[2], y0, a[0] - (b[0] + b[2]), y1 - y0];
+      }
+    }
+    const { marks, added } = toggleMark(active, kind, s, e, box ?? undefined);
+    update(active.id, { marks });
+    const m = added ? marks?.find((x) => x.kind === kind && x.start <= Math.max(s, e) && x.end >= Math.min(s, e)) : null;
+    requestAnimationFrame(() => {
+      el?.focus({ preventScroll: true });
+      if (m) el?.setSelectionRange(m.end, m.end);
+    });
+    const key = kind === "erased" ? "Alt+5" : "Alt+6";
+    if (!added) { toast.show(`הסימון "${TEXT_MARK_LABEL[kind]}" הוסר. ${key} באותו מקום מחזיר אותו.`); return; }
+    const what = kind === "erased"
+      ? (m?.t ? `המילים "${m.t}" סומנו כמחוקות` : "סומן מקום של מחיקה שאי אפשר לקרוא")
+      : (m?.t ? `"${m.t}" סומן כחור בנייר (מה שהשלמת)` : "סומן חור בנייר במקום הזה");
+    const train = kind === "hole" || !m?.t ? " השורה לא תיכנס לאימון." : "";
+    toast.show(`${what}.${train} ${key} שוב באותו מקום מוריד את הסימון.`);
+  }
   function remove() {
     if (!active) return;
     const next = lines[idx + 1] ?? lines[idx - 1] ?? null;
@@ -582,6 +626,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       words: pieces.flatMap((p) => p.words), engine_text: pieces.map((p) => p.engine_text).filter(Boolean).join(" "),
       llm: null, source: pieces.every((p) => p.source === "engine") ? "engine" : "manual",
       status: "pending", model_version: pieces[0].model_version, derived_from: pieces.map((p) => p.id),
+      marks: joinMarks(pieces),
     };
   }
   function mergeWith(otherId: string) {
@@ -626,6 +671,9 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       model_version: active.model_version, derived_from: [active.id],
     });
     const right = piece(geo.right, rightText, active.order), left = piece(geo.left, leftText, active.order + 0.5);
+    // Erased words and holes go with the piece they are in.
+    right.marks = pieceMarks(active.text, active.marks, rightText);
+    left.marks = pieceMarks(active.text, active.marks, leftText, Math.max(0, active.text.indexOf(rightText.trim()) + rightText.trim().length));
     const next = placedByColumns(lines, [...lines.filter((l) => l.id !== active.id), right, left], [left.id]);
     change(next);
     setActiveId(right.id);
@@ -739,8 +787,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       const [rt, lt] = splitText(l, X);
       const base = { region: l.region, words: [], engine_text: "", llm: null, source: l.source, status: "pending" as const,
         model_version: l.model_version, derived_from: [l.id] };
-      const r = { ...base, id: newLineId(), order: l.order, baseline: geo.right.baseline, boundary: geo.right.boundary, text: rt };
-      const lf = { ...base, id: newLineId(), order: l.order + 0.5, baseline: geo.left.baseline, boundary: geo.left.boundary, text: lt };
+      const r = { ...base, id: newLineId(), order: l.order, baseline: geo.right.baseline, boundary: geo.right.boundary, text: rt,
+        marks: pieceMarks(l.text, l.marks, rt) };
+      const lf = { ...base, id: newLineId(), order: l.order + 0.5, baseline: geo.left.baseline, boundary: geo.left.boundary, text: lt,
+        marks: pieceMarks(l.text, l.marks, lt, Math.max(0, l.text.indexOf(rt.trim()) + rt.trim().length)) };
       out.push(r, lf);
       const untouched = l.status !== "approved" && l.text === l.engine_text;
       pieces.push({ id: r.id, fill: untouched }, { id: lf.id, fill: untouched });
@@ -1006,6 +1056,8 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     if (e.altKey && e.code === "Digit2") { e.preventDefault(); leaveUnsure(); return; }
     if (e.altKey && e.code === "Digit3") { e.preventDefault(); nextDoubt(); return; }
     if (e.altKey && e.code === "Digit4") { e.preventDefault(); addWordAtCursor(); return; }
+    if (e.altKey && e.code === "Digit5") { e.preventDefault(); markText("erased"); return; }
+    if (e.altKey && e.code === "Digit6") { e.preventDefault(); markText("hole"); return; }
     if (e.altKey && e.code === "KeyF") { e.preventDefault(); openSearch(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey && !inField) { e.preventDefault(); undo(); return; }
     if (e.key === "Enter" && inField && !e.isComposing) { e.preventDefault(); approve(); }
@@ -1186,6 +1238,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     line: active!, index: idx, total: lines.length, onMoveTo: (n: number) => active && moveLineTo(active.id, n),
     column: active ? { value: active.column ?? null, auto: (autoColumns ? kinds.get(active.id) : "full") ?? "full", set: (c: "R" | "L" | "full" | null) => setLineColumn(active.id, c) } : undefined,
     onApprove: approve, onUnsure: leaveUnsure, onPrev: () => go(idx - 1), onMissing: startDrawing, onDelete: remove,
+    onMarkText: markText,
     onRegion: setRegion, onUndo: undo, onMergeNext: mergeNext, onMergePick: () => startTool("merge"),
     span: active ? {
       start: spanMarks.start?.page === pageNo && spanMarks.start?.line === active.id,
@@ -1267,6 +1320,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         hint: "המנוע חתך את השורה קצר או ארוך מדי: מזיזים את הקצוות, והמנוע קורא אותה מחדש." },
       { id: "unsure", label: "קריאה מסופקת", icon: <CircleHelp {...T} />, onClick: leaveUnsure,
         hint: "השורה קשה לקריאה: נשארת לא מאושרת, לא נכנסת לאימון, ועוברים הלאה (Alt+2)." },
+      { id: "erased", label: "סמן מחיקה", icon: <Strikethrough {...T} />, onClick: () => markText("erased"),
+        hint: "מילה שהכותב מחק או קשקש עליה: מסמנים אותה בשדה (או שמים את הסמן בתוכה), ולוחצים. בין מילים: מחיקה שאי אפשר לקרוא (Alt+5)." },
+      { id: "hole", label: "סמן חור", icon: <CircleDashed {...T} />, onClick: () => markText("hole"),
+        hint: "חור או קרע בנייר: מסמנים את מה שהושלם שם, או שמים את הסמן במקום שבו חסרות אותיות, ולוחצים (Alt+6)." },
       { id: "delete", label: "מחק שורה", icon: <Trash2 {...T} />, onClick: remove, danger: true,
         hint: "שורה שאינה שורה (כתם, קישוט). Ctrl+Z מחזיר אותה." },
     ] : [
