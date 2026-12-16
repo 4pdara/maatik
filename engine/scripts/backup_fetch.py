@@ -4,9 +4,14 @@ engine token (as engine_client.py). Nothing on the engine changes.
 
     python engine/scripts/backup_fetch.py <out-dir> [last-manifest.json]
 
-Writes each changed part as <out-dir>/<name>.tar, and <out-dir>/manifest.json: every part with its
-stamp, size and file count (unchanged parts keep the Drive file id they had in the last manifest).
-Prints one line per part to upload: name, size and the file's sha256 (for the upload tool).
+Each changed part (data and models, no scans: see maatik_engine/backup.py) comes as a gzip tar and
+is cut into pieces of at most 6 MB, <out-dir>/<name>.tar.gz.001, .002, ... (the Drive connector
+takes about 7 MB a file). <out-dir>/manifest.json lists every part with its stamp and pieces;
+unchanged parts keep the Drive file ids they had in the last manifest, and a changed part keeps
+its old ids under "old_drive_ids" so the uploader can move them to the trash.
+Prints one line per piece to upload: file name, size and "sha256:<hex>:<path>" (for the upload tool).
+
+Restore a part: cat <name>.tar.gz.* > <name>.tar.gz && tar xzf <name>.tar.gz  (in the volume's root).
 """
 
 import hashlib
@@ -18,6 +23,22 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from engine_client import session  # noqa: E402
+
+PIECE = 6 * 1024 * 1024
+
+
+def cut(path: Path) -> list[dict]:
+    """Cut path into pieces of PIECE bytes next to it, and delete it."""
+    out = []
+    with path.open("rb") as f:
+        i = 1
+        while data := f.read(PIECE):
+            piece = path.with_name(f"{path.name}.{i:03d}")
+            piece.write_bytes(data)
+            out.append({"file": piece.name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+            i += 1
+    path.unlink()
+    return out
 
 
 def main() -> None:
@@ -31,36 +52,36 @@ def main() -> None:
     for p in parts:
         prev = last["parts"].get(p["name"], {})
         entry = dict(p, title=names.get(p["name"], "") if p["name"] != "system" else "מערכת")
-        if prev.get("stamp") == p["stamp"] and prev.get("drive_id"):
-            entry["drive_id"] = prev["drive_id"]
+        if prev.get("stamp") == p["stamp"] and prev.get("drive_ids"):
+            entry["pieces"], entry["drive_ids"] = prev["pieces"], prev["drive_ids"]
             manifest["parts"][p["name"]] = entry
             continue
-        path = out / f"{p['name']}.tar"
+        path = out / f"{p['name']}.tar.gz"
         for attempt in range(4):
             try:
                 with s.get(f"{base}/v1/backup/part/{p['name']}", timeout=1800, stream=True) as r:
                     r.raise_for_status()
-                    h = hashlib.sha256()
                     with path.open("wb") as f:
                         for chunk in r.iter_content(1 << 20):
                             f.write(chunk)
-                            h.update(chunk)
                 break
             except Exception as e:  # noqa: BLE001
                 print("retry", p["name"], str(e)[:120], file=sys.stderr)
                 time.sleep(10 * (attempt + 1))
         else:
             raise SystemExit(f"could not download {p['name']}")
-        entry["sha256"] = h.hexdigest()
         entry["tar_bytes"] = path.stat().st_size
+        entry["pieces"] = cut(path)
         entry["upload"] = True
-        if prev.get("drive_id"):
-            entry["old_drive_id"] = prev["drive_id"]
+        if prev.get("drive_ids"):
+            entry["old_drive_ids"] = prev["drive_ids"]
         manifest["parts"][p["name"]] = entry
-        print(f"UPLOAD {p['name']} {path.stat().st_size} sha256:{entry['sha256']}:{path}", flush=True)
+        for c in entry["pieces"]:
+            print(f"UPLOAD {c['file']} {c['bytes']} sha256:{c['sha256']}:{out / c['file']}", flush=True)
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
     todo = [p for p in manifest["parts"].values() if p.get("upload")]
-    print(f"parts {len(parts)}, to upload {len(todo)}, {sum(p['tar_bytes'] for p in todo) / 1e6:.0f} MB")
+    print(f"parts {len(parts)}, to upload {len(todo)} ({sum(len(p['pieces']) for p in todo)} pieces), "
+          f"{sum(p['tar_bytes'] for p in todo) / 1e6:.0f} MB")
 
 
 if __name__ == "__main__":

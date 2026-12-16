@@ -3154,12 +3154,12 @@ def api():
         if not re.fullmatch(r"system|[a-z0-9][a-z0-9-]{0,63}", name):
             raise HTTPException(status_code=400, detail="bad part")
         fresh()
-        tmp = Path(tempfile.mkdtemp()) / f"{name}.tar"
+        tmp = Path(tempfile.mkdtemp()) / f"{name}.tar.gz"
         try:
             backup.write_tar(DATA, name, tmp)
         except ValueError:
             raise HTTPException(status_code=404, detail="no such part")
-        return FileResponse(tmp, media_type="application/x-tar", filename=f"{name}.tar",
+        return FileResponse(tmp, media_type="application/gzip", filename=f"{name}.tar.gz",
                             background=BackgroundTask(lambda: shutil.rmtree(tmp.parent, ignore_errors=True)))
 
     @web.post("/v1/storage/delete-leftover-checkpoints")
