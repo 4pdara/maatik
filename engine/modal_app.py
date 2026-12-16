@@ -180,6 +180,84 @@ def _user_words() -> dict[str, dict]:
     return {w["w"]: w for w in (_read_json(USER_WORDS, {}) or {}).get("words", [])}
 
 
+def _approved_path() -> Path:
+    return USER_WORDS.with_name("approved-words.json")
+
+
+# Which words of approved lines go into the dictionary by themselves (approved_words.py): those the
+# lexicons (Sefaria and the extra sources) have at most max_count times, and only for the pages of
+# their own manuscript (scope "manuscript") or for every manuscript ("all").
+APPROVED_RULE = {"max_count": 49, "scope": "manuscript"}
+
+
+def _counts_db() -> Path:
+    return LEXICON.with_name("counts.sqlite")
+
+
+def _approved_filter(forms) -> list[str]:
+    """The forms that go into the dictionary by APPROVED_RULE. None go in until the counts file
+    (build_lexicon_counts) exists: without it a common word could hide real misreadings."""
+    from maatik_engine import approved_words as aw
+
+    forms = sorted(set(forms))
+    if not forms or not _counts_db().exists():
+        return []
+    c = aw.lexicon_counts(_counts_db(), forms)
+    return [f for f in forms if c[f] <= APPROVED_RULE["max_count"]]
+
+
+def _approved_rebuild() -> dict:
+    """The index of approved words, made again from every page (file reads only, no model).
+    Keeps the words the person took out."""
+    from maatik_engine import approved_words as aw
+
+    old = _read_json(_approved_path(), None) or aw.empty()
+    index = {**aw.empty(), "removed": old.get("removed", {})}
+    found = {(d.parent.name, int(f.stem)): aw.page_forms(_read_json(f))
+             for d in sorted((DATA / "manuscripts").glob("*/pages"))
+             for f in sorted(d.glob("[0-9][0-9][0-9][0-9].json"))}
+    keep = set(_approved_filter(f for fs in found.values() for f in fs))
+    for (slug, page), fs in found.items():
+        index = aw.set_page(index, slug, page, [f for f in fs if f in keep])
+    index["built_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    _approved_path().parent.mkdir(parents=True, exist_ok=True)
+    _write_json(_approved_path(), index)
+    return index
+
+
+def _approved_index() -> dict:
+    """The index of approved words; made from all pages the first time it is needed."""
+    index = _read_json(_approved_path(), None)
+    return index if index is not None else _approved_rebuild()
+
+
+def _approved_refresh(slug: str, page: int | None = None) -> None:
+    """After a page was saved, deleted or restored: its entry made again from the page as it is
+    now (a whole manuscript's entries dropped when page is None and the manuscript is gone).
+    The caller commits the volume."""
+    from maatik_engine import approved_words as aw
+
+    index = _read_json(_approved_path(), None)
+    if index is None:
+        _approved_rebuild()
+        return
+    if page is None:
+        index = aw.drop_manuscript(index, slug)
+    else:
+        index = aw.set_page(index, slug, page,
+                            _approved_filter(aw.page_forms(_read_json(_page_dir(slug) / f"{page:04d}.json"))))
+    _write_json(_approved_path(), index)
+
+
+def _dictionary_words(slug: str) -> set[str]:
+    """Every word the editor does not mark on a page of this manuscript: added by hand, or in an
+    approved line (of this manuscript, or of any, by APPROVED_RULE)."""
+    from maatik_engine import approved_words as aw
+
+    scope = slug if APPROVED_RULE["scope"] == "manuscript" else None
+    return set(_user_words()) | aw.known(_approved_index(), scope)
+
+
 def _extra_lexicons() -> list[dict[str, int]]:
     from maatik_engine import doubt
 
@@ -663,6 +741,35 @@ def feasibility_c(model: str, n_lines: int = 60, epochs: int = 2) -> dict:
         seconds = round(time.monotonic() - t0, 2)
         record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds))
         _log_run("", record, path=DATA / "feasibility" / "runs.jsonl")
+        volume.commit()
+    return record
+
+
+@app.function(volumes={DATA.as_posix(): volume}, cpu=2.0, memory=8192, timeout=1800)
+def build_lexicon_counts(started_by: str | None = None) -> dict:
+    """The summed counts of the lexicons (Sefaria and the extra sources) in an SQLite file, for the
+    API to look words up without loading the lexicons (approved_words.py); then the index of
+    approved words made again with them. Run after the lexicons change. CPU only, a few cents."""
+    from maatik_engine import approved_words as aw
+    from maatik_engine import doubt
+
+    t0 = time.monotonic()
+    volume.reload()
+    record = {"kind": "build_lexicon_counts", "started_at": datetime.now(timezone.utc).isoformat(),
+              "started_by": started_by, "worker": {"cpu": 2.0, "memory_mib": 8192}}
+    try:
+        forms = aw.build_count_db(_counts_db(), [doubt.load_lexicon(LEXICON), *_extra_lexicons()])
+        volume.commit()
+        index = _approved_rebuild()
+        record.update(status="ok", forms=forms, approved_pages=len(index["pages"]),
+                      approved_words=len(aw.known(index)))
+    except Exception as e:  # noqa: BLE001
+        record.update(status="failed", error=str(e)[:2000])
+        raise
+    finally:
+        seconds = round(time.monotonic() - t0, 2)
+        record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds, 2.0, 8192))
+        _log_run("", record, path=DATA / "lexicon" / "runs.jsonl")
         volume.commit()
     return record
 
@@ -2239,7 +2346,18 @@ def api():
             if m:
                 sources[n] = {k: m.get(k) for k in ("forms", "tokens", "built_at", "licence", "versions_used", "files", "pages")
                               if m.get(k) is not None}
-        return {"words": words, "sources": sources}
+        # The words of approved lines (approved_words.py): each with the number of pages it is
+        # approved on, and the words the person took out.
+        from maatik_engine import approved_words as aw
+
+        index = _approved_index()
+        c = aw.counts(index)
+        approved = {"words": [{"w": w, "pages": n} for w, n in sorted(c.items(), key=lambda x: (-x[1], x[0]))],
+                    "removed": sorted(({"w": w, **v} for w, v in index.get("removed", {}).items()),
+                                      key=lambda x: x.get("at", ""), reverse=True),
+                    "built_at": index.get("built_at"), "rule": APPROVED_RULE,
+                    "counts_ready": _counts_db().exists()}
+        return {"words": words, "sources": sources, "approved": approved}
 
     @web.post("/v1/dictionary")
     async def add_to_dictionary(request: Request):
@@ -2254,6 +2372,13 @@ def api():
         if not f:
             raise HTTPException(status_code=422, detail="אפשר להוסיף למילון רק מילה עברית אחת")
         fresh(0)
+        # A word of approved lines that was taken out comes back with it.
+        from maatik_engine import approved_words as aw
+
+        index = _approved_index()
+        if f in index.get("removed", {}):
+            _write_json(_approved_path(), aw.unremove(index, f))
+            volume.commit()
         words = _user_words()
         if f not in words:
             words[f] = {"w": f, "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "by": name,
@@ -2276,11 +2401,33 @@ def api():
         f = doubt.valid_user_word(str(body.get("word", ""))) or str(body.get("word", ""))
         fresh(0)
         words = _user_words()
-        if words.pop(f, None) is not None:
+        changed = words.pop(f, None) is not None
+        if changed:
             _write_json(USER_WORDS, {"words": list(words.values())})
+        # A word of approved lines stays out until it is added by hand again.
+        from maatik_engine import approved_words as aw
+
+        index = _approved_index()
+        if f in aw.known(index):
+            _write_json(_approved_path(), aw.remove(index, f, datetime.now(timezone.utc).isoformat(timespec="seconds"), name))
+            changed = True
+        if changed:
             log(request, "dictionary_remove", word=f)
             volume.commit()
         return {"word": f, "count": len(words)}
+
+    @web.post("/v1/dictionary/approved/rebuild")
+    def rebuild_approved_words(request: Request):
+        """Make the index of approved words again from every page (file reads only, no model).
+        Keeps the words the person took out."""
+        from maatik_engine import approved_words as aw
+
+        fresh(0)
+        require_user(request, load_users())
+        index = _approved_rebuild()
+        log(request, "dictionary_approved_rebuild")
+        volume.commit()
+        return {"pages": len(index["pages"]), "words": len(aw.known(index)), "built_at": index["built_at"]}
 
     @web.get("/v1/manuscripts/{slug}/error-report")
     def get_error_report(slug: str):
@@ -2454,6 +2601,7 @@ def api():
         except FileNotFoundError:
             raise HTTPException(status_code=404, detail="אין עמוד כזה")
         log(request, "page_delete", slug=slug, page=page)
+        _approved_refresh(slug, page)
         volume.commit()
         return entry
 
@@ -2471,6 +2619,7 @@ def api():
         except FileExistsError:
             raise HTTPException(status_code=409, detail="כבר יש עמוד במספר הזה, ולכן לא שוחזר")
         log(request, "page_restore", slug=slug, page=page)
+        _approved_refresh(slug, page)
         volume.commit()
         return entry
 
@@ -2564,6 +2713,7 @@ def api():
                 missing.append(n)
         for e in done:
             log(request, "page_delete", slug=slug, page=e["page"])
+            _approved_refresh(slug, e["page"])
         volume.commit()
         return {"deleted": [e["page"] for e in done], "missing": missing}
 
@@ -2590,6 +2740,7 @@ def api():
         except PermissionError as e:
             raise HTTPException(status_code=409, detail=str(e))
         log(request, "manuscript_delete", slug=slug, pages=rec["pages"], bytes=rec["bytes"])
+        _approved_refresh(slug)
         volume.commit()
         return {"deleted": slug, "pages": rec["pages"], "mb": round(rec["bytes"] / 1e6, 1)}
 
@@ -2630,10 +2781,11 @@ def api():
             by_id = {l["id"]: l for l in pg["lines"]}
             pg["doubt"] = {lid: v["marks"] for lid, v in d["lines"].items()
                            if lid in by_id and by_id[lid].get("engine_text", "") == v["engine_text"]}
-        # The page's words that are in the dictionary: the editor does not mark them.
+        # The page's words that are in the dictionary (added by hand, or in an approved line of
+        # any page): the editor does not mark them.
         from maatik_engine import doubt as _doubt
 
-        pg["known_words"] = _doubt.known_forms(pg, set(_user_words()))
+        pg["known_words"] = _doubt.known_forms(pg, _dictionary_words(slug))
         # Erased words and holes: back in place if the text changed elsewhere (review, assistant).
         from maatik_engine import textmarks
 
@@ -2743,8 +2895,18 @@ def api():
         if checked:
             body["layout_checked"] = checked
         _write_json(path, body)
+        # The words of the page's approved lines go into the dictionary (approved_words.py); a
+        # failure there never fails the save, the next save or a rebuild makes it up.
+        known_words = None
+        try:
+            _approved_refresh(slug, page)
+            from maatik_engine import doubt as _doubt
+
+            known_words = _doubt.known_forms(body, _dictionary_words(slug))
+        except Exception as e:  # noqa: BLE001
+            print(json.dumps({"approved_words_failed": type(e).__name__, "slug": slug, "page": page}))
         volume.commit()
-        return {"revision": body["revision"]}
+        return {"revision": body["revision"], **({"known_words": known_words} if known_words is not None else {})}
 
     @web.get("/v1/manuscripts/{slug}/pages/{page}/image")
     def get_image(slug: str, page: int, filter: str = "original"):

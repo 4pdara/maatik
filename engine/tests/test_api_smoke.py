@@ -176,3 +176,49 @@ def test_backup_needs_engine_token_only(client):
     assert client.get("/v1/backup/parts", headers={"x-maatik-user": "owner"}).status_code == 403
     parts = client.get("/v1/backup/parts").json()["parts"]
     assert {p["name"] for p in parts} >= {"system"}
+
+
+
+def test_approved_words_in_dictionary(client):
+    """The rare words of approved lines are not marked any more on the pages of their manuscript
+    (approved_words.py): at once after the save; taken back with the approval; out for good when
+    the person removes one. Common words never go in."""
+    from maatik_engine import approved_words as aw
+
+    owner = {"x-maatik-user": "owner"}
+    slug = _seed(client)
+    # Without the counts file nothing goes in (a common word could hide real misreadings).
+    assert client.get(f"/v1/manuscripts/{slug}/pages/1", headers=owner).json()["known_words"] == []
+    (client.data / "lexicon").mkdir(exist_ok=True)
+    aw.build_count_db(client.data / "lexicon" / "counts.sqlite", [{"שלום": 5000, "ישראל": 50, "עליכם": 3}])
+    assert client.post("/v1/dictionary/approved/rebuild", headers=owner).status_code == 200
+    page = client.get(f"/v1/manuscripts/{slug}/pages/1", headers=owner).json()
+    assert page["known_words"] == ["עליכם"]  # line 0 approved; "שלום" is common
+    page["lines"][1]["status"] = "approved"  # "ועל כל ישראל": ישראל 50 > 49 stays out
+    page["lines"][2]["status"] = "approved"
+    page["lines"][0]["status"] = "pending"
+    r = client.put(f"/v1/manuscripts/{slug}/pages/1", json=page, headers=owner)
+    assert r.status_code == 200, r.text
+    assert r.json()["known_words"] == ["אמן", "ועל", "כל"]
+    d = client.get("/v1/dictionary", headers=owner).json()
+    assert sorted(w["w"] for w in d["approved"]["words"]) == ["אמן", "ועל", "כל"]
+    assert d["words"] == [] and d["approved"]["rule"]["scope"] == "manuscript"
+    # another manuscript does not get them
+    other = client.post("/v1/manuscripts", json={"name": "כתב יד אחר"}, headers=owner).json()["slug"]
+    assert client.put(f"/v1/manuscripts/{other}/pages/1/image", content=_jpeg()).status_code == 200
+    pg = {"schema_version": 1, "revision": 1, "image": {"file": "0001.jpg", "width": 400, "height": 300},
+          "lines": [_line(0, "אמן")]}
+    (client.data / "manuscripts" / other / "pages" / "0001.json").write_text(json.dumps(pg, ensure_ascii=False), encoding="utf-8")
+    assert client.get(f"/v1/manuscripts/{other}/pages/1", headers=owner).json()["known_words"] == []
+    # removed by the person: stays out, also after a rebuild; added by hand: back
+    assert client.post("/v1/dictionary/remove", json={"word": "אמן"}, headers=owner).status_code == 200
+    assert client.post("/v1/dictionary/approved/rebuild", headers=owner).status_code == 200
+    d = client.get("/v1/dictionary", headers=owner).json()
+    assert "אמן" not in [w["w"] for w in d["approved"]["words"]] and [w["w"] for w in d["approved"]["removed"]] == ["אמן"]
+    assert "אמן" not in client.get(f"/v1/manuscripts/{slug}/pages/1", headers=owner).json()["known_words"]
+    assert client.post("/v1/dictionary", json={"word": "אמן"}, headers=owner).status_code == 200
+    d = client.get("/v1/dictionary", headers=owner).json()
+    assert "אמן" in [w["w"] for w in d["approved"]["words"]] and d["approved"]["removed"] == []
+    # a deleted page takes its words out
+    assert client.delete(f"/v1/manuscripts/{slug}/pages/1", headers=owner).status_code == 200
+    assert client.get("/v1/dictionary", headers=owner).json()["approved"]["words"] == []
