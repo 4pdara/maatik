@@ -52,6 +52,16 @@ for i, (scan, read) in enumerate(LINES):
         "text": read, "words": words, "engine_text": read, "llm": None, "source": "engine",
         "status": "approved" if i == 2 else "pending", "model_version": "v3",
     })
+# A word written between the lines above line 2, kept with it (engine wrap.left_out, 16.12.2026).
+_top = lines[1]["boundary"][0][1]
+_wd = draw.textlength("בשורה", font=FONT) * 0.6
+_small = FONT.font_variant(size=28)
+draw.text((900 - _wd, _top - 34), "בשורה" if RAQM else "בשורה"[::-1], font=_small, fill=(52, 40, 30))
+lines.append({"id": "lb", "order": 2.5, "region": "interlinear", "of": "l2",
+              "baseline": [[906, _top - 2], [int(894 - _wd), _top - 2]],
+              "boundary": [[906, _top - 38], [int(894 - _wd), _top - 38], [int(894 - _wd), _top + 2], [906, _top + 2]],
+              "text": "בשורה", "words": [], "engine_text": "בשורה", "llm": None, "source": "engine",
+              "status": "pending", "model_version": "v3"})
 buf = io.BytesIO(); img.save(buf, "PNG"); PNG = buf.getvalue()
 thumb = img.copy(); thumb.thumbnail((240, 240)); tb = io.BytesIO(); thumb.save(tb, "PNG"); THUMB = tb.getvalue()
 
@@ -69,7 +79,7 @@ items = [
 KINDS = {"split": "הפרדת מילים מחוברות", "letter": "חילוף אות דומה", "quotes": "גרשיים או גרש"}
 REVIEW = {"at": "2026-12-15T11:00:00+00:00", "by": "בדיקה", "model": "claude", "bands": 1, "errors": [], "usd": 0.14,
           "revision": 4, "lines": [{"line_no": l["order"], "id": l["id"], "text": l["text"], "engine_text": l["engine_text"],
-                                     "status": l["status"]} for l in lines],
+                                     "status": l["status"]} for l in lines if l["id"] != "lb"],
           "items": [{"id": f"r{n + 1}", "line_id": lid, "line_no": no, "from": f, "to": t, "kind": k, "kind_label": KINDS[k],
                      "why": why, "mechanical": mech, "status": "suggested", "approved_line": False}
                     for n, (lid, no, f, t, k, mech, why) in enumerate(items)]}

@@ -455,6 +455,7 @@ def reread_line(slug: str, page: int, line_id: str, box: list, revision: int,
     # A box [x0, y0, x1, y1], a free frame of four corners [[x, y], ...], or an outline the
     # person drew ({"polygon": [[x, y], ...]}).
     wrapped = False
+    added = []  # lines made from words between the lines that the frame took in
     if isinstance(box, dict) and "baseline" in box:
         # The person moved the baseline: the line is cut around it as the line finder cuts.
         from maatik_engine.recognize import outline_from_baseline
@@ -474,8 +475,9 @@ def reread_line(slug: str, page: int, line_id: str, box: list, revision: int,
         # (maatik_engine.wrap). A frame with no writing of its own stays as drawn.
         from maatik_engine.wrap import wrap_frame
         others = [l["baseline"] for i, l in enumerate(current["lines"]) if i != idx and len(l.get("baseline") or []) >= 2]
+        outlines = [l["boundary"] for i, l in enumerate(current["lines"]) if i != idx and len(l.get("boundary") or []) >= 3]
         try:
-            w = wrap_frame(_page_dir(slug) / current["image"]["file"], geo["boundary"], others)
+            w = wrap_frame(_page_dir(slug) / current["image"]["file"], geo["boundary"], others, outlines)
         except Exception as e:  # noqa: BLE001 - the frame as drawn is still read
             print("wrap failed:", str(e)[:300])
             w = None
@@ -483,20 +485,44 @@ def reread_line(slug: str, page: int, line_id: str, box: list, revision: int,
             geo = {"baseline": pj.reading_baseline(pj.clamp_points(w["baseline"], W, H)),
                    "boundary": pj.clamp_points(w["boundary"], W, H)}
         wrapped = bool(w)
+        # A word the frame took in that the wrap leaves out, mostly a word added between the
+        # lines (Moti, 15.12.2026): not grown into this line's outline (measured worse,
+        # STATUS.md 15.12.2026) but made a line of its own, "between the lines", kept with this
+        # line ("of") and read with it.
+        for k in (w or {}).get("left_out", []):
+            added.append({"id": pj.new_line_id(), "order": current["lines"][idx]["order"], "region": "interlinear",
+                          "of": line_id, "baseline": pj.reading_baseline(pj.clamp_points(k["baseline"], W, H)),
+                          "boundary": pj.clamp_points(k["boundary"], W, H), "text": "", "words": [],
+                          "engine_text": "", "llm": None, "source": "engine", "status": "pending",
+                          "model_version": None})
     line = dict(current["lines"][idx], **geo)
     current["lines"][idx] = line
+    current["lines"][idx + 1:idx + 1] = added
     weights, model_version = _active_weights(slug)
     record = {"kind": "reread-line", "slug": slug, "page": page, "line": line_id, "model": model_version,
               "started_by": started_by, "started_at": datetime.now(timezone.utc).isoformat(),
               "worker": {"cpu": WORKER_CPU, "memory_mib": WORKER_MEMORY_MIB}}
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            words = reread_lines(current, [line_id], _page_dir(slug) / current["image"]["file"], weights,
-                                 Path(tmp), threads=int(WORKER_CPU))[line_id]
+            read = reread_lines(current, [line_id] + [a["id"] for a in added], _page_dir(slug) / current["image"]["file"],
+                                weights, Path(tmp), threads=int(WORKER_CPU))
+        words = read[line_id]
         current["lines"][idx] = pj.apply_reread(line, words, model_version)
+        # A word between the lines that reads as nothing is a stain or a speck: not kept.
+        kept = []
+        for a in added:
+            got = read.get(a["id"]) or []
+            if any((wd.get("text") or "").strip() for wd in got):
+                kept.append(pj.apply_reread(a, got, model_version))
+        current["lines"][idx + 1:idx + 1 + len(added)] = kept
+        added = kept
+        if added:
+            # Right after their line, whatever the page's order was; the rest keep theirs.
+            from maatik_engine.layout import after_their_line
+            current["lines"] = after_their_line(current["lines"])
         current["revision"] += 1
         _write_json(path, current)
-        record.update(status="ok", words=len(words))
+        record.update(status="ok", words=len(words), between_lines=len(added))
     except Exception as e:  # noqa: BLE001
         record.update(status="failed", error=str(e)[:2000])
         raise
@@ -505,7 +531,8 @@ def reread_line(slug: str, page: int, line_id: str, box: list, revision: int,
         record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds))
         _log_run(slug, record)
         volume.commit()
-    return {"status": "ok", "revision": current["revision"], "line": current["lines"][idx], "wrapped": wrapped}
+    line = next(l for l in current["lines"] if l["id"] == line_id)
+    return {"status": "ok", "revision": current["revision"], "line": line, "wrapped": wrapped, "added": added}
 
 
 # reread_cut_lines: a cut outline more than this many times the drawn one is not used (autofix).
@@ -2652,6 +2679,9 @@ def api():
             column = l.get("column") if l.get("column") in ("R", "L", "full") else None
             # Erased words and holes the proofreader marked in the text (16.12.2026, textmarks.py).
             text_marks = l.get("marks")
+            # The line a word between the lines belongs to, as the person set it (or none).
+            of = l.get("of") if isinstance(l.get("of"), str) else None
+            of_sent = "of" in l
             if l.get("id") in known:
                 # Geometry and origin of a known line come from the stored page, not the client.
                 o = known[l["id"]]
@@ -2686,7 +2716,14 @@ def api():
                 l["marks"] = text_marks
             else:
                 l.pop("marks", None)
+            if of_sent:
+                l["of"] = of
             lines.append(l)
+        # "of" names a line on this page, never the line itself.
+        ids = {l["id"] for l in lines}
+        for l in lines:
+            if l.get("of") is not None and (l["of"] not in ids or l["of"] == l["id"]):
+                l["of"] = None
         lines.sort(key=lambda l: l["order"])
         for i, l in enumerate(lines):
             l["order"] = i

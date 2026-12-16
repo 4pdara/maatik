@@ -133,6 +133,32 @@ def test_erased_and_hole_marks_are_kept_on_save_and_exported(client):
     assert "marks" not in client.get(f"/v1/manuscripts/{slug}/pages/1").json()["lines"][1]
 
 
+def test_save_keeps_the_line_a_word_between_the_lines_belongs_to(client):
+    slug = _seed(client)
+    page = client.get(f"/v1/manuscripts/{slug}/pages/1").json()
+    word = dict(_line(3, "בשורה"), region="interlinear", of=page["lines"][1]["id"], order=2)
+    word["boundary"] = [[200, 90], [260, 90], [260, 105], [200, 105]]
+    word["baseline"] = [[260, 104], [200, 104]]
+    page["lines"][2]["order"] = 3
+    page["lines"].append(word)
+    path = client.data / "manuscripts" / slug / "pages" / "0001.json"
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    stored["lines"].append(dict(word))  # made by the engine (reread_line), then saved by the editor
+    path.write_text(json.dumps(stored, ensure_ascii=False), encoding="utf-8")
+    r = client.put(f"/v1/manuscripts/{slug}/pages/1", json=page, headers={"x-maatik-user": "moti"})
+    assert r.status_code == 200, r.text
+    saved = client.get(f"/v1/manuscripts/{slug}/pages/1").json()
+    got = next(l for l in saved["lines"] if l["id"] == word["id"])
+    assert got["of"] == page["lines"][1]["id"] and [l["id"] for l in saved["lines"]][2] == word["id"]
+    # Attached to another line by the person, then to a line that is not on the page (dropped).
+    for of, want in ((page["lines"][0]["id"], page["lines"][0]["id"]), ("l_000000000fff", None)):
+        page = saved
+        next(l for l in page["lines"] if l["id"] == word["id"])["of"] = of
+        assert client.put(f"/v1/manuscripts/{slug}/pages/1", json=page).status_code == 200
+        saved = client.get(f"/v1/manuscripts/{slug}/pages/1").json()
+        assert next(l for l in saved["lines"] if l["id"] == word["id"])["of"] == want
+
+
 def test_admin_only_and_page_delete_restore(client):
     slug = _seed(client)
     assert client.post("/v1/invites", json={"role": "editor"}, headers={"x-maatik-user": "moti"}).status_code == 403

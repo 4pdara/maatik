@@ -37,6 +37,8 @@ export function LineList({ lines, kinds, activeId, onPick, editor, side, showMod
   }, [activeId]);
 
   let prev: string | null = null;
+  // Line numbers by id: a word between the lines shows the line it belongs to.
+  const number = new Map(lines.map((l, i) => [l.id, i + 1]));
   return (
     <div ref={list} className="min-h-0 flex-1 overflow-auto border-t border-line max-lg:overflow-visible">
       {lines.map((l, i) => {
@@ -73,7 +75,7 @@ export function LineList({ lines, kinds, activeId, onPick, editor, side, showMod
                   <span className="num text-end text-[15px] text-muted">{i + 1}</span>
                   <span className="face-scan">{facing ? <LineCrop img={facing} line={l} maxHeight={60} marks={false} label={`שורה ${i + 1} בסריקה`} /> : <span className="block h-10" />}</span>
                   <span className="font-text text-[19px] leading-[30px] [overflow-wrap:anywhere]">
-                    {l.region !== "main" && <span className="chip me-2 align-middle">{REGION_LABEL[l.region]}</span>}
+                    {l.region !== "main" && <span className="chip me-2 align-middle">{REGION_LABEL[l.region]}{l.region === "interlinear" && number.get(l.of ?? "") ? <> · לשורה <span className="num">{number.get(l.of!)}</span></> : null}</span>}
                     {suspectPlacement(l) && <span className="chip me-2 align-middle border-danger text-danger" title="הטקסט רחוק מאוד ממה שהמודל קרא בשורה הזו: כנראה טקסט של שורה אחרת.">{l.unplaced ? "לא נמצא בתעתוק" : "שיבוץ חשוד"}</span>}
                     {l.auto_added && l.status !== "approved" && <span className="chip me-2 align-middle" title="המנוע ראה כאן כתב שאף שורה לא כיסתה, הוסיף שורה וקרא אותה. אם זו לא שורה (כתם, חותמת, כתב מהצד השני של הדף): “מחק שורה”.">נוספה לבד</span>}{l.auto_split && l.status !== "approved" && <span className="chip me-2 align-middle" title="המנוע מצא כאן שורה אחת שחצתה את הרווח בין שני טורים, ופיצל אותה לבד לשני חלקים (כל חלק נקרא מחדש). אם זו בעצם שורה אחת: “אחד עם שורה שאבחר” מחבר אותן בחזרה.">פוצלה לבד</span>}
                     {l.likely && l.status !== "approved" && !suspectPlacement(l) && <span className="chip me-2 align-middle">כנראה נכון</span>}
@@ -102,7 +104,7 @@ export function LineList({ lines, kinds, activeId, onPick, editor, side, showMod
                       className={`grid w-full cursor-pointer grid-cols-[36px_minmax(0,1fr)_28px] items-baseline gap-3 border-b border-line px-2 py-1.5 text-start hover:bg-surface phone:grid-cols-[24px_minmax(0,1fr)_24px] phone:gap-2 ${l.status === "approved" ? "bg-[var(--approved-bg)] text-ink" : "text-muted"}`}>
                 <span className="num text-end text-[15px] text-muted">{i + 1}</span>
                 <span className="font-text text-[19px] leading-[33px] [overflow-wrap:anywhere]">
-                  {l.region !== "main" && <span className="chip me-2 align-middle">{REGION_LABEL[l.region]}</span>}
+                  {l.region !== "main" && <span className="chip me-2 align-middle">{REGION_LABEL[l.region]}{l.region === "interlinear" && number.get(l.of ?? "") ? <> · לשורה <span className="num">{number.get(l.of!)}</span></> : null}</span>}
                   {suspectPlacement(l) && (l.unplaced
                     ? <span className="chip me-2 align-middle border-danger text-danger" title="הטקסט שהתעתוק נתן לשורה הזו היה של שורה אחרת, ולכן לא נכנס. מוצג מה שהמודל קרא.">לא נמצא בתעתוק</span>
                     : <span className="chip me-2 align-middle border-danger text-danger" title="הטקסט רחוק מאוד ממה שהמודל קרא בשורה הזו: כנראה טקסט של שורה אחרת.">שיבוץ חשוד</span>)}

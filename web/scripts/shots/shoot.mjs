@@ -27,6 +27,10 @@ for (const width of [1440, 390]) {
     await page.screenshot({ path: `${out}/editor-marks-${width}.png`, fullPage: true });
     log.push(`${width} marks: erased ${await page.locator(".tmark-erased").count()}, hole ${await page.locator(".tmark-hole").count()}`);
   }
+  // The word between the lines (kept with line 2): its row, and its line's tools with the choice of line.
+  const word = page.locator('[data-id="lb"] button').first();
+  if (await word.count()) { await word.click().catch(() => {}); await page.waitForTimeout(800);
+    await page.screenshot({ path: `${out}/between-${width}.png`, fullPage: true }); }
   const name = "בדיקת AI לעמוד: טבלת תיקונים";
   let opened = false;
   for (const b of await page.getByRole("button", { name: /בדיקת AI\s*לעמוד/ }).all()) {

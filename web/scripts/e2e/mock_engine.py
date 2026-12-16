@@ -47,6 +47,10 @@ _w = line(3); _w2 = dict(line(3), id="l_00000000000a", order=4, text="ונחלת
 _w["boundary"] = [[900, 630], [1480, 630], [1480, 710], [900, 710]]; _w["baseline"] = [[1480, 690], [900, 690]]; _w["text"] = _w["engine_text"] = "וסלחת לעוננו ולחטאתנו"
 _w2["boundary"] = [[120, 632], [520, 632], [520, 712], [120, 712]]; _w2["baseline"] = [[520, 692], [120, 692]]
 PAGE["lines"][3] = _w; PAGE["lines"].append(_w2)
+# A word written between the lines above line 3, kept with it (engine wrap.left_out, 16.12.2026).
+PAGE["lines"].append(dict(line(2), id="l_00000000000b", order=5, region="interlinear", of="l_000000000002",
+                          boundary=[[900, 425], [1100, 425], [1100, 458], [900, 458]], baseline=[[1100, 452], [900, 452]],
+                          text="בשורה", engine_text="בשורה", status="pending"))
 import os
 if os.environ.get("MOCK_LONG"):
     def _ln(i):

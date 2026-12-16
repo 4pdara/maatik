@@ -89,3 +89,55 @@ def test_wrap_frame_leaves_touching_letters_to_their_line(tmp_path):
     other = sum(share(r["boundary"], masks[j]) * masks[j].sum() for j in masks if j != i) / masks[i].sum()
     assert own >= 0.95 and other <= 0.01
     assert Polygon(r["boundary"]).area < 0.6 * Polygon(frame).area
+
+
+def _band(i, lead=LEAD, top_pad=4, bot_pad=6):
+    base = 40 + i * lead + XH
+    return [[1120, base - XH - top_pad], [130, base - XH - top_pad], [130, base + bot_pad], [1120, base + bot_pad]]
+
+
+def test_left_out_finds_a_word_added_between_the_lines():
+    """A word written above line 5 after the line was written (Moti, 15.12.2026): the person
+    takes it into the frame; the cut around the line leaves it out, and it comes back as a word
+    of its own instead of growing the line's outline."""
+    from maatik_engine.wrap import left_out
+
+    img, masks = page()
+    i = 5
+    base = 40 + i * LEAD + XH
+    # A short word in the gap above line 5 (tall letters of line 5 and descenders of line 4 reach into it too).
+    d = ImageDraw.Draw(img)
+    gap_top, gap_bot = base - LEAD + 6, base - XH - 2
+    word = Image.new("L", (W, H), 0)
+    wd = ImageDraw.Draw(word)
+    x = 720
+    for _ in range(4):
+        for dd, fill in ((d, 20), (wd, 255)):
+            dd.rectangle([x - 12, gap_top + 2, x, gap_top + 4], fill=fill)
+            dd.rectangle([x - 3, gap_top + 2, x, gap_bot - 3], fill=fill)
+            dd.rectangle([x - 12, gap_bot - 6, x, gap_bot - 3], fill=fill)
+        x -= 16
+    word_mask = np.asarray(word) > 0
+    # The frame: the line, with a bump up around the word ("צייר תוספת").
+    frame = [[1150, base - XH - 8], [740, base - XH - 8], [740, gap_top - 2], [640, gap_top - 2],
+             [640, base - XH - 8], [100, base - XH - 8], [100, base + 10], [1150, base + 10]]
+    cut = _band(i)  # what the cut around the baseline keeps: the line, not the word
+    others = [_band(j) for j in masks if j != i]
+    found = left_out(img, frame, cut, others)
+    assert len(found) == 1
+    assert share(found[0]["boundary"], word_mask) >= 0.98
+    assert share(found[0]["boundary"], masks[i]) <= 0.03
+    (xr, yr), (xl, yl) = found[0]["baseline"]
+    assert xr > xl and gap_top < yr <= gap_bot + 2
+
+
+def test_left_out_is_empty_for_a_plain_line():
+    """Tall letters the cut trims, and letters of the lines around that the loose frame takes
+    in, are not words between the lines."""
+    from maatik_engine.wrap import left_out
+
+    img, masks = page()
+    i = 5
+    base = 40 + i * LEAD + XH
+    frame = [[1150, base - XH - LEAD // 2], [100, base - XH - LEAD // 2], [100, base + LEAD // 2], [1150, base + LEAD // 2]]
+    assert left_out(img, frame, _band(i, top_pad=0, bot_pad=2), [_band(j) for j in masks if j != i]) == []

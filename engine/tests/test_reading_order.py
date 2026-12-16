@@ -128,3 +128,21 @@ def test_page_number_and_catchword_stay_at_the_top_and_bottom_of_their_page():
         lines.append(row(f"{side}-catch", x0 + 50, x0 + 250, 600, "catchword"))
     assert _ids(lines) == (["r-folio"] + [f"r{i}" for i in range(6)] + ["r-catch"]
                            + ["l-folio"] + [f"l{i}" for i in range(6)] + ["l-catch"])
+
+
+def test_a_word_between_the_lines_comes_right_after_its_line():
+    # A word written above the second line (wrap.left_out) sits higher on the page than that
+    # line, between the first and the second; it is read right after the line it belongs to.
+    lines = [
+        _l("first", [[100, 100], [900, 100]], [100, 70, 900, 108]),
+        _l("second", [[100, 200], [900, 200]], [100, 170, 900, 208]),
+        _l("third", [[100, 300], [900, 300]], [100, 270, 900, 308]),
+    ]
+    word = _l("word", [[500, 150], [600, 150]], [500, 135, 600, 155], region="interlinear")
+    word["of"] = "second"
+    assert _ids(lines + [word]) == ["first", "second", "word", "third"]
+    # Without "of" (or when its line is gone) it keeps its place by the page.
+    loose = dict(word, of=None)
+    assert _ids(lines + [loose]) == ["first", "word", "second", "third"]
+    gone = dict(word, of="l_000000000099")
+    assert _ids(lines + [gone]) == ["first", "word", "second", "third"]

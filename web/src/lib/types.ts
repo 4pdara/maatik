@@ -39,6 +39,9 @@ export interface Line {
   auto_split?: boolean;
   /** Added by the engine right after reading: writing no line covered (missing.py). Shown until
    *  approved, so a wrong one is seen and deleted. */
+  /** A word between the lines ("interlinear") kept with a line: that line's id. Read right after
+   *  it (engine wrap.left_out, 16.12.2026). */
+  of?: string | null;
   auto_added?: boolean;
   /** The column the person set for this line (right, left, or across the page); none: found
    *  from where the line stands. */

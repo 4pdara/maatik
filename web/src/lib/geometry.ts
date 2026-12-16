@@ -186,7 +186,34 @@ export function columnOrder(lines: Line[]): Line[] {
   const side = placed.filter((l) => l.region !== "decoration" && sideways(l));
   const text = placed.filter((l) => l.region !== "decoration" && !sideways(l));
   const decor = placed.filter((l) => l.region === "decoration").sort((a, b) => top(a) - top(b));
-  return [...scanOrder(text), ...side, ...decor, ...rest].map((l, i) => ({ ...l, order: i }));
+  return afterTheirLine([...scanOrder(text), ...side, ...decor, ...rest]);
+}
+
+/** The line a word between the lines belongs to ("of"), if it is still on the page. */
+export function attachedTo(l: Line, ids: Set<string>): string | null {
+  return l.region === "interlinear" && l.of && l.of !== l.id && ids.has(l.of) ? l.of : null;
+}
+
+/** The lines in the same order, except that a word between the lines that belongs to a line comes
+ *  right after it; "order" renumbered. Same rule as layout.after_their_line in the engine. */
+export function afterTheirLine(lines: Line[]): Line[] {
+  const ids = new Set(lines.map((l) => l.id));
+  const attached = new Map<string, Line[]>();
+  for (const l of lines) {
+    const of = attachedTo(l, ids);
+    if (of) attached.set(of, [...(attached.get(of) ?? []), l]);
+  }
+  const out: Line[] = [];
+  const placed = new Set<string>();
+  const put = (l: Line) => {
+    if (placed.has(l.id)) return;
+    placed.add(l.id);
+    out.push(l);
+    for (const a of attached.get(l.id) ?? []) put(a);
+  };
+  for (const l of lines) if (!attachedTo(l, ids)) put(l);
+  for (const l of lines) if (!placed.has(l.id)) { placed.add(l.id); out.push(l); } // a loop: kept where it was
+  return out.map((l, i) => ({ ...l, order: i }));
 }
 
 // Lines that are not running text: placed around the text, never used to find the columns.

@@ -334,6 +334,44 @@ def is_sideways(line: dict) -> bool:
     return len(b) >= 2 and abs(b[-1][1] - b[0][1]) > abs(b[-1][0] - b[0][0])
 
 
+def attached_to(line: dict, ids: set) -> str | None:
+    """The line a word between the lines belongs to ("of"), if it is still on the page."""
+    of = line.get("of")
+    return of if line.get("region") == "interlinear" and of in ids and of != line.get("id") else None
+
+
+def after_their_line(lines: list[dict]) -> list[dict]:
+    """The lines in the same order, except that a word between the lines that belongs to a line
+    ("of", maatik_engine.wrap.left_out) comes right after that line; "order" renumbered."""
+    ids = {l["id"] for l in lines}
+    attached: dict[str, list[dict]] = {}
+    for l in lines:
+        of = attached_to(l, ids)
+        if of:
+            attached.setdefault(of, []).append(l)
+    out: list[dict] = []
+    placed: set[str] = set()
+
+    def put(l):
+        if l["id"] in placed:
+            return
+        placed.add(l["id"])
+        out.append(l)
+        for a in attached.get(l["id"], []):
+            put(a)
+
+    for l in lines:
+        if not attached_to(l, ids):
+            put(l)
+    for l in lines:  # attached in a loop (a word of a word ...): kept where it was
+        if l["id"] not in placed:
+            placed.add(l["id"])
+            out.append(l)
+    for i, l in enumerate(out):
+        l["order"] = i
+    return out
+
+
 def reading_order(lines: list[dict]) -> list[dict]:
     """Return the lines in reading order with their "order" field renumbered.
 
@@ -351,6 +389,5 @@ def reading_order(lines: list[dict]) -> list[dict]:
     text = [l for l in placed if l.get("region") != "decoration" and not is_sideways(l)]
     decor = sorted((l for l in placed if l.get("region") == "decoration"), key=lambda l: min(p[1] for p in l["baseline"]))
     ordered = column_order(text) + sideways + decor + rest
-    for i, l in enumerate(ordered):
-        l["order"] = i
-    return ordered
+    # A word between the lines that belongs to a line comes right after it.
+    return after_their_line(ordered)

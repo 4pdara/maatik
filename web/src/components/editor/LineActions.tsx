@@ -11,10 +11,12 @@ import { ICON } from "./shared";
 import { ModelReading } from "./LineList";
 import { keep } from "./LineField";
 
-export function LineActions({ line, index, total, onMoveTo, column, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, onAddWord, onAi, onMarkText, aiBusy = false, fixedBar = false, mobileExtra, dense = false, slim = false, words = true }: {
+export function LineActions({ line, index, total, onMoveTo, attach, column, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, onAddWord, onAi, onMarkText, aiBusy = false, fixedBar = false, mobileExtra, dense = false, slim = false, words = true }: {
   line: Line; index: number; total: number;
   /** Move this line to another number on the page (the others keep their order). */
   onMoveTo?: (n: number) => void;
+  /** A word between the lines: the number of the line it belongs to (or none), and a choice. */
+  attach?: { value: number | null; set: (n: number | null) => void };
   /** The line's column: set by hand, or found automatically (shown as "auto: …"). */
   column?: { value: "R" | "L" | "full" | null; auto: "R" | "L" | "full"; set: (c: "R" | "L" | "full" | null) => void };
   onApprove: () => void; onUnsure: () => void; onPrev: () => void;
@@ -172,11 +174,17 @@ export function LineActions({ line, index, total, onMoveTo, column, onApprove, o
         </>}
         <span className="ms-auto inline-flex flex-wrap items-center gap-3">
           {onMoveTo && <PositionField index={index} total={total} onMove={onMoveTo} />}
+          {attach && <AttachSelect {...attach} index={index} total={total} />}
           {column && <ColumnSelect {...column} />}
           {slim && <RegionSelect region={line.region} onRegion={onRegion} />}
         </span>
       </div>
-      {slim && fixedBar && <div className="hidden bars:flex"><RegionSelect region={line.region} onRegion={onRegion} /></div>}
+      {fixedBar && (slim || attach) && (
+        <div className="hidden flex-wrap items-center gap-3 bars:flex">
+          {attach && <AttachSelect {...attach} index={index} total={total} />}
+          {slim && <RegionSelect region={line.region} onRegion={onRegion} />}
+        </div>
+      )}
       {fixedBar && (
         <div className={`phone-bar ${slim ? "phone-bar-3" : ""}`} role="group" aria-label="הגהה">
           {/* A tap here does not take the focus from the field: if the keyboard is open it stays
@@ -248,6 +256,20 @@ export function ColumnSelect({ value, auto, set }: { value: "R" | "L" | "full" |
         <option value="R">ימין</option>
         <option value="L">שמאל</option>
         <option value="full">רוחב מלא (בלי טור)</option>
+      </select>
+    </label>
+  );
+}
+
+/** A word written between the lines: which line it belongs to. It is read right after that line. */
+function AttachSelect({ value, set, index, total }: { value: number | null; set: (n: number | null) => void; index: number; total: number }) {
+  return (
+    <label className="inline-flex items-center gap-2 whitespace-nowrap text-[14px] text-muted" title="מילה שנכתבה בין השורות: באיזו שורה היא נקראת. היא תבוא מיד אחרי השורה שתבחר.">
+      שייכת לשורה
+      <select className="num border border-line bg-surface px-1.5 py-1 text-[14px] text-ink" value={value ?? ""}
+              onChange={(e) => set(e.target.value ? Number(e.target.value) : null)}>
+        <option value="">לא משויכת</option>
+        {Array.from({ length: total }, (_, i) => i + 1).filter((n) => n !== index + 1).map((n) => <option key={n} value={n}>{n}</option>)}
       </select>
     </label>
   );

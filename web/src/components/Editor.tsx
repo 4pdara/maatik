@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ListChecks, ScanLine, ScanSearch, Sparkles, Check, CheckCheck, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, CircleDashed, Download, Eye, FileText, Keyboard, Plus, Scissors, Search, SkipBack, Strikethrough, Trash2, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { PAGE_OFF_LINES, PAGE_OFF_SHARE, suspectPlacement } from "@/lib/placement";
 import { addToDictionary, cutAndReadLines, decideReview, EngineError, exportUrl, getPage, getReview, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, recognizePage, rereadLineBox, savePage, waitForJob, type AssistantAction, type Review } from "@/lib/api";
-import { hasTwoColumns, gutterX, isTwoColumns, pagesOfScan, addArea, clampPoint, columnGaps, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
+import { afterTheirLine, hasTwoColumns, gutterX, isTwoColumns, pagesOfScan, addArea, clampPoint, columnGaps, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { alignScanToRow, useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, PageSummary, Point, Region, TextMarkKind } from "@/lib/types";
 import { carryMarks, joinMarks, pieceMarks, toggleMark, TEXT_MARK_LABEL } from "@/lib/textmarks";
@@ -914,6 +914,15 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     }));
     toast.show(col ? `שורה ${lines.findIndex((l) => l.id === id) + 1}: ${col === "R" ? "טור ימין" : col === "L" ? "טור שמאל" : "רוחב מלא"}. Ctrl+Z מחזיר.` : "הטור של השורה יזוהה שוב לבד.");
   }
+  /** A word between the lines attached to line n (right after it), or to no line (n null). */
+  function attachTo(id: string, n: number | null) {
+    const parent = n === null ? null : lines[n - 1];
+    if (parent && parent.id === id) return;
+    change(afterTheirLine(lines.map((l) => (l.id === id ? { ...l, of: parent ? parent.id : null } : l))));
+    setActiveId(id);
+    if (manuscript.has_transcription) setRealignAsk(true);
+    toast.show(parent ? `המילה שבין השורות שייכת עכשיו לשורה ${n} ובאה מיד אחריה. Ctrl+Z מחזיר.` : "המילה שבין השורות כבר לא משויכת לשורה. Ctrl+Z מחזיר.", 6000);
+  }
   /** A line moved to another number on the page; the others keep their order. */
   function moveLineTo(id: string, n: number) {
     const from = lines.findIndex((l) => l.id === id);
@@ -1003,20 +1012,31 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       const { job_id } = await rereadLineBox(slug, pageNo, boxEdit.id, rev,
         boxEdit.kind === "line" && boxEdit.bl ? { baseline: boxEdit.bl }
           : boxEdit.outline ? { polygon: boxEdit.outline } : boxOf(boxEdit.box) ?? boxEdit.box);
-      const r = await waitForJob<{ status: string; revision: number; line?: Line; wrapped?: boolean }>(job_id);
+      const r = await waitForJob<{ status: string; revision: number; line?: Line; wrapped?: boolean; added?: Line[] }>(job_id);
       if (r.status === "conflict" || !r.line) {
         toast.show("העמוד השתנה בינתיים ממקום אחר. טוען אותו מחדש; נסה שוב.", 6000);
         await reload();
         return;
       }
-      const p = pageRef.current!;
-      const next = { ...p, revision: r.revision, lines: p.lines.map((l) => (l.id === r.line!.id ? r.line! : l)) };
-      pageRef.current = next;
-      setPage(next);
-      history.current = []; // the new box is stored in the engine; an undo could not bring the old one back
+      const added = r.added ?? [];
+      if (added.length) {
+        // A word between the lines that the frame took in became a line of its own, right after
+        // this one (the engine renumbered the page): the page is loaded again as stored.
+        await reload();
+      } else {
+        const p = pageRef.current!;
+        const next = { ...p, revision: r.revision, lines: p.lines.map((l) => (l.id === r.line!.id ? r.line! : l)) };
+        pageRef.current = next;
+        setPage(next);
+        history.current = []; // the new box is stored in the engine; an undo could not bring the old one back
+      }
       setBoxEdit(null);
       const how = boxEdit.kind === "frame" ? (r.wrapped ? "המסגרת נעטפה לפי הכתב. " : "לא מצאתי כתב בתוך המסגרת, אז היא נשארה כמו שציירת. ") : "";
-      toast.show(how + (r.line.engine_text ? `השורה נקראה מחדש: ${r.line.engine_text}` : "המנוע לא קרא בה מילים."), 8000);
+      const n = (pageRef.current?.lines.findIndex((l) => l.id === r.line!.id) ?? -1) + 1;
+      const between = added.length
+        ? ` ${added.length === 1 ? "המילה שבין השורות נשמרה" : `${added.length} המילים שבין השורות נשמרו`} כשורה "בין השורות" של שורה ${n}, ומיד אחריה: ${added.map((a) => a.engine_text || "?").join(" · ")}. שייכת לשורה אחרת? משנים את זה בשורה שלה.`
+        : "";
+      toast.show(how + (r.line.engine_text ? `השורה נקראה מחדש: ${r.line.engine_text}` : "המנוע לא קרא בה מילים.") + between, added.length ? 12000 : 8000);
       focusField();
     } catch (e) {
       toast.show(`הקריאה מחדש נכשלה: ${(e as Error).message}`, 7000);
@@ -1236,6 +1256,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   };
   const actionProps = {
     line: active!, index: idx, total: lines.length, onMoveTo: (n: number) => active && moveLineTo(active.id, n),
+    attach: active && active.region === "interlinear" ? {
+      value: active.of ? lines.findIndex((l) => l.id === active.of) + 1 || null : null,
+      set: (n: number | null) => attachTo(active.id, n),
+    } : undefined,
     column: active ? { value: active.column ?? null, auto: (autoColumns ? kinds.get(active.id) : "full") ?? "full", set: (c: "R" | "L" | "full" | null) => setLineColumn(active.id, c) } : undefined,
     onApprove: approve, onUnsure: leaveUnsure, onPrev: () => go(idx - 1), onMissing: startDrawing, onDelete: remove,
     onMarkText: markText,

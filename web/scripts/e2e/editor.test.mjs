@@ -109,6 +109,32 @@ async function run(width, height, label) {
     await saved(page).catch(() => {});
   }
 
+  // 5. A word between the lines kept with a line (the engine's wrap.left_out): its row shows the
+  //    line it belongs to; attached to another line, it comes right after that line, and stays.
+  const WORD = "l_00000000000b";
+  const rowIds = () => page.evaluate(() => [...document.querySelectorAll("[data-id]")].map((r) => r.getAttribute("data-id")));
+  const wordText = await page.locator(`[data-id="${WORD}"]`).innerText();
+  const was = Number((wordText.match(/לשורה\s*(\d+)/) || [])[1] || 0);
+  check(was > 0, `${label}: a word between the lines shows the line it belongs to (${wordText.slice(0, 40).replace(/\n/g, " ")})`);
+  await page.locator(`[data-id="${WORD}"] button`).first().click();
+  const to = was === 2 ? 3 : 2;
+  try {
+    await page.getByLabel("שייכת לשורה").filter({ visible: true }).first().selectOption(String(to), { timeout: 8000 });
+  } catch (e) {
+    check(false, `${label}: the choice of the line a word between the lines belongs to is there (${String(e).slice(0, 80)})`);
+  }
+  await saved(page).catch(() => {});
+  await page.waitForTimeout(800);
+  await page.reload({ waitUntil: "networkidle" });
+  await field(page).waitFor({ timeout: 15000 });
+  const ids = await rowIds();
+  const at = ids.indexOf(WORD);
+  const nowText = at >= 0 ? await page.locator(`[data-id="${WORD}"]`).innerText() : "";
+  // Its row shows "לשורה N", or, if it is the line being edited, the choice shows N.
+  const chosen = await page.locator(`[data-id="${WORD}"] select`).first().inputValue({ timeout: 1000 }).catch(() => "");
+  check(at === to && (new RegExp(`לשורה\\s*${to}`).test(nowText) || chosen === String(to)),
+        `${label}: attached to line ${to}, the word comes right after it and keeps it after a reload (row ${at + 1})`);
+
   check(errors.length === 0, `${label}: no script errors${errors.length ? ": " + errors[0] : ""}`);
   await b.close();
 }
