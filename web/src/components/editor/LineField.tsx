@@ -37,7 +37,8 @@ export function LineField({ line, index, fieldRef, size, onText, onSize, legend 
     at = m.end;
   });
   shown.push(line.text.slice(at) + "​");
-  // Erased words and holes: their own layer under the doubt marks (the two can fall on one word).
+  // Erased words and holes: their own layer over the doubt marks (the two can fall on one word,
+  // and the strike must not hide under a doubt mark's colour).
   const runs = line.marks?.length ? markedRuns(line.text, line.marks) : [];
   const kinds = new Set(runs.flatMap((r) => (r.mark ? [r.mark.kind] : [])));
   return (
@@ -59,6 +60,7 @@ export function LineField({ line, index, fieldRef, size, onText, onSize, legend 
         )}
       </div>
       <div className="relative bg-surface focus-within:bg-white">
+        <div aria-hidden="true" className="field field-wrap pointer-events-none absolute inset-0 !border-b-transparent !bg-transparent text-transparent" style={font}>{shown}</div>
         {runs.length > 0 && (
           <div aria-hidden="true" className="field field-wrap pointer-events-none absolute inset-0 !border-b-transparent !bg-transparent text-transparent" style={font}>
             {runs.map((r, i) => !r.mark ? r.text
@@ -66,7 +68,6 @@ export function LineField({ line, index, fieldRef, size, onText, onSize, legend 
             {"​"}
           </div>
         )}
-        <div aria-hidden="true" className="field field-wrap pointer-events-none absolute inset-0 !border-b-transparent !bg-transparent text-transparent" style={font}>{shown}</div>
         <textarea id="line-field" ref={fieldRef} className="field field-wrap relative !bg-transparent" dir="rtl" lang="he" autoComplete="off"
                   spellCheck={false} rows={1} style={font}
                   value={line.text} onChange={(e) => onText(e.target.value.replace(/\s*[\r\n]+\s*/g, " "))} />

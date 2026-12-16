@@ -127,6 +127,7 @@ body {
   /* the same marks in plain text (the line list, the page's text) */
   .tmark-text.tmark-erased, .tmark-text.tmark-hole { color: inherit; }
   .tmark-key { display: inline-block; inline-size: 2.2em; block-size: 1.1em; vertical-align: middle; }
+  .tmark-key.tmark-erased { background: linear-gradient(var(--ink-muted), var(--ink-muted)) center / 100% 2px no-repeat, rgba(107, 98, 87, 0.10); }
   .gutter { padding-inline: max(var(--gutter), env(safe-area-inset-right, 0px)) max(var(--gutter), env(safe-area-inset-left, 0px)); }
   .kbd kbd { font-family: var(--font-ui); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 0 5px; background: var(--surface); font-size: 14px; }
   .scrim { position: fixed; inset: 0; background: rgba(34, 29, 22, 0.32); z-index: 50; display: grid; place-items: center; padding: 16px; }
