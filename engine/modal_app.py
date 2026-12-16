@@ -3128,6 +3128,40 @@ def api():
         return {"total": sum(areas.values()), "areas": areas, "manuscripts": manuscripts,
                 "leftover_checkpoints": ckpts}
 
+    @web.get("/v1/backup/parts")
+    def backup_parts(request: Request):
+        """The backup's parts (maatik_engine.backup), each with a stamp that changes with its files.
+        Engine token only: the website's allow-list does not include it, and a site user is refused."""
+        from maatik_engine import backup
+
+        if actor(request):
+            raise HTTPException(status_code=403, detail="not for site users")
+        fresh()
+        return {"parts": backup.parts(DATA)}
+
+    @web.get("/v1/backup/part/{name}")
+    def backup_part(name: str, request: Request):
+        """One part of the backup as a tar (written to the container's disk, then sent)."""
+        import tempfile
+
+        from fastapi.responses import FileResponse
+        from starlette.background import BackgroundTask
+
+        from maatik_engine import backup
+
+        if actor(request):
+            raise HTTPException(status_code=403, detail="not for site users")
+        if not re.fullmatch(r"system|[a-z0-9][a-z0-9-]{0,63}", name):
+            raise HTTPException(status_code=400, detail="bad part")
+        fresh()
+        tmp = Path(tempfile.mkdtemp()) / f"{name}.tar"
+        try:
+            backup.write_tar(DATA, name, tmp)
+        except ValueError:
+            raise HTTPException(status_code=404, detail="no such part")
+        return FileResponse(tmp, media_type="application/x-tar", filename=f"{name}.tar",
+                            background=BackgroundTask(lambda: shutil.rmtree(tmp.parent, ignore_errors=True)))
+
     @web.post("/v1/storage/delete-leftover-checkpoints")
     def delete_leftover_checkpoints():
         """Delete only *.ckpt files (intermediate training state left by an interrupted
