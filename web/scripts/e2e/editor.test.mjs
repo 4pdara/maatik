@@ -117,12 +117,13 @@ async function run(width, height, label) {
   const was = Number((wordText.match(/לשורה\s*(\d+)/) || [])[1] || 0);
   check(was > 0, `${label}: a word between the lines shows the line it belongs to (${wordText.slice(0, 40).replace(/\n/g, " ")})`);
   await page.locator(`[data-id="${WORD}"] button`).first().click();
-  // A line before the word, other than its own (the choice lists every line but the word's own row).
+  // Another line (the choice lists every line but the word's own row). A line after the word
+  // moves up by one when the word leaves its place, so the word then lands in that line's number.
   const own = (await rowIds()).indexOf(WORD) + 1;
-  const to = [1, 2, 3].find((n) => n !== was && n < own) ?? 0;
-  check(to > 0, `${label}: there is a line before the word to attach it to (word in row ${own})`);
+  const pick = [1, 2, 3, 4].find((n) => n !== was && n !== own) ?? 0;
+  const to = pick < own ? pick : pick - 1;
   try {
-    await page.getByLabel("שייכת לשורה").filter({ visible: true }).first().selectOption(String(to), { timeout: 8000 });
+    await page.getByLabel("שייכת לשורה").filter({ visible: true }).first().selectOption(String(pick), { timeout: 8000 });
   } catch (e) {
     check(false, `${label}: the choice of the line a word between the lines belongs to is there (${String(e).slice(0, 80)})`);
   }

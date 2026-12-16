@@ -921,10 +921,13 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   function attachTo(id: string, n: number | null) {
     const parent = n === null ? null : lines[n - 1];
     if (parent && parent.id === id) return;
-    change(afterTheirLine(lines.map((l) => (l.id === id ? { ...l, of: parent ? parent.id : null } : l))));
+    const next = afterTheirLine(lines.map((l) => (l.id === id ? { ...l, of: parent ? parent.id : null } : l)));
+    change(next);
     setActiveId(id);
     if (manuscript.has_transcription) setRealignAsk(true);
-    toast.show(parent ? `המילה שבין השורות שייכת עכשיו לשורה ${n} ובאה מיד אחריה. Ctrl+Z מחזיר.` : "המילה שבין השורות כבר לא משויכת לשורה. Ctrl+Z מחזיר.", 6000);
+    // The line's number after the move (a line after the word moves up by one).
+    const at = parent ? next.findIndex((l) => l.id === parent.id) + 1 : 0;
+    toast.show(parent ? `המילה שבין השורות שייכת עכשיו לשורה ${at} ובאה מיד אחריה. Ctrl+Z מחזיר.` : "המילה שבין השורות כבר לא משויכת לשורה. Ctrl+Z מחזיר.", 6000);
   }
   /** A line moved to another number on the page; the others keep their order. */
   function moveLineTo(id: string, n: number) {
