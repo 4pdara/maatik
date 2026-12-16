@@ -1,0 +1,27 @@
+name: approved-dict-experiment
+
+# Would putting approved words into the dictionary hide real mistakes? Read-only, no models,
+# a few cents of CPU (engine/scripts/approved_dict_experiment.py).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - working-directory: engine
+        run: modal run scripts/approved_dict_experiment.py
