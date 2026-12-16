@@ -39,6 +39,28 @@ for (const width of [1440, 390]) {
   await page.screenshot({ path: `${out}/review-${width}.png`, fullPage: true });
   await ctx.close();
 }
+// Line facing line on a computer, with an active line: its text under its writing and its
+// reading suggestions (dictionary and AI in one list) beside it (Moti Ovadia, 15.12.2026).
+{
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "he-IL" });
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => log.push(`facing pageerror: ${e.message}`));
+  await page.addInitScript(() => { localStorage.setItem("maatik-mode", "side"); localStorage.setItem("maatik-side-view", "lines"); });
+  await page.goto("http://127.0.0.1:3000/m/demo/p/1", { waitUntil: "load", timeout: 60000 });
+  await page.waitForTimeout(5000);
+  for (const no of [2, 5, 6]) {
+    const row = page.locator(".face-row").nth(no - 1);
+    if (!(await row.count())) { log.push(`facing: no row ${no}`); continue; }
+    await row.click(); await page.waitForTimeout(1200);
+    const side = page.locator(".face-side");
+    log.push(`facing line ${no}: side shown ${await side.isVisible()}, suggestions ${await page.locator(".sug-chip:not(.sug-key)").count()} (ai ${await page.locator(".sug-ai:not(.sug-key)").count()})`);
+    const on = page.locator(".face-row.on");
+    const sb = await on.locator(".face-scan").boundingBox(), fb = await on.locator("textarea").first().boundingBox(), xb = await side.boundingBox();
+    if (sb && fb && xb) log.push(`facing line ${no}: field under scan ${fb.y >= sb.y + sb.height - 1}, side left of scan ${xb.x + xb.width <= sb.x + 1}`);
+    await page.screenshot({ path: `${out}/facing-line${no}-1440.png`, fullPage: false });
+  }
+  await ctx.close();
+}
 await browser.close();
 writeFileSync(`${out}/log.txt`, log.join("\n") + "\n");
 console.log(log.join("\n"));

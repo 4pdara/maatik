@@ -318,6 +318,21 @@ body {
   .face-row.on { background: var(--accent-tint); align-items: start; padding-block: 8px; }
   .face-row.on .face-scan { outline: 2px solid var(--accent); outline-offset: -2px; }
   .face-row.done { background: var(--approved-bg); }
+  /* the active line on a computer (Moti Ovadia, 15.12.2026): its text under its writing, where
+     the row had empty space, and the reading suggestions in the column beside the writing, so
+     both stay in sight together. The column widths stay as they were (the line's size). */
+  .face-main { display: grid; gap: 10px; min-width: 0; align-content: start; }
+  .face-side { display: grid; align-content: start; gap: 8px; min-width: 0; max-height: min(70vh, 560px); overflow: auto; background: var(--paper); border: 1px solid var(--line); padding: 10px 12px; }
+  .sug-row { display: grid; gap: 6px; padding-block: 6px; border-top: 1px solid var(--line); }
+  .sug-row:first-child { border-top: 0; padding-top: 0; }
+  .sug-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); cursor: pointer; white-space: nowrap; }
+  .sug-chip:hover:not(:disabled) { border-color: var(--ink); }
+  .sug-chip:disabled { opacity: .45; cursor: default; }
+  /* the AI review's reading: the accent colour and a dashed edge, like its mark on the word */
+  .sug-ai { border: 1.5px dashed var(--accent); background: var(--accent-tint); color: var(--accent); }
+  .sug-ai > svg { flex: none; }
+  .sug-ai:hover:not(:disabled) { border-style: solid; border-color: var(--accent); }
+  .sug-key { min-height: 0; padding: 0 5px; font-size: 12px; line-height: 18px; cursor: default; }
   /* ---------- manuscripts list: cards with the first page's scan ---------- */
   .mscards { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
   .mscard { position: relative; display: grid; grid-template-rows: auto 1fr; background: var(--surface); border: 1px solid var(--line); }

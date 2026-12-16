@@ -11,7 +11,7 @@ import { ICON } from "./shared";
 import { ModelReading } from "./LineList";
 import { keep } from "./LineField";
 
-export function LineActions({ line, index, total, onMoveTo, column, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, onAddWord, onAi, aiBusy = false, fixedBar = false, mobileExtra, dense = false, slim = false }: {
+export function LineActions({ line, index, total, onMoveTo, column, onApprove, onUnsure, onPrev, onNext, onMissing, onDelete, onRegion, onUndo, onMergeNext, onMergePick, onSplit, onBox, onOrder, span, windowHint, onPickWord, onReplaceWord, onAddWord, onAi, aiBusy = false, fixedBar = false, mobileExtra, dense = false, slim = false, words = true }: {
   line: Line; index: number; total: number;
   /** Move this line to another number on the page (the others keep their order). */
   onMoveTo?: (n: number) => void;
@@ -42,8 +42,12 @@ export function LineActions({ line, index, total, onMoveTo, column, onApprove, o
   /** The toolbox is beside the work (a computer): under the line only approve and back; the
    *  rest of the line's tools are in the toolbox (the owner, 13.12.2026: no menus under the line). */
   slim?: boolean;
+  /** False: the marked words and their suggestions are shown elsewhere (the suggestions column
+   *  beside the writing, line facing line on a computer), so not under the line. */
+  words?: boolean;
 }) {
-  const allMarks = wordMarks(line, useContext(DoubtContext));
+  const doubt = useContext(DoubtContext);
+  const allMarks = words ? wordMarks(line, doubt) : [];
   const marks = dictionaryOnly(allMarks);
   const aiMarks = allMarks.filter((m) => m.ai);
   const next = Math.min(index + 2, total);

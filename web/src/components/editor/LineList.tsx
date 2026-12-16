@@ -9,7 +9,7 @@ import { REGION_LABEL } from "@/lib/types";
 import { MarkedText } from "../doubt";
 import { LineCrop } from "../StripView";
 
-export function LineList({ lines, kinds, activeId, onPick, editor, showModel, listRef, picked = null, onTogglePick, facing, marks = true }: {
+export function LineList({ lines, kinds, activeId, onPick, editor, side, showModel, listRef, picked = null, onTogglePick, facing, marks = true }: {
   lines: Line[]; kinds: Map<string, "full" | "R" | "L">; activeId: string | null; showModel: boolean;
   /** Line facing line (a computer, the page and the scan): each row is the line cut from the scan,
    *  on the right where the scan always was, with its text beside it (the owner, 13.12.2026).
@@ -17,6 +17,10 @@ export function LineList({ lines, kinds, activeId, onPick, editor, showModel, li
   facing?: HTMLImageElement | null; marks?: boolean;
   listRef: React.MutableRefObject<HTMLDivElement | null>;
   onPick: (id: string) => void; editor: React.ReactNode;
+  /** Line facing line on a computer: the active line's reading suggestions, in the column beside
+   *  its writing, and its text under the writing (Moti Ovadia, 15.12.2026). Undefined: the text
+   *  beside the writing, as before (a tablet held upright). The other rows do not change. */
+  side?: React.ReactNode;
   /** While choosing lines to approve together: the chosen ones (a tick on each row). */
   picked?: Set<string> | null; onTogglePick?: (id: string, range: boolean) => void;
 }) {
@@ -45,7 +49,17 @@ export function LineList({ lines, kinds, activeId, onPick, editor, showModel, li
           <div key={l.id} data-id={l.id}>
             {head && <div className="sticky top-0 z-[1] border-b border-line bg-paper px-2 pb-1 pt-2.5 text-[15px] text-muted">{head}</div>}
             {facing !== undefined ? (
-              on ? (
+              on && side !== undefined ? (
+                <div className="face-row on">
+                  <span className="num pt-1 text-end text-[15px] font-bold text-accent">{i + 1}</span>
+                  <div className="face-main">
+                    <span className="face-scan">{facing ? <LineCrop img={facing} line={l} maxHeight={130} marks={marks} label={`שורה ${i + 1} בסריקה`} /> : <span className="block h-16" />}</span>
+                    <div className="grid gap-3 pb-1">{editor}</div>
+                  </div>
+                  {side}
+                  <span />
+                </div>
+              ) : on ? (
                 <div className="face-row on">
                   <span className="num pt-1 text-end text-[15px] font-bold text-accent">{i + 1}</span>
                   <span className="face-scan">{facing ? <LineCrop img={facing} line={l} maxHeight={130} marks={marks} label={`שורה ${i + 1} בסריקה`} /> : <span className="block h-16" />}</span>

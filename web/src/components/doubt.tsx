@@ -86,7 +86,10 @@ export function wordMarks(l: Line, doubt: DoubtMap): Mark[] {
     const span = findWords(l.text, s.from, taken);
     if (!span) continue;
     taken.push(span);
-    ai.push({ text: l.text.slice(span[0], span[1]), level: "ai", start: span[0], end: span[1], box: spanBox(l, span[0], span[1]), alt: [], joined: false, ai: s });
+    // The dictionary's readings of the same word stay with it (the suggestions list shows both
+    // together, the AI's in its own colour: Moti Ovadia, 15.12.2026).
+    const alt = [...new Set(out.filter((m) => m.start < span[1] && span[0] < m.end).flatMap((m) => m.alt))].filter((a) => a !== s.to);
+    ai.push({ text: l.text.slice(span[0], span[1]), level: "ai", start: span[0], end: span[1], box: spanBox(l, span[0], span[1]), alt, joined: false, ai: s });
   }
   return [...out.filter((m) => !ai.some((a) => m.start < a.end && a.start < m.end)), ...ai].sort((a, b) => a.start - b.start);
 }

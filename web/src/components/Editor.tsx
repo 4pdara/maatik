@@ -23,6 +23,7 @@ import { TopBar, type BarUser } from "./TopBar";
 import { TrainButton } from "./TrainButton";
 import { Toast, useToast } from "./Toast";
 import { LineBar, PagePanel, PageStrip, PageText, PageTools, SaveBadge, ViewSwitch } from "./editor/PageParts";
+import { Suggestions } from "./editor/Suggestions";
 import { LineList } from "./editor/LineList";
 import { LineField } from "./editor/LineField";
 import { LineActions, MoreMenu } from "./editor/LineActions";
@@ -1668,10 +1669,14 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
             <LineList lines={lines} kinds={shownKinds} activeId={picking ? null : activeId} showModel={showModel} listRef={listBox}
                       picked={picking ? picked : null} onTogglePick={togglePick}
                       onPick={pickLine} facing={facing ? scanImg : undefined} marks={showMarks}
+                      side={facing && wide && active ? (
+                        <Suggestions line={active} onPickWord={actionProps.onPickWord} onReplaceWord={actionProps.onReplaceWord}
+                                     onAddWord={actionProps.onAddWord} onAi={actionProps.onAi} aiBusy={aiBusy} />
+                      ) : undefined}
                       editor={active && (
                         <>
                           <LineField {...fieldProps} size={22} legend={false} />
-                          <LineActions {...actionProps} dense slim={wide || bars} />
+                          <LineActions {...actionProps} dense slim={wide || bars} words={!(facing && wide)} />
                         </>
                       )} />
           </section>
