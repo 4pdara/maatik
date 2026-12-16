@@ -33,7 +33,7 @@ export const thumbUrl = (slug: string, page: number, numbering = 0) =>
 export const getPage = (slug: string, page: number) => call<Page>(`v1/manuscripts/${slug}/pages/${page}`);
 
 export const savePage = (slug: string, page: number, body: Page) =>
-  call<{ revision: number }>(`v1/manuscripts/${slug}/pages/${page}`, {
+  call<{ revision: number; known_words?: string[] }>(`v1/manuscripts/${slug}/pages/${page}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

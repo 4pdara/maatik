@@ -201,7 +201,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     dirty.current = false;
     setSave({ kind: "saving" });
     try {
-      const { revision } = await savePage(slug, pageNo, p);
+      const { revision, known_words } = await savePage(slug, pageNo, p);
+      // The words of the lines just approved are dictionary words now (engine approved_words.py):
+      // not marked any more, on the rest of this page too.
+      if (known_words?.length) setKnown((k) => { const n = new Set(k); known_words.forEach((w) => n.add(w)); return n.size === k.size ? k : n; });
       const next = { ...pageRef.current!, revision };
       pageRef.current = next;
       setPage(next);
