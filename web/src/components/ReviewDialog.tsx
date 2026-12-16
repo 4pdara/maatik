@@ -116,8 +116,8 @@ export function ReviewDialog({ slug, pageNo, lines, img, onClose, beforeRun, aft
   const pick = (n: number) => { onPickLine(n); onClose(); };
 
   return (
-    <Modal title={`בדיקת AI לעמוד ${pageNo}`} wide onClose={() => { if (!busy || busy === "load") onClose(); }}>
-      <p className="m-0 text-[15px] text-muted">
+    <Modal title={`בדיקת AI לעמוד ${pageNo}`} full onClose={() => { if (!busy || busy === "load") onClose(); }}>
+      <p className="m-0 text-[14px] leading-5 text-muted">
         Claude בודק כל שורה מול הסריקה. <b className="text-ink">שום תיקון לא נכנס לעמוד לפני שמאשרים אותו.</b> לכל תיקון רואים את המילה בסריקה,
         מה המודל קרא ומה Claude קורא שם, ומתחת את כל השורה. תיקון ברור (אותן אותיות, רק רווח או גרשיים זזים) כבר מסומן; את השאר מסמנים, ואז &quot;אשר את המסומנים&quot;.
         ההצעות מסומנות גם בשורות עצמן, בקו מקווקו. ראשי תיבות לא נפתחים, ותיקון לא מאשר את השורה.
@@ -154,7 +154,7 @@ export function ReviewDialog({ slug, pageNo, lines, img, onClose, beforeRun, aft
                                        busy={!!busy} onDecide={decide} onPickLine={pick} />)}
             </ul>
           ) : (
-          <div className="max-h-[56dvh] overflow-auto border border-line">
+          <div className="min-h-[280px] flex-1 overflow-auto border border-line">
             <table className="rv-table w-full border-collapse text-[15px]">
               <thead className="relative z-[1]">
                 <tr className="text-[13px] text-muted">
@@ -232,7 +232,7 @@ function Row({ it, img, line, box, picked, onToggle, busy, onDecide, onPickLine 
         </td>
         <td className="num" rowSpan={2}>{it.line_no ? <button className="link link-inline" onClick={() => onPickLine(it.line_no!)}>{it.line_no}</button> : "—"}</td>
         <td className="bg-scan">
-          {img && line && box ? <WordCrop img={img} line={line} box={box} height={46} label={`"${it.from}" בסריקה`} /> : <span className="text-[13px] text-muted">—</span>}
+          {img && line && box ? <WordCrop img={img} line={line} box={box} height={64} label={`"${it.from}" בסריקה`} /> : <span className="text-[13px] text-muted">—</span>}
         </td>
         <td className="font-text text-[19px] whitespace-nowrap"><Before it={it} /></td>
         <td className="font-text text-[19px] whitespace-nowrap"><After it={it} /></td>
@@ -245,7 +245,7 @@ function Row({ it, img, line, box, picked, onToggle, busy, onDecide, onPickLine 
       </tr>
       <tr className={`${cls} rv-scanrow`}>
         <td colSpan={5} className="bg-scan">
-          {img && line ? <LineCrop img={img} line={line} maxHeight={40} marks={false} highlight={box} label={`שורה ${it.line_no} בסריקה`} />
+          {img && line ? <LineCrop img={img} line={line} maxHeight={96} marks={false} highlight={box} label={`שורה ${it.line_no} בסריקה`} />
             : <span className="text-[13px] text-muted">{line ? "הסריקה נטענת…" : "השורה כבר לא בעמוד"}</span>}
         </td>
       </tr>

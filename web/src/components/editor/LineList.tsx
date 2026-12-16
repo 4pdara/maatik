@@ -52,19 +52,18 @@ export function LineList({ lines, kinds, activeId, onPick, editor, side, showMod
             {head && <div className="sticky top-0 z-[1] border-b border-line bg-paper px-2 pb-1 pt-2.5 text-[15px] text-muted">{head}</div>}
             {facing !== undefined ? (
               on && side !== undefined ? (
-                <div className="face-row on">
+                <div className="face-row on has-side">
                   <span className="num pt-1 text-end text-[15px] font-bold text-accent">{i + 1}</span>
                   <div className="face-main">
-                    <span className="face-scan">{facing ? <LineCrop img={facing} line={l} maxHeight={130} marks={marks} label={`שורה ${i + 1} בסריקה`} /> : <span className="block h-16" />}</span>
+                    <span className="face-scan">{facing ? <LineCrop img={facing} line={l} maxHeight={180} marks={marks} label={`שורה ${i + 1} בסריקה`} /> : <span className="block h-16" />}</span>
                     <div className="grid gap-3 pb-1">{editor}</div>
                   </div>
                   {side}
-                  <span />
                 </div>
               ) : on ? (
                 <div className="face-row on">
                   <span className="num pt-1 text-end text-[15px] font-bold text-accent">{i + 1}</span>
-                  <span className="face-scan">{facing ? <LineCrop img={facing} line={l} maxHeight={130} marks={marks} label={`שורה ${i + 1} בסריקה`} /> : <span className="block h-16" />}</span>
+                  <span className="face-scan">{facing ? <LineCrop img={facing} line={l} maxHeight={160} marks={marks} label={`שורה ${i + 1} בסריקה`} /> : <span className="block h-16" />}</span>
                   <div className="grid gap-3 pb-1">{editor}</div>
                   <span />
                 </div>
@@ -73,7 +72,7 @@ export function LineList({ lines, kinds, activeId, onPick, editor, side, showMod
                         aria-pressed={picked ? picked.has(l.id) : undefined}
                         className={`face-row w-full cursor-pointer text-start hover:bg-surface ${l.status === "approved" ? "done text-ink" : "text-muted"}`}>
                   <span className="num text-end text-[15px] text-muted">{i + 1}</span>
-                  <span className="face-scan">{facing ? <LineCrop img={facing} line={l} maxHeight={60} marks={false} label={`שורה ${i + 1} בסריקה`} /> : <span className="block h-10" />}</span>
+                  <span className="face-scan">{facing ? <LineCrop img={facing} line={l} maxHeight={76} marks={false} label={`שורה ${i + 1} בסריקה`} /> : <span className="block h-10" />}</span>
                   <span className="font-text text-[19px] leading-[30px] [overflow-wrap:anywhere]">
                     {l.region !== "main" && <span className="chip me-2 align-middle">{REGION_LABEL[l.region]}{l.region === "interlinear" && number.get(l.of ?? "") ? <> · לשורה <span className="num">{number.get(l.of!)}</span></> : null}</span>}
                     {suspectPlacement(l) && <span className="chip me-2 align-middle border-danger text-danger" title="הטקסט רחוק מאוד ממה שהמודל קרא בשורה הזו: כנראה טקסט של שורה אחרת.">{l.unplaced ? "לא נמצא בתעתוק" : "שיבוץ חשוד"}</span>}

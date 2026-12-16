@@ -25,61 +25,61 @@ export function Suggestions({ line, onPickWord, onReplaceWord, onAddWord, onAi, 
   const hasDict = marks.some((m) => !m.ai && m.alt.length);
   return (
     <section className="face-side" aria-label="הצעות קריאה לשורה">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 className="m-0 text-[15px] font-semibold">הצעות קריאה</h3>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+        <h3 className="m-0 text-[14px] font-semibold">הצעות קריאה</h3>
         {(hasAi || hasDict) && (
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted" aria-hidden="true">
-            {hasDict && <span className="inline-flex items-center gap-1.5"><span className="sug-chip sug-key">אב</span>מילון</span>}
-            {hasAi && <span className="inline-flex items-center gap-1.5"><span className="sug-chip sug-ai sug-key">אב</span>בדיקת AI</span>}
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted" aria-hidden="true">
+            {hasDict && <span className="inline-flex items-center gap-1"><span className="sug-chip sug-key">אב</span>מילון</span>}
+            {hasAi && <span className="inline-flex items-center gap-1"><span className="sug-chip sug-ai sug-key">אב</span>בדיקת AI</span>}
           </span>
         )}
       </div>
       {marks.length === 0 ? (
-        <p className="m-0 text-[15px] text-muted">{line.status === "approved" ? "השורה מאושרת." : "אין בשורה הזו מילים מסומנות."}</p>
+        <p className="m-0 text-[14px] text-muted">{line.status === "approved" ? "השורה מאושרת." : "אין בשורה הזו מילים מסומנות."}</p>
       ) : (
         <>
-          <p className="m-0 text-[13px] text-muted">
+          <p className="m-0 text-[12.5px] leading-4 text-muted">
             לחיצה על המילה בוחרת אותה בשדה. לחיצה על הצעה שמה אותה במקום (Ctrl+Z מחזיר).
           </p>
-          <ul className="m-0 grid list-none gap-2 p-0">
+          <ul className="m-0 grid list-none gap-1.5 p-0">
             {marks.map((m) => (
               <li key={`${m.start}-${m.end}-${m.ai?.id ?? ""}`} className="sug-row">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <button type="button" className="btn min-h-10 gap-2 bg-paper px-2.5 hover:!border-accent" onClick={() => onPickWord([m.start, m.end])}
+                  <button type="button" className="btn min-h-9 gap-1.5 bg-paper px-2 hover:!border-accent" onClick={() => onPickWord([m.start, m.end])}
                           title="בחר את המילה בשדה: ההקלדה מחליפה אותה">
-                    <span className={`font-text text-[20px] ${markClass(m.level)}`}>{m.text}</span>
+                    <span className={`font-text text-[19px] ${markClass(m.level)}`}>{m.text}</span>
                   </button>
-                  <span className="text-[13px] text-muted">{markLabel(m)}</span>
+                  <span className="text-[12.5px] text-muted">{markLabel(m)}</span>
                 </div>
                 {(m.ai || m.alt.length > 0) && (
-                  <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`הצעות במקום ${m.text}`}>
+                  <div className="flex flex-wrap items-center gap-1" role="group" aria-label={`הצעות במקום ${m.text}`}>
                     {m.ai && onAi && (
                       <button type="button" className="sug-chip sug-ai" disabled={aiBusy}
                               title={`בדיקת AI: החלף את "${m.text}" ב"${m.ai.to}"`} onClick={() => onAi(m.ai!, true)}>
                         <Sparkles size={14} strokeWidth={1.5} aria-label="בדיקת AI" />
-                        <span className="font-text text-[20px]">{m.ai.to}</span>
+                        <span className="font-text text-[19px]">{m.ai.to}</span>
                       </button>
                     )}
                     {onReplaceWord && m.alt.map((a) => (
                       <button key={a} type="button" className="sug-chip"
                               title={`מהמילון: החלף את "${m.text}" ב"${a}"`} onClick={() => onReplaceWord([m.start, m.end], a)}>
-                        <span className="font-text text-[20px]">{a}</span>
+                        <span className="font-text text-[19px]">{a}</span>
                       </button>
                     ))}
                   </div>
                 )}
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   {m.ai && (m.ai.kind_label || m.ai.why) && (
-                    <span className="min-w-0 flex-1 text-[13px] text-muted">{m.ai.kind_label}{m.ai.why ? ` · ${m.ai.why}` : ""}</span>
+                    <span className="min-w-0 flex-1 text-[12.5px] leading-4 text-muted">{m.ai.kind_label}{m.ai.why ? ` · ${m.ai.why}` : ""}</span>
                   )}
                   {m.ai && onAi && (
-                    <button type="button" className="btn btn-quiet min-h-8 px-2 text-[13px] text-muted hover:text-ink" disabled={aiBusy}
+                    <button type="button" className="btn btn-quiet min-h-7 px-1.5 text-[12.5px] text-muted hover:text-ink" disabled={aiBusy}
                             title="המודל קרא נכון: לדחות את ההצעה של בדיקת ה-AI" onClick={() => onAi(m.ai!, false)}>
                       <X {...ICON} /> דחה את הצעת ה-AI
                     </button>
                   )}
                   {!m.ai && onAddWord && (
-                    <button type="button" className="btn btn-quiet min-h-8 gap-1.5 px-2 text-[13px] text-muted hover:text-ink"
+                    <button type="button" className="btn btn-quiet min-h-7 gap-1 px-1.5 text-[12.5px] text-muted hover:text-ink"
                             title={`"${m.text}" נכונה: להוסיף אותה למילון, כדי שלא תסומן יותר (Alt+4 על המילה)`}
                             onClick={() => onAddWord(m.text)}>
                       <BookPlus {...ICON} /> הוסף למילון
