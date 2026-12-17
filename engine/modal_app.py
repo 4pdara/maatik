@@ -1508,6 +1508,84 @@ def review_page(slug: str, page: int, asked_by: str | None = None) -> dict:
     return {"review": review, "usd": usd, "month_usd": round(spent + usd, 4), "cap_usd": asst.CAP_USD}
 
 
+REVIEW_BATCH_CHUNK = 3  # 3 pages at a time (each page runs up to 6 Claude bands), checking the monthly cap between chunks
+
+
+@app.function(image=assistant_image, volumes={DATA.as_posix(): volume},
+              secrets=[modal.Secret.from_name(ASSISTANT_SECRET_NAME)], cpu=0.25, memory=512, timeout=3600)
+def review_all(slug: str, pages: list[int], asked_by: str | None = None) -> dict:
+    """AI review of many pages of one manuscript (admin only). Calls review_page in small chunks,
+    rechecking the monthly Claude cap between chunks so it stops before overspending. Nothing goes
+    into any page by itself: every suggestion waits in reviews/NNNN.json for approval in the editor."""
+    import os
+
+    from maatik_engine import assistant as asst
+
+    volume.reload()
+    batch_path = _review_dir(slug) / "batch.json"
+    _review_dir(slug).mkdir(parents=True, exist_ok=True)
+    started_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    state = {
+        "status": "running", "slug": slug, "by": asked_by, "started_at": started_at,
+        "updated_at": started_at, "total": len(pages), "done": 0, "done_pages": [],
+        "failed": [], "suggestions": 0, "usd": 0.0, "current_pages": [],
+        "stopped_cap": False, "error": None,
+    }
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        state.update(status="failed", error="לא הוגדר מפתח של Claude למנוע.",
+                     updated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+        _write_json(batch_path, state)
+        volume.commit()
+        return state
+    _write_json(batch_path, state)
+    volume.commit()
+
+    for i in range(0, len(pages), REVIEW_BATCH_CHUNK):
+        volume.reload()
+        spent = asst.month_spent(ASSISTANT_USAGE)
+        if spent >= asst.CAP_USD:
+            state["stopped_cap"] = True
+            break
+        chunk = pages[i:i + REVIEW_BATCH_CHUNK]
+        state["current_pages"] = chunk
+        state["updated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        _write_json(batch_path, state)
+        volume.commit()
+
+        results = list(review_page.starmap([(slug, n, asked_by) for n in chunk], return_exceptions=True))
+        for n, res in zip(chunk, results):
+            if isinstance(res, BaseException):
+                state["failed"].append({"page": n, "error": str(res)[:200]})
+            elif res.get("error"):
+                state["usd"] = round(state["usd"] + float(res.get("usd") or 0.0), 4)
+                if "תקרה" in str(res.get("error")):
+                    state["stopped_cap"] = True
+                state["failed"].append({"page": n, "error": str(res["error"])[:200]})
+            else:
+                state["done"] += 1
+                state["done_pages"].append(n)
+                state["usd"] = round(state["usd"] + float(res.get("usd") or 0.0), 4)
+                rv_obj = res.get("review") or {}
+                state["suggestions"] += sum(1 for it in (rv_obj.get("items") or []) if it.get("status") == "suggested")
+        state["current_pages"] = []
+        state["updated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        _write_json(batch_path, state)
+        volume.commit()
+        if state["stopped_cap"]:
+            break
+
+    volume.reload()
+    state["month_usd"] = asst.month_spent(ASSISTANT_USAGE)
+    state["cap_usd"] = asst.CAP_USD
+    state["status"] = "done" if (state["done"] > 0 or not state["failed"]) else "failed"
+    if state["status"] == "failed" and not state["error"] and state["failed"]:
+        state["error"] = state["failed"][0]["error"]
+    state["updated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    _write_json(batch_path, state)
+    volume.commit()
+    return state
+
+
 @app.function(image=assistant_image, volumes={DATA.as_posix(): volume},
               secrets=[modal.Secret.from_name(ASSISTANT_SECRET_NAME)], cpu=1.0, memory=2048, timeout=600)
 def fill_signatures(slug: str, pages: list[int] | None = None, asked_by: str | None = None) -> dict:
@@ -3380,6 +3458,144 @@ def api():
         if pages is not None and not (isinstance(pages, list) and all(isinstance(p, int) for p in pages)):
             raise HTTPException(status_code=422, detail="pages: a list of page numbers")
         return {"job_id": fill_signatures.spawn(slug, pages, actor(request)).object_id}
+
+    def _review_scope_pages(slug: str) -> dict:
+        """Recognised pages of `slug` grouped by whether they are fully approved or already AI-reviewed."""
+        rev_dir = _review_dir(slug)
+        all_pages, unapproved, unreviewed = [], [], []
+        already_approved = already_reviewed = 0
+        for f in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json")):
+            n = int(f.stem)
+            pg = _read_json(f) or {}
+            lines = pg.get("lines") or []
+            is_approved = bool(lines) and all(l.get("status") == "approved" for l in lines)
+            has_review = (rev_dir / f"{n:04d}.json").exists()
+            all_pages.append(n)
+            if is_approved:
+                already_approved += 1
+            else:
+                unapproved.append(n)
+                if not has_review:
+                    unreviewed.append(n)
+            if has_review:
+                already_reviewed += 1
+        return {
+            "all": all_pages, "unapproved": unapproved, "unreviewed": unreviewed,
+            "counts": {
+                "total": len(all_pages), "unapproved": len(unapproved), "unreviewed": len(unreviewed),
+                "already_approved": already_approved, "already_reviewed": already_reviewed,
+            },
+        }
+
+    def _review_estimate(slug: str, scope: str = "unreviewed") -> dict:
+        """Real cost and time estimate for manuscript-wide AI review, from logged Claude review runs."""
+        from maatik_engine import assistant as asst
+        from maatik_engine import review as rv
+        from maatik_engine import runlog
+
+        if scope not in ("unreviewed", "unapproved", "all"):
+            raise HTTPException(status_code=400, detail="טווח בדיקה לא מוכר.")
+        groups = _review_scope_pages(slug)
+        target = groups[scope]
+        rows = [r for r in runlog.read(ASSISTANT_USAGE)
+                if r.get("kind") == "review" and not r.get("error") and float(r.get("usd") or 0) > 0]
+        own = [r for r in rows if r.get("slug") == slug]
+        sample, basis = (own, "this manuscript") if own else (rows, "all manuscripts") if rows else ([], None)
+        usd_per_page = round(sum(float(r["usd"]) for r in sample) / len(sample), 4) if sample else None
+        sec_vals = [float(r["seconds"]) for r in sample if float(r.get("seconds") or 0) > 0]
+        sec_per_page = round(sum(sec_vals) / len(sec_vals), 1) if sec_vals else None
+        month_usd = asst.month_spent(ASSISTANT_USAGE)
+        remaining_usd = round(max(0.0, asst.CAP_USD - month_usd), 4)
+        est_usd = round(usd_per_page * len(target), 2) if usd_per_page is not None else None
+        est_minutes = round((sec_per_page * len(target)) / REVIEW_BATCH_CHUNK / 60.0, 1) if sec_per_page is not None and target else None
+        return {
+            "scope": scope, "pages": target, "page_count": len(target),
+            "counts": groups["counts"],
+            "usd_per_page": usd_per_page, "usd": est_usd,
+            "seconds_per_page": sec_per_page, "minutes": est_minutes,
+            "based_on_pages": len(sample), "basis": basis,
+            "month_usd": month_usd, "cap_usd": asst.CAP_USD, "remaining_usd": remaining_usd,
+            "over_cap": bool(est_usd is not None and est_usd > remaining_usd),
+            "model": rv.MODEL, "effort": rv.EFFORT,
+        }
+
+    def _review_batch_status(slug: str) -> dict | None:
+        state = _read_json(_review_dir(slug) / "batch.json")
+        if not state:
+            return None
+        jid = state.get("job_id")
+        if state.get("status") == "running" and jid:
+            js = job_state(jid)
+            if js["status"] == "failed":
+                state["status"] = "failed"
+                state["error"] = js.get("error") or "הריצה הופסקה."
+            elif js["status"] == "done" and isinstance(js.get("result"), dict):
+                state = dict(js["result"], job_id=jid)
+        return state
+
+    @web.get("/v1/manuscripts/{slug}/review/estimate")
+    def review_estimate(slug: str, request: Request, scope: str = "unreviewed"):
+        """Cost estimate for AI review on the manuscript (admin only; nothing runs yet)."""
+        check_slug(slug)
+        fresh()
+        if actor(request):
+            require_admin(request, load_users())
+        return _review_estimate(slug, scope)
+
+    @web.get("/v1/manuscripts/{slug}/review/status")
+    def review_batch_status(slug: str, request: Request):
+        """Current or last batch AI review status for this manuscript."""
+        check_slug(slug)
+        fresh(0)
+        if actor(request):
+            require_admin(request, load_users())
+        return {"batch": _review_batch_status(slug)}
+
+    @web.post("/v1/manuscripts/{slug}/review")
+    async def start_review_all(slug: str, request: Request):
+        """Start AI review on many pages of this manuscript (admin only, after explicit approval).
+        Body: {"scope": "unreviewed" | "unapproved" | "all"} (or {"pages": [1, 2, ...]})."""
+        from maatik_engine import assistant as asst
+
+        check_slug(slug)
+        fresh(0)
+        name = require_admin(request, load_users()) if actor(request) else None
+        cur = _review_batch_status(slug)
+        if cur and cur.get("status") == "running":
+            raise HTTPException(status_code=409, detail="בדיקת AI על כתב היד הזה כבר רצה כרגע.")
+        if asst.month_spent(ASSISTANT_USAGE) >= asst.CAP_USD:
+            raise HTTPException(status_code=409, detail=f"הגעת לתקרה החודשית של Claude ({asst.CAP_USD:.0f}$).")
+        try:
+            body = await request.json()
+        except Exception:  # noqa: BLE001
+            body = {}
+        body = body if isinstance(body, dict) else {}
+        explicit = body.get("pages")
+        if explicit is not None:
+            if not (isinstance(explicit, list) and all(isinstance(p, int) and 1 <= p <= 9999 for p in explicit)):
+                raise HTTPException(status_code=422, detail="רשימת עמודים לא תקינה.")
+            avail = {int(f.stem) for f in _page_dir(slug).glob("[0-9][0-9][0-9][0-9].json")}
+            target = sorted(set(explicit) & avail)
+            scope = "custom"
+        else:
+            scope = str(body.get("scope") or "unreviewed")
+            if scope not in ("unreviewed", "unapproved", "all"):
+                raise HTTPException(status_code=400, detail="טווח בדיקה לא מוכר.")
+            target = _review_scope_pages(slug)[scope]
+        if not target:
+            raise HTTPException(status_code=409, detail="אין עמודים לבדיקה בבחירה הזו.")
+        call = review_all.spawn(slug, target, name)
+        _review_dir(slug).mkdir(parents=True, exist_ok=True)
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        _write_json(_review_dir(slug) / "batch.json", {
+            "status": "running", "job_id": call.object_id, "slug": slug, "by": name,
+            "started_at": now, "updated_at": now, "total": len(target), "done": 0,
+            "done_pages": [], "failed": [], "suggestions": 0, "usd": 0.0,
+            "current_pages": [], "stopped_cap": False, "error": None,
+        })
+        volume.commit()
+        log(request, "ai_review_all", slug=slug, scope=scope, pages=len(target))
+        return {"job_id": call.object_id, "pages": target}
 
     @web.post("/v1/manuscripts/{slug}/pages/{page}/review")
     def start_review(slug: str, page: int, request: Request):

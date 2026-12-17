@@ -62,7 +62,7 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
       <TopBar user={user} crumbs={<Link href="/" className="text-muted">כתבי היד</Link>} back="/" title={ms.name ?? slug}
               subtitle={`${pages.length} עמודים · אושרו ${approved} מתוך ${total} שורות`}
               menu={<>
-                <ManuscriptActions slug={slug} unrecognized={unrecognized} />
+                <ManuscriptActions slug={slug} unrecognized={unrecognized} canAiAll={canRunCostly(user.role)} />
                 <a className="btn" href={`/m/${slug}/errors`}>איפה המודל טועה, אות אחרי אות</a>
                 {canRunCostly(user.role) && <DoubtRun slug={slug} pages={pages.filter((p) => p.recognized).length} />}
               </>} />
@@ -84,7 +84,7 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
           )}
         </header>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 phone:hidden">
-          <ManuscriptActions slug={slug} unrecognized={unrecognized} />
+          <ManuscriptActions slug={slug} unrecognized={unrecognized} canAiAll={canRunCostly(user.role)} />
         </div>
 
         <section className="grid grid-cols-3 gap-3 phone:gap-2" aria-label="סיכום">
