@@ -5,10 +5,15 @@ import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Insets;
+import android.graphics.Bitmap;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.view.WindowInsets;
 import android.webkit.CookieManager;
@@ -34,8 +39,20 @@ public class MainActivity extends Activity {
     static final String HOST = "pdara--maatik-web.us-east.modal.run";
     static final String OFFLINE = "file:///android_asset/offline.html";
     static final int REQ_FILES = 1;
+    /** Quiet retries after a failed page load (a short network drop, or the site restarting after a deploy). */
+    static final long[] RETRY_DELAYS_MS = {2000, 5000, 10000};
 
     private WebView web;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    /** The site address the app is trying to show; a retry goes back to it, not to the home page. */
+    private String wanted = SITE;
+    /** The address whose load just failed (its onPageFinished is not a success). */
+    private String failedUrl;
+    private int failures = 0;
+    /** True while the "no connection" page is shown instead of the site. */
+    private boolean offline = false;
+    private ConnectivityManager.NetworkCallback netCallback;
+    private final Runnable retryNow = this::retry;
     private ValueCallback<Uri[]> pendingFiles;
     private Uri cameraUri;
     /** Files shared to the app, waiting for the site's "upload what was shared" button. */
@@ -64,7 +81,7 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(true);
-        s.setUserAgentString(s.getUserAgentString() + " MaatikAndroid/0.1");
+        s.setUserAgentString(s.getUserAgentString() + " MaatikAndroid/" + appVersion());
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
 
@@ -84,14 +101,47 @@ public class MainActivity extends Activity {
             }
 
             @Override
-            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) {
-                    view.loadUrl(OFFLINE);
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                if (isSite(url)) {
+                    wanted = url;
+                    if (url.equals(failedUrl)) {
+                        failedUrl = null; // a new try of the address that failed
+                    }
                 }
             }
 
             @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                // Also the site's own page changes (it moves between pages without a full load).
+                if (isSite(url) && !url.equals(failedUrl)) {
+                    wanted = url;
+                }
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (!request.isForMainFrame()) {
+                    return;
+                }
+                String url = request.getUrl().toString();
+                failedUrl = url;
+                if (isSite(url)) {
+                    wanted = url;
+                }
+                showOffline(error.getErrorCode(), String.valueOf(error.getDescription()));
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
+                if (isSite(url) && !url.equals(failedUrl)) {
+                    // The site answered: back to normal.
+                    failures = 0;
+                    ui.removeCallbacks(retryNow);
+                    if (offline) {
+                        offline = false;
+                        view.clearHistory(); // "back" should not lead to the no-connection page
+                    }
+                }
                 CookieManager.getInstance().flush(); // keep the login after the app is closed
             }
         });
@@ -121,12 +171,108 @@ public class MainActivity extends Activity {
         });
 
         if (takeShared(getIntent())) {
-            web.loadUrl(SITE + "share?n=" + shared.size());
-        } else if (saved != null) {
-            web.restoreState(saved);
+            loadSite(SITE + "share?n=" + shared.size());
+        } else if (saved != null && web.restoreState(saved) != null && isSite(web.getUrl())) {
+            String w = saved.getString("wanted");
+            wanted = isSite(w) ? w : web.getUrl();
         } else {
-            web.loadUrl(SITE);
+            // A fresh start, or the saved state was the no-connection page: open the site again.
+            String w = saved != null ? saved.getString("wanted") : null;
+            loadSite(isSite(w) ? w : SITE);
         }
+    }
+
+    private static boolean isSite(String url) {
+        if (url == null) {
+            return false;
+        }
+        Uri u = Uri.parse(url);
+        return "https".equals(u.getScheme()) && HOST.equals(u.getHost());
+    }
+
+    private void loadSite(String url) {
+        wanted = url;
+        web.loadUrl(url);
+    }
+
+    /** Goes back to the address that failed (or the home page). */
+    private void retry() {
+        ui.removeCallbacks(retryNow);
+        web.loadUrl(isSite(wanted) ? wanted : SITE);
+    }
+
+    /**
+     * The site could not be reached. A few quiet retries first (a deploy restarts the site, a phone
+     * drops off the network for a moment); after that the page says so, with the error, and the app
+     * tries again by itself when the phone is back online or the app is opened again.
+     */
+    private void showOffline(int code, String description) {
+        offline = true;
+        boolean again = failures < RETRY_DELAYS_MS.length;
+        // The details go after "#" (not "?"), so the asset file is found whatever WebView does with a query.
+        Uri.Builder page = new Uri.Builder();
+        Uri w = Uri.parse(isSite(wanted) ? wanted : SITE);
+        String path = w.getEncodedPath() == null ? "/" : w.getEncodedPath();
+        if (w.getEncodedQuery() != null) {
+            path += "?" + w.getEncodedQuery();
+        }
+        page.appendQueryParameter("next", path);
+        page.appendQueryParameter("code", String.valueOf(code));
+        page.appendQueryParameter("desc", description == null ? "" : description);
+        if (again) {
+            page.appendQueryParameter("retrying", String.valueOf(failures + 1));
+            ui.removeCallbacks(retryNow);
+            ui.postDelayed(retryNow, RETRY_DELAYS_MS[failures]);
+            failures++;
+        }
+        web.loadUrl(OFFLINE + "#" + page.build().getEncodedQuery());
+    }
+
+    private String appVersion() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "?";
+        }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        // Back online while the no-connection page is shown: try the site again by itself.
+        // (Also called right away when a network is already up, e.g. the app is opened again.)
+        ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+        if (cm != null && netCallback == null) {
+            netCallback = new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(Network network) {
+                    ui.post(() -> {
+                        if (offline) {
+                            failures = 0;
+                            retry();
+                        }
+                    });
+                }
+            };
+            try {
+                cm.registerDefaultNetworkCallback(netCallback);
+            } catch (Exception e) {
+                netCallback = null;
+            }
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+        if (cm != null && netCallback != null) {
+            try {
+                cm.unregisterNetworkCallback(netCallback);
+            } catch (Exception ignored) {
+            }
+        }
+        netCallback = null;
     }
 
     @Override
@@ -134,7 +280,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         if (takeShared(intent)) {
-            web.loadUrl(SITE + "share?n=" + shared.size());
+            loadSite(SITE + "share?n=" + shared.size());
         }
     }
 
@@ -263,6 +409,7 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         web.saveState(out);
+        out.putString("wanted", wanted);
     }
 
     @Override
@@ -278,5 +425,11 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         CookieManager.getInstance().flush();
+    }
+
+    @Override
+    protected void onDestroy() {
+        ui.removeCallbacks(retryNow);
+        super.onDestroy();
     }
 }
