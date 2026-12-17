@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ListChecks, ScanLine, ScanSearch, Sparkles, Check, CheckCheck, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, CircleDashed, Download, Eye, FileText, Keyboard, Plus, Scissors, Search, SkipBack, Strikethrough, Trash2, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { PAGE_OFF_LINES, PAGE_OFF_SHARE, suspectPlacement } from "@/lib/placement";
-import { addToDictionary, cutAndReadLines, decideReview, EngineError, exportUrl, getPage, getReview, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, recognizePage, rereadLineBox, savePage, waitForJob, type AssistantAction, type Review } from "@/lib/api";
+import { addToDictionary, cutAndReadLines, decideReview, EngineError, getPage, getReview, imageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, recognizePage, rereadLineBox, savePage, waitForJob, type AssistantAction, type Review } from "@/lib/api";
 import { afterTheirLine, hasTwoColumns, gutterX, isTwoColumns, pagesOfScan, addArea, clampPoint, columnGaps, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
 import { alignScanToRow, useScrollSync } from "@/lib/scroll-sync";
 import type { Line, Manuscript, Page, PageSummary, Point, Region, TextMarkKind } from "@/lib/types";
@@ -18,6 +18,7 @@ import { Sheet } from "./MobileMenu";
 import { Modal } from "./Modal";
 import { canRunCostly } from "@/lib/roles";
 import { AssistantDialog } from "./Assistant";
+import { ExportDialog } from "./ExportDialog";
 import { ReviewDialog } from "./ReviewDialog";
 import { SearchDialog } from "./SearchDialog";
 import { TopBar, type BarUser } from "./TopBar";
@@ -695,6 +696,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const [sidewaysBusy, setSidewaysBusy] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   // Who wrote this page (the owner, 14.12.2026: a file can hold several hands); the manuscript's
   // writer applies when the page has none of its own.
   const [pageWriters, setPageWriters] = useState<Record<string, string>>(manuscript.page_writers ?? {});
@@ -1408,7 +1410,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     { id: "marks", label: "סימונים על הסריקה", icon: <Eye {...T} />, onClick: () => changeMarks(!showMarks), on: showMarks, hint: "מסגרות השורות וקווי הספק על הסריקה." },
     { id: "layout", label: page?.layout_checked ? "השורות מזוהות נכון ✓" : "סמן: השורות מזוהות נכון", icon: <Check {...T} />, onClick: () => setLayoutChecked(!page?.layout_checked), hint: "עמודים כאלה מלמדים את מודל זיהוי השורות." },
     { id: "undo", label: "בטל את הפעולה האחרונה", icon: <Undo2 {...T} />, onClick: undo, hint: "Ctrl+Z" },
-    { id: "export", label: "ייצוא ל-Word", icon: <Download {...T} />, onClick: () => {}, href: exportUrl(slug, "docx"), hint: "כל כתב היד ל-Word, עם כותרת לכל דף." },
+    { id: "export", label: "ייצוא…", icon: <Download {...T} />, onClick: () => setExportOpen(true), hint: "ייצוא עמוד זה בלבד, כל עמוד בקובץ נפרד (ZIP), כל כתב היד, או קריאת המודל." },
     { id: "keys", label: "קיצורי מקלדת", icon: <Keyboard {...T} />, onClick: () => setKeysOpen(true), hint: "כל הקיצורים במקום אחד (גם המקש ?)." },
   ];
   // The view switch is in sight beside the text, so the strip leaves it out.
@@ -1536,7 +1538,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
                   {nextPage ? <Link href={`/m/${slug}/p/${nextPage}`} className="btn">עמוד <span className="num">{nextPage}</span> <ChevronLeft {...ICON} /></Link> : <span className="btn opacity-40" aria-hidden>אין עמוד הבא</span>}
                 </div>
                 <button className="btn" onClick={openSearch}><Search {...ICON} /> חיפוש והחלפה</button>
-                <a className="btn" href={exportUrl(slug, "docx")}><Download {...ICON} /> ייצוא ל-Word</a>
+                <button className="btn" data-close onClick={() => setExportOpen(true)}><Download {...ICON} /> ייצוא</button>
                 {signedIn && page && <>
                   <button className="btn" data-close onClick={() => setReviewOpen(true)}><ScanSearch {...ICON} /> בדיקת AI לעמוד: טבלת תיקונים</button>
                   <button className="btn" data-close onClick={() => setAssistantOpen(true)}><Sparkles {...ICON} /> שאל את העוזר על העמוד</button>
@@ -1551,7 +1553,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         <span className="wide-hide contents">
         <button className="btn btn-icon" onClick={openSearch} title="חיפוש והחלפה (Alt+F)" aria-label="חיפוש והחלפה"><Search {...ICON} /></button>
         <button className="btn btn-icon" onClick={() => setKeysOpen(true)} title="קיצורי מקלדת (?)" aria-label="קיצורי מקלדת"><Keyboard {...ICON} /></button>
-        <a className="link inline-flex items-center gap-1" href={exportUrl(slug, "docx")} title="כל כתב היד ל-Word, עם כותרת לכל דף"><Download {...ICON} /> ייצוא</a>
+        <button type="button" className="link inline-flex items-center gap-1" onClick={() => setExportOpen(true)} title="ייצוא עמוד זה, כל עמוד בקובץ נפרד או קריאת המודל"><Download {...ICON} /> ייצוא</button>
         {signedIn && page && <button className="btn btn-icon" onClick={() => setReviewOpen(true)} title="בדיקת AI לעמוד: טבלת תיקונים" aria-label="בדיקת AI לעמוד: טבלת תיקונים"><ScanSearch {...ICON} /></button>}
         </span>
         {trainButton}
@@ -1813,6 +1815,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         <ReviewDialog slug={slug} pageNo={pageNo} lines={lines} img={scanImg} onReview={setAiReview} onClose={() => setReviewOpen(false)}
                       beforeRun={flush} afterChange={reload}
                       onPickLine={(n) => { const l = lines[n - 1]; if (l) pickLine(l.id); }} />
+      )}
+{exportOpen && (
+        <ExportDialog slug={slug} name={manuscript.name ?? slug} pageNo={pageNo} totalPages={pages.length}
+                      onClose={() => { setExportOpen(false); focusField(); }} />
       )}
 {assistantOpen && (
         <AssistantDialog slug={slug} pageNo={pageNo} onClose={() => setAssistantOpen(false)}

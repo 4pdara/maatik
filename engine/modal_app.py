@@ -1882,40 +1882,139 @@ def api():
                 out["job"]["epochs_done"] = _training_progress(slug)
         return out
 
-    @web.get("/v1/manuscripts/{slug}/export.txt")
-    def export_txt(slug: str, approved_only: bool = False):
-        """The whole manuscript as plain text, page by page, in reading order."""
-        from maatik_engine import pagejson as pj
+    def _parse_export_pages(spec: str) -> set[int] | None:
+        spec = (spec or "").strip()
+        if not spec:
+            return None
+        wanted: set[int] = set()
+        for part in spec.split(","):
+            part = part.strip()
+            if not part:
+                continue
+            if "-" in part:
+                bits = part.split("-", 1)
+                if not (bits[0].strip().isdigit() and bits[1].strip().isdigit()):
+                    raise HTTPException(status_code=400, detail="רשימת עמודים לא תקינה (למשל: 1, 3, 5-10).")
+                a, b = int(bits[0]), int(bits[1])
+                if a < 1 or b < a or b > 9999:
+                    raise HTTPException(status_code=400, detail="טווח עמודים לא תקין.")
+                wanted.update(range(a, b + 1))
+            elif part.isdigit():
+                n = int(part)
+                if n < 1 or n > 9999:
+                    raise HTTPException(status_code=400, detail="מספר עמוד לא תקין.")
+                wanted.add(n)
+            else:
+                raise HTTPException(status_code=400, detail="רשימת עמודים לא תקינה (למשל: 1, 3, 5-10).")
+        return wanted or None
 
+    def _check_export_source(source: str) -> str:
+        if source not in ("current", "model"):
+            raise HTTPException(status_code=400, detail="מקור ייצוא לא מוכר.")
+        return source
+
+    def _export_pages(slug: str, pages: str = ""):
         check_slug(slug)
+        wanted = _parse_export_pages(pages)
         fresh()
         m = _read_json(_ms_dir(slug) / "manuscript.json", {})
         labels = m.get("page_labels", {})
-        parts = []
-        for f in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json")):
+        files = sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))
+        total = len(files)
+        selected = []
+        for f in files:
             n = int(f.stem)
-            head = f"עמוד {n}" + (f" ({labels[str(n)]})" if str(n) in labels else "")
-            parts.append(head + "\n" + pj.page_text(_read_json(f), approved_only=approved_only))
-        return PlainTextResponse("\n\n".join(parts) + "\n")
+            if wanted is not None and n not in wanted:
+                continue
+            selected.append((n, labels.get(str(n)), _read_json(f)))
+        if wanted is not None and not selected:
+            raise HTTPException(status_code=404, detail="העמודים שביקשת לא נמצאו.")
+        return m, selected, total, wanted is not None
 
-    @web.get("/v1/manuscripts/{slug}/export.docx")
-    def export_docx(slug: str, approved_only: bool = False):
-        """The whole manuscript as a Word document, with a folio heading for every page."""
+    def _export_disp(slug: str, name: str, selected: list, total: int, filtered: bool, *,
+                     ext: str, source: str, per_page: bool = False) -> str:
         from urllib.parse import quote
 
+        ascii_bits, he_bits = [slug], [name]
+        if filtered and len(selected) == 1:
+            n = selected[0][0]
+            ascii_bits.append(f"p{n:04d}")
+            he_bits.append(f"עמוד {n}")
+        elif filtered and len(selected) < total:
+            ascii_bits.append(f"{len(selected)}pages")
+            he_bits.append(f"{len(selected)} עמודים")
+        if per_page:
+            ascii_bits.append("pages")
+            he_bits.append("לפי עמודים")
+        if source == "model":
+            ascii_bits.append("model")
+            he_bits.append("קריאת המודל")
+        ascii_name = "-".join(ascii_bits) + f".{ext}"
+        he_name = " - ".join(he_bits) + f".{ext}"
+        return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(he_name)}"
+
+    @web.get("/v1/manuscripts/{slug}/export.txt")
+    def export_txt(slug: str, approved_only: bool = False, source: str = "current",
+                   pages: str = "", download: bool = False):
+        """The manuscript (or chosen pages) as plain text, page by page, in reading order."""
+        from maatik_engine import pagejson as pj
+
+        source = _check_export_source(source)
+        m, selected, total, filtered = _export_pages(slug, pages)
+        parts = []
+        for n, label, page in selected:
+            head = f"עמוד {n}" + (f" ({label})" if label else "")
+            parts.append(head + "\n" + pj.page_text(page, approved_only=approved_only, source=source))
+        text = "\n\n".join(parts) + "\n"
+        if download:
+            name = m.get("name") or slug
+            disp = _export_disp(slug, name, selected, total, filtered, ext="txt", source=source)
+            return Response(text.encode("utf-8"), headers={"Content-Disposition": disp},
+                            media_type="text/plain; charset=utf-8")
+        return PlainTextResponse(text)
+
+    @web.get("/v1/manuscripts/{slug}/export.docx")
+    def export_docx(slug: str, approved_only: bool = False, source: str = "current", pages: str = ""):
+        """The manuscript (or chosen pages) as a Word document, with a folio heading for every page."""
         from maatik_engine import export_docx as ex
 
-        check_slug(slug)
-        fresh()
-        m = _read_json(_ms_dir(slug) / "manuscript.json", {})
-        labels = m.get("page_labels", {})
-        pages = [(int(f.stem), labels.get(str(int(f.stem))), _read_json(f))
-                 for f in sorted(_page_dir(slug).glob("[0-9][0-9][0-9][0-9].json"))]
+        source = _check_export_source(source)
+        m, selected, total, filtered = _export_pages(slug, pages)
         name = m.get("name") or slug
-        data = ex.build(name, pages, approved_only=approved_only)
-        disp = f"attachment; filename=\"{slug}.docx\"; filename*=UTF-8''{quote(name + '.docx')}"
+        title = f"{name} · קריאת המודל" if source == "model" else name
+        data = ex.build(title, selected, approved_only=approved_only, source=source)
+        disp = _export_disp(slug, name, selected, total, filtered, ext="docx", source=source)
         return Response(data, headers={"Content-Disposition": disp},
                         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+    @web.get("/v1/manuscripts/{slug}/export.zip")
+    def export_zip(slug: str, kind: str = "txt", approved_only: bool = False,
+                   source: str = "current", pages: str = ""):
+        """Each page (all or chosen) as its own separate .txt or .docx file inside a ZIP archive."""
+        import io
+        import zipfile
+
+        from maatik_engine import export_docx as ex
+        from maatik_engine import pagejson as pj
+
+        if kind not in ("txt", "docx"):
+            raise HTTPException(status_code=400, detail="פורמט לא מוכר (txt או docx).")
+        source = _check_export_source(source)
+        m, selected, total, filtered = _export_pages(slug, pages)
+        name = m.get("name") or slug
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for n, label, page in selected:
+                if kind == "txt":
+                    head = f"עמוד {n}" + (f" ({label})" if label else "")
+                    body = head + "\n" + pj.page_text(page, approved_only=approved_only, source=source) + "\n"
+                    zf.writestr(f"{n:04d}.txt", body.encode("utf-8"))
+                else:
+                    title = f"{name} · {ex.page_heading(n, label)}" + (" · קריאת המודל" if source == "model" else "")
+                    zf.writestr(f"{n:04d}.docx", ex.build(title, [(n, label, page)],
+                                                          approved_only=approved_only, source=source))
+        disp = _export_disp(slug, name, selected, total, filtered, ext="zip", source=source, per_page=True)
+        return Response(buf.getvalue(), headers={"Content-Disposition": disp}, media_type="application/zip")
 
     @web.post("/v1/manuscripts/{slug}/transcription")
     async def import_transcription(slug: str, request: Request, filename: str = "transcription.docx",

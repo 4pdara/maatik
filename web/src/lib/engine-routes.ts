@@ -8,7 +8,7 @@ export const ALLOWED: Record<string, RegExp[]> = {
     /^v1\/health$/,
     /^v1\/manuscripts$/,
     new RegExp(`^v1/manuscripts/${SLUG}$`),
-    new RegExp(`^v1/manuscripts/${SLUG}/(pages|models|training|search|error-report|transcription|doubt-stats|export\\.(?:txt|docx))$`),
+    new RegExp(`^v1/manuscripts/${SLUG}/(pages|models|training|search|error-report|transcription|doubt-stats|export\\.(?:txt|docx|zip))$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/(image|thumb)$`),
     new RegExp(`^v1/manuscripts/${SLUG}/pages/\\d{1,4}/review$`),

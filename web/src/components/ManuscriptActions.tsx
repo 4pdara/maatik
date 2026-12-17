@@ -2,13 +2,16 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { exportUrl, recognizeAll } from "@/lib/api";
+import { Download } from "lucide-react";
+import { recognizeAll } from "@/lib/api";
+import { ExportDialog } from "./ExportDialog";
 import { TrainButton } from "./TrainButton";
 import { TranscriptionImport } from "./TranscriptionImport";
 import { Toast, useToast } from "./Toast";
 
 export function ManuscriptActions({ slug, unrecognized }: { slug: string; unrecognized: number }) {
   const [busy, setBusy] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const toast = useToast();
   const router = useRouter();
 
@@ -29,8 +32,10 @@ export function ManuscriptActions({ slug, unrecognized }: { slug: string; unreco
 
   return (
     <>
-      <a className="btn" href={exportUrl(slug, "docx")} title="כל כתב היד, עם כותרת לכל דף">ייצוא ל-Word</a>
-      <a className="btn" href={exportUrl(slug, "txt")} target="_blank" rel="noreferrer">ייצוא לטקסט</a>
+      <button type="button" className="btn" onClick={() => setExportOpen(true)}
+              title="ייצוא ל-Word או לטקסט: כל כתב היד, עמודים נפרדים (ZIP) או קריאת המודל">
+        <Download size={18} strokeWidth={1.5} /> ייצוא
+      </button>
       <a className="btn" href={`/m/${slug}/capture`}>הוסף עמודים</a>
       <TranscriptionImport slug={slug} />
       <button className="btn" onClick={recognize} disabled={busy}
@@ -39,6 +44,7 @@ export function ManuscriptActions({ slug, unrecognized }: { slug: string; unreco
       </button>
       <TrainButton slug={slug} onOpenChange={(o) => { if (!o) router.refresh(); }}
                    onFinished={() => router.refresh()} />
+      {exportOpen && <ExportDialog slug={slug} onClose={() => setExportOpen(false)} />}
       <Toast state={toast} />
     </>
   );

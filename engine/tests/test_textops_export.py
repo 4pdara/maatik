@@ -80,3 +80,24 @@ def test_docx_has_folio_headings_lines_in_order_and_rtl():
 
     only = zipfile.ZipFile(io.BytesIO(ex.build("x", pages, approved_only=True))).read("word/document.xml").decode()
     assert "לא מאושרת" not in only and "מאושרת" in only
+
+
+def test_model_reading_export_ignores_human_edits_and_approvals():
+    from maatik_engine import pagejson as pj
+
+    ex = pytest.importorskip("maatik_engine.export_docx")
+    edited = dict(line(1, "טקסט מתוקן ומאושר", status="approved"), engine_text="קריאה מקורית של המודל",
+                  marks=[{"kind": "erased", "start": 0, "end": 4, "t": "טקסט"}])
+    manual = dict(line(2, "שורה ידנית", status="approved"), engine_text="", source="manual")
+    page = {"lines": [edited, manual]}
+
+    assert "קריאה מקורית של המודל" in pj.page_text(page, source="model")
+    assert "טקסט מתוקן" not in pj.page_text(page, source="model")
+    assert "שורה ידנית" not in pj.page_text(page, source="model")
+    assert "[מחוק:" not in pj.page_text(page, source="model")
+    assert "[מחוק: טקסט]" in pj.page_text(page, source="current")
+
+    xml = zipfile.ZipFile(io.BytesIO(ex.build("x", [(1, None, page)], source="model"))).read("word/document.xml").decode()
+    assert "קריאה מקורית של המודל" in xml
+    assert "טקסט מתוקן" not in xml and "שורה ידנית" not in xml
+

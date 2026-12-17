@@ -683,15 +683,25 @@ def manual_line(line: dict) -> dict:
     return out
 
 
-def page_text(page: dict, *, approved_only: bool = False) -> str:
+def page_text(page: dict, *, approved_only: bool = False, source: str = "current") -> str:
     """Plain text of a page in reading order, one line per line. Page numbers and
-    catchwords are left out: they are not part of the text."""
+    catchwords are left out: they are not part of the text.
+    source='current': the current text (including edits, approvals, and text marks).
+    source='model': the OCR model's own reading (engine_text), unchanged by edits or approvals."""
     lines = [l for l in sorted(page["lines"], key=lambda l: l["order"])
              if l.get("region") not in FURNITURE + NOT_TEXT]
     if approved_only:
         lines = [l for l in lines if l["status"] == "approved"]
     def text(l: dict) -> str:
+        if source == "model":
+            return (l.get("engine_text") or "").strip()
         # An erased word or a hole marked by the proofreader becomes its sign (textmarks).
         return textmarks.render(l["text"], l.get("marks"))
 
-    return "\n".join(f"[חתימה: {text(l)}]" if l.get("region") == "signature" else text(l) for l in lines)
+    out = []
+    for l in lines:
+        t = text(l)
+        if source == "model" and not t:
+            continue
+        out.append(f"[חתימה: {t}]" if l.get("region") == "signature" else t)
+    return "\n".join(out)

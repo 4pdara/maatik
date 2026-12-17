@@ -85,7 +85,8 @@ def page_heading(n: int, label: str | None) -> str:
     return label.strip() if label and label.strip() else f"עמוד {n}"
 
 
-def build(name: str, pages: list[tuple[int, str | None, dict]], *, approved_only: bool = False) -> bytes:
+def build(name: str, pages: list[tuple[int, str | None, dict]], *,
+          approved_only: bool = False, source: str = "current") -> bytes:
     """pages: (page number, folio label or None, page JSON), in page order."""
     doc = Document()
     _setup(doc)
@@ -96,8 +97,11 @@ def build(name: str, pages: list[tuple[int, str | None, dict]], *, approved_only
         if approved_only:
             lines = [l for l in lines if l["status"] == "approved"]
         for l in lines:
-            # Erased words and holes the proofreader marked become their signs (textmarks).
-            text = textmarks.render(l["text"], l.get("marks")).strip()
+            if source == "model":
+                text = (l.get("engine_text") or "").strip()
+            else:
+                # Erased words and holes the proofreader marked become their signs (textmarks).
+                text = textmarks.render(l["text"], l.get("marks")).strip()
             if not text:
                 continue
             region = l.get("region", "main")

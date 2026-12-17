@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { RefreshCw, Trash2, X } from "lucide-react";
+import { Download, RefreshCw, Trash2, X } from "lucide-react";
 import { thumbUrl, waitForJob } from "@/lib/api";
 import type { PageSummary } from "@/lib/types";
+import { ExportDialog } from "./ExportDialog";
 
 const ICON = { size: 18, strokeWidth: 1.5 } as const;
 
@@ -29,6 +30,7 @@ export function PageGrid({ slug, pages, numbering = 0 }: { slug: string; pages: 
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [gone, setGone] = useState<Set<number>>(new Set());
   const [ask, setAsk] = useState(false);
+  const [exportTarget, setExportTarget] = useState<{ pageNo?: number; pages?: number[] } | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const lastClicked = useRef<number | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -131,6 +133,10 @@ export function PageGrid({ slug, pages, numbering = 0 }: { slug: string; pages: 
               <b>נבחרו <span className="num">{chosen.length}</span> עמודים</b>
               <span className="eyebrow num">{chosen.map((p) => p.page).join(", ")}</span>
               <span className="flex-1" />
+              <button className="btn bg-paper" onClick={() => setExportTarget({ pages: chosen.map((p) => p.page) })}
+                      title="ייצוא העמודים שנבחרו (קובץ אחד או כל עמוד בנפרד, טקסט נוכחי או קריאת המודל)">
+                <Download {...ICON} /> ייצוא
+              </button>
               <button className="btn bg-paper" onClick={reread} title="המנוע ימצא את השורות ויקרא את העמוד מחדש, עם המודל הנוכחי. עמוד שכבר עבדת עליו לא משתנה.">
                 <RefreshCw {...ICON} /> זהה מחדש
               </button>
@@ -179,7 +185,7 @@ export function PageGrid({ slug, pages, numbering = 0 }: { slug: string; pages: 
       {shown.length === 0 && <p className="alert text-muted">אין עמודים במצב הזה.</p>}
       {shown.length > 0 && (
       <div className="border border-line bg-surface">
-        <div className="grid grid-cols-[32px_52px_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.6fr)_88px] items-center gap-4 border-b border-line px-4 py-2 text-[15px] text-muted max-md:hidden" aria-hidden="true">
+        <div className="grid grid-cols-[32px_52px_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.6fr)_116px] items-center gap-4 border-b border-line px-4 py-2 text-[15px] text-muted max-md:hidden" aria-hidden="true">
           <span /><span>סריקה</span><span>עמוד</span><span>מצב</span><span>שורות מאושרות</span><span />
         </div>
         <ul className="m-0 list-none p-0">
@@ -189,7 +195,7 @@ export function PageGrid({ slug, pages, numbering = 0 }: { slug: string; pages: 
           const share = p.lines ? Math.round((100 * p.approved) / p.lines) : 0;
           const href = `/m/${slug}/p/${p.page}`;
           return (
-            <li key={p.page} className={`grid grid-cols-[32px_52px_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.6fr)_88px] items-center gap-4 border-b border-line px-4 py-2 last:border-b-0 max-md:grid-cols-[28px_44px_minmax(0,1fr)_auto] max-md:gap-x-3 max-md:gap-y-1.5 ${on ? "bg-accent-tint" : ""}`}>
+            <li key={p.page} className={`grid grid-cols-[32px_52px_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.6fr)_116px] items-center gap-4 border-b border-line px-4 py-2 last:border-b-0 max-md:grid-cols-[28px_44px_minmax(0,1fr)_auto] max-md:gap-x-3 max-md:gap-y-1.5 ${on ? "bg-accent-tint" : ""}`}>
               <span className="grid place-items-center">
                 <input type="checkbox" className="h-5 w-5 cursor-pointer accent-[var(--accent)]" checked={on}
                        onChange={() => {}} onClick={(e) => toggle(p.page, e.shiftKey)}
@@ -217,14 +223,27 @@ export function PageGrid({ slug, pages, numbering = 0 }: { slug: string; pages: 
                   <span className="num whitespace-nowrap">{p.approved}/{p.lines}</span>
                 </>}
               </span>
-              <span className="text-end max-md:hidden">
-                {p.recognized && <Link href={href} className="link">{st === "done" ? "פתח" : "הגה"}</Link>}
+              <span className="flex items-center justify-end gap-2 max-md:hidden">
+                {p.recognized && (
+                  <>
+                    <button type="button" className="btn btn-icon btn-quiet min-h-9 min-w-9 px-1.5"
+                            onClick={() => setExportTarget({ pageNo: p.page })}
+                            title={`ייצוא עמוד ${p.page} בלבד`} aria-label={`ייצוא עמוד ${p.page}`}>
+                      <Download size={16} strokeWidth={1.5} />
+                    </button>
+                    <Link href={href} className="link">{st === "done" ? "פתח" : "הגה"}</Link>
+                  </>
+                )}
               </span>
             </li>
           );
         })}
         </ul>
       </div>
+      )}
+      {exportTarget && (
+        <ExportDialog slug={slug} pageNo={exportTarget.pageNo} initialPages={exportTarget.pages}
+                      totalPages={present.length} onClose={() => setExportTarget(null)} />
       )}
       {ask && (
         <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) setAsk(false); }}>

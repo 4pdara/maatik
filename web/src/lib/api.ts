@@ -124,7 +124,28 @@ export const replaceInManuscript = (slug: string, body: {
   { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
 );
 
-export const exportUrl = (slug: string, kind: "docx" | "txt") => `/api/engine/v1/manuscripts/${slug}/export.${kind}`;
+export type ExportSource = "current" | "model";
+export interface ExportOpts {
+  source?: ExportSource;
+  pages?: number[] | string;
+  approvedOnly?: boolean;
+  /** For export.zip: the format of each page's file inside the archive. */
+  perPageKind?: "docx" | "txt";
+  download?: boolean;
+}
+export const exportUrl = (slug: string, kind: "docx" | "txt" | "zip", opts: ExportOpts = {}) => {
+  const q = new URLSearchParams();
+  if (kind === "zip") q.set("kind", opts.perPageKind ?? "txt");
+  if (opts.source && opts.source !== "current") q.set("source", opts.source);
+  if (opts.approvedOnly) q.set("approved_only", "true");
+  if (opts.download) q.set("download", "true");
+  if (opts.pages) {
+    const p = Array.isArray(opts.pages) ? opts.pages.join(",") : opts.pages.trim();
+    if (p) q.set("pages", p);
+  }
+  const qs = q.toString();
+  return `/api/engine/v1/manuscripts/${slug}/export.${kind}${qs ? `?${qs}` : ""}`;
+};
 
 /** The owner's assistant: a question about one page, answered as a job. Its suggested actions
  *  are run by the owner's press, with the editor's own tools. */
