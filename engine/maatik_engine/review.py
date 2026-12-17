@@ -36,8 +36,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 MODEL = "claude-opus-5-5"
-EFFORT = "medium"
-MAX_TOKENS = 12000
+EFFORT = "high"
+MAX_TOKENS = 16000
 BAND = 6               # lines per request: large enough to read (measured on bands of 6)
 BAND_WIDTH = 1900      # the band's scan is made this wide at most
 

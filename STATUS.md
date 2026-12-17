@@ -2337,3 +2337,8 @@
     - **1440×900:** חלון הייצוא נפתח מהעורך, ברירת מחדל עמוד בודד (`export.docx?pages=1`), מעבר ל-ZIP + קריאת המודל מפיק `export.zip?kind=docx&source=model` ו-`export.zip?kind=txt&source=model`; צילום מסך נבדק.
     - **390×844:** מגירת הייצוא נפתחת מתפריט העורך, אין גלילה לרוחב (`overflow=False`), צילום מסך נבדק.
 - **לא נבדק:** על האתר והמנוע החיים ב-Modal (ייבדק אחרי מיזוג ה-PR וריצת `deploy-engine` ו-`deploy-web`).
+
+## העלאת רמת החשיבה של Claude ל-high (17.12.2026, בעל השירות)
+- **מומש:** `EFFORT` שונה מ-`"medium"` ל-`"high"` בכל שלושת המקומות שקוראים ל-`claude-opus-5-5`: `engine/maatik_engine/review.py` (`MAX_TOKENS` הועלה ל-16000), `engine/maatik_engine/assistant.py` (`MAX_TOKENS` ל-16000), ו-`engine/maatik_engine/signatures.py` (`MAX_TOKENS` ל-8000, כדי שהתשובה לא תיקטע עם יותר טוקני חשיבה).
+- **נבדק בפועל:** בדיקות היחידה של המנוע (`pytest engine/tests`).
+- **לא נבדק:** קריאה חיה ל-Anthropic API אחרי השינוי (בדיקת עלות וזמן תיעשה בהרצה האמיתית הראשונה באתר).
