@@ -133,6 +133,56 @@ def test_erased_and_hole_marks_are_kept_on_save_and_exported(client):
     assert "marks" not in client.get(f"/v1/manuscripts/{slug}/pages/1").json()["lines"][1]
 
 
+def test_export_per_page_and_model_reading(client):
+    import io
+    import zipfile
+
+    slug = _seed(client)
+    # Seed a second page and edit+approve page 1 so current text differs from engine_text.
+    p1_path = client.data / "manuscripts" / slug / "pages" / "0001.json"
+    p2_path = client.data / "manuscripts" / slug / "pages" / "0002.json"
+    p2 = json.loads(p1_path.read_text(encoding="utf-8"))
+    p2["page"] = 2
+    p2["lines"][0]["text"] = "עמוד שני טקסט"
+    p2["lines"][0]["engine_text"] = "עמוד שני מודל"
+    p2_path.write_text(json.dumps(p2, ensure_ascii=False), encoding="utf-8")
+
+    page1 = client.get(f"/v1/manuscripts/{slug}/pages/1").json()
+    page1["lines"][1]["text"] = "טקסט שאושר על ידי המגיה"
+    page1["lines"][1]["status"] = "approved"
+    assert client.put(f"/v1/manuscripts/{slug}/pages/1", json=page1, headers={"x-maatik-user": "moti"}).status_code == 200
+
+    # Single-page text export (page 2 only)
+    r_p2 = client.get(f"/v1/manuscripts/{slug}/export.txt?pages=2")
+    assert r_p2.status_code == 200
+    assert "עמוד 2" in r_p2.text and "עמוד שני טקסט" in r_p2.text
+    assert "עמוד 1" not in r_p2.text
+
+    # Model-reading text export keeps original OCR even on approved edited lines
+    r_mod = client.get(f"/v1/manuscripts/{slug}/export.txt?pages=1&source=model")
+    assert r_mod.status_code == 200
+    assert "ועל כל ישראל" in r_mod.text
+    assert "טקסט שאושר" not in r_mod.text
+
+    # Per-page ZIP export (txt & docx)
+    r_zip = client.get(f"/v1/manuscripts/{slug}/export.zip?kind=txt&source=model")
+    assert r_zip.status_code == 200
+    zf = zipfile.ZipFile(io.BytesIO(r_zip.content))
+    assert sorted(zf.namelist()) == ["0001.txt", "0002.txt"]
+    assert "ועל כל ישראל" in zf.read("0001.txt").decode("utf-8")
+    assert "עמוד שני מודל" in zf.read("0002.txt").decode("utf-8")
+
+    r_zip_docx = client.get(f"/v1/manuscripts/{slug}/export.zip?kind=docx&pages=1-2")
+    assert r_zip_docx.status_code == 200
+    zfd = zipfile.ZipFile(io.BytesIO(r_zip_docx.content))
+    assert sorted(zfd.namelist()) == ["0001.docx", "0002.docx"]
+
+    # Bad page spec / source rejected cleanly
+    assert client.get(f"/v1/manuscripts/{slug}/export.txt?pages=abc").status_code == 400
+    assert client.get(f"/v1/manuscripts/{slug}/export.txt?pages=99").status_code == 404
+    assert client.get(f"/v1/manuscripts/{slug}/export.txt?source=bad").status_code == 400
+
+
 def test_save_keeps_the_line_a_word_between_the_lines_belongs_to(client):
     slug = _seed(client)
     page = client.get(f"/v1/manuscripts/{slug}/pages/1").json()

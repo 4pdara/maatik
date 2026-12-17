@@ -13,9 +13,10 @@ import { DeletedPages } from "./PageDelete";
 import { ManuscriptDelete } from "./ManuscriptDelete";
 import { TranscriptionImport } from "./TranscriptionImport";
 import { PageOrder } from "./PageOrder";
+import { ExportDialog } from "./ExportDialog";
 
 const ICON = { size: 20, strokeWidth: 1.5, "aria-hidden": true } as const;
-type Panel = "rename" | "script" | "deleted" | "delete" | "import" | "order" | null;
+type Panel = "rename" | "script" | "deleted" | "delete" | "import" | "order" | "export" | null;
 
 /** The ⋮ on a manuscript in the list: rename, script type and permission, deleted pages,
  *  export, upload a transcription, delete. On a computer a small menu under the button; on a
@@ -74,6 +75,7 @@ export function ManuscriptMenu({ slug, name, pages, canSetPermission }: { slug: 
       <hr className="my-1 border-line" />
       <a role="menuitem" className="msmenu-item" href={exportUrl(slug, "docx")} onClick={() => setOpen(false)}><Download {...ICON} /> ייצוא ל-Word</a>
       <a role="menuitem" className="msmenu-item" href={exportUrl(slug, "txt")} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}><Download {...ICON} /> ייצוא לטקסט</a>
+      <button role="menuitem" className="msmenu-item" onClick={() => choose("export")}><Download {...ICON} /> אפשרויות ייצוא (לפי עמודים / קריאת המודל)</button>
       <button role="menuitem" className="msmenu-item" onClick={() => choose("import")}><FileUp {...ICON} /> העלה תעתוק</button>
       {ms?.has_transcription && <button role="menuitem" className="msmenu-item" onClick={() => choose("order")}><ArrowDownUp {...ICON} /> סדר את העמודים לפי התעתוק</button>}
       <hr className="my-1 border-line" /><button role="menuitem" className="msmenu-item text-danger" onClick={() => choose("delete")}><Trash2 {...ICON} /> מחק את כתב היד</button>
@@ -109,6 +111,7 @@ export function ManuscriptMenu({ slug, name, pages, canSetPermission }: { slug: 
       {panel === "delete" && <Modal title="מחיקת כתב היד" onClose={() => setPanel(null)}><ManuscriptDelete slug={slug} name={name} pages={pages} inline /></Modal>}
       {panel === "order" && <Modal title="סידור העמודים לפי התעתוק" wide onClose={() => setPanel(null)}><PageOrder slug={slug} /></Modal>}
       {panel === "import" && <TranscriptionImport slug={slug} startOpen onClose={() => setPanel(null)} />}
+      {panel === "export" && <ExportDialog slug={slug} name={name} totalPages={pages} onClose={() => setPanel(null)} />}
     </>
   );
 }
