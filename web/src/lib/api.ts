@@ -213,3 +213,48 @@ export const decideReview = (slug: string, page: number, revision: number, accep
     `v1/manuscripts/${slug}/pages/${page}/review/decide`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision, accept, reject }),
     });
+
+export type ReviewScope = "unreviewed" | "unapproved" | "all";
+export interface ReviewEstimate {
+  scope: ReviewScope;
+  pages: number[];
+  page_count: number;
+  counts: { total: number; unapproved: number; unreviewed: number; already_approved: number; already_reviewed: number };
+  usd_per_page: number | null;
+  usd: number | null;
+  seconds_per_page: number | null;
+  minutes: number | null;
+  based_on_pages: number;
+  basis: string | null;
+  month_usd: number;
+  cap_usd: number;
+  remaining_usd: number;
+  over_cap: boolean;
+  model: string;
+  effort: string;
+}
+export interface ReviewBatchStatus {
+  status: "running" | "done" | "failed";
+  job_id?: string;
+  total: number;
+  done: number;
+  done_pages: number[];
+  failed: { page: number; error: string }[];
+  suggestions: number;
+  usd: number;
+  current_pages: number[];
+  stopped_cap: boolean;
+  error: string | null;
+  month_usd?: number;
+  cap_usd?: number;
+  started_at?: string;
+  updated_at?: string;
+}
+export const getReviewEstimate = (slug: string, scope: ReviewScope = "unreviewed") =>
+  call<ReviewEstimate>(`v1/manuscripts/${slug}/review/estimate?scope=${scope}`);
+export const getReviewBatchStatus = (slug: string) =>
+  call<{ batch: ReviewBatchStatus | null }>(`v1/manuscripts/${slug}/review/status`);
+export const startReviewAll = (slug: string, scope: ReviewScope) =>
+  call<{ job_id: string; pages: number[] }>(`v1/manuscripts/${slug}/review`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope }),
+  });

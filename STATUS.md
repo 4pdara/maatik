@@ -2342,3 +2342,19 @@
 - **מומש:** `EFFORT` שונה מ-`"medium"` ל-`"high"` בכל שלושת המקומות שקוראים ל-`claude-opus-5-5`: `engine/maatik_engine/review.py` (`MAX_TOKENS` הועלה ל-16000), `engine/maatik_engine/assistant.py` (`MAX_TOKENS` ל-16000), ו-`engine/maatik_engine/signatures.py` (`MAX_TOKENS` ל-8000, כדי שהתשובה לא תיקטע עם יותר טוקני חשיבה).
 - **נבדק בפועל:** בדיקות היחידה של המנוע (`pytest engine/tests`).
 - **לא נבדק:** קריאה חיה ל-Anthropic API אחרי השינוי (בדיקת עלות וזמן תיעשה בהרצה האמיתית הראשונה באתר).
+
+## בדיקת AI (Claude) לכל העמודים מדף כתב היד (17.12.2026, בעל השירות)
+- **מומש:**
+  - **מנוע (`engine/modal_app.py`, `engine/tests/test_api_smoke.py`):**
+    - פונקציית רקע `review_all` ב-Modal שמריצה `review_page` במקביל בקבוצות של 3 עמודים (`REVIEW_BATCH_CHUNK = 3`), שומרת התקדמות חיה ב-`reviews/batch.json`, בודקת את התקרה החודשית של Claude בין קבוצות ועוצרת אוטומטית אם התקרה מושגת. שום תיקון לא נכנס לשורות בלי אישור בעורך.
+    - שלוש נקודות קצה למנהל בלבד (`require_admin`): `GET /v1/manuscripts/{slug}/review/estimate?scope=unreviewed|unapproved|all` (הערכת עלות וזמן אמיתיים לפי `assistant_usage` מהרצות קודמות + יתרת תקציב חודשי), `GET /v1/manuscripts/{slug}/review/status` (מצב ריצה מאומת מול `FunctionCall`), ו-`POST /v1/manuscripts/{slug}/review` (מפעיל ריצת רקע, דוחה 409 אם כבר רץ/תקרה/אפס עמודים).
+    - נקודות הקצה והכפתור לבדיקת AI בתוך כל עמוד בודד (`Editor.tsx`, `ReviewDialog.tsx`) נשארו ללא שינוי.
+  - **אתר (`web/src/lib/engine-routes.ts`, `api.ts`, `ReviewAllButton.tsx`, `ManuscriptActions.tsx`, `app/m/[slug]/page.tsx`):**
+    - נוספו הנתיבים החדשים ל-`engine-routes.ts`, וכפתור **"בדיקת AI לכל העמודים"** (`ReviewAllButton`) למנהל בדף הראשי של כתב היד (בשורת הפעולות במחשב ובתפריט הפעולות בטלפון).
+    - הכפתור תמיד פותח קודם חלון אישור (במחשב) / מגירה (בטלפון) עם בחירת היקף (ברירת מחדל: עמודים שעוד לא הוגהו ולא נבדקו ב-AI), הערכת עלות וזמן לפני הפעלה, הצגת תקציב Claude החודשי ואזהרה מעל 2$ או חריגה מהתקרה, וכפתור אישור מפורש — לא מתחיל לרוץ לפני אישור. בזמן הריצה מציג מד התקדמות ונקודת סטטוס על הכפתור גם אחרי רענון עמוד.
+- **נבדק בפועל (בלי עלות Modal):**
+  - בדיקות המנוע (`pytest engine/tests`): **213 עברו**, 2 דולגו, 0 נכשלו (כולל בדיקת API חדשה `test_manuscript_ai_review_estimate_and_batch` להרשאות מנהל, הערכת עלות, הפעלה, סטטוס ומניעת הפעלה כפולה).
+  - `npx tsc --noEmit`, `scripts/check-engine-routes.mts` (64 נתיבים מותרים) ו-`next build` עברו בלי שגיאות.
+  - בדיקת Playwright ב-Chromium מול `mock_engine.py` ו-`next start` (ללא `pageerror`): נבדקו צילומי מסך ב-1440×900 (חלון אישור) וב-390×844 (מגירת טלפון) — הערכת העלות וכפתור האישור מוצגים, אין גלילה לרוחב (`overflow=False`), ותוקן סדר הצגת `(N)` אחרי `ב-AI` ב-RTL.
+- **לא נבדק:** הרצה חיה של `review_all` ב-Modal מול Anthropic API (ייבדק בהרצה אמיתית באתר אחרי הפריסה).
+

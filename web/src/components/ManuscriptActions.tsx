@@ -5,11 +5,14 @@ import { useRouter } from "next/navigation";
 import { Download } from "lucide-react";
 import { recognizeAll } from "@/lib/api";
 import { ExportDialog } from "./ExportDialog";
+import { ReviewAllButton } from "./ReviewAllButton";
 import { TrainButton } from "./TrainButton";
 import { TranscriptionImport } from "./TranscriptionImport";
 import { Toast, useToast } from "./Toast";
 
-export function ManuscriptActions({ slug, unrecognized }: { slug: string; unrecognized: number }) {
+export function ManuscriptActions({ slug, unrecognized, canAiAll = false }: {
+  slug: string; unrecognized: number; canAiAll?: boolean;
+}) {
   const [busy, setBusy] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const toast = useToast();
@@ -42,6 +45,7 @@ export function ManuscriptActions({ slug, unrecognized }: { slug: string; unreco
               title="מזהה עם המודל הפעיל את כל העמודים שאין בהם עדיין עבודה שלך">
         {unrecognized === 1 ? "זהה את העמוד שלא זוהה" : unrecognized ? `זהה ${unrecognized} עמודים שלא זוהו` : "זהה עמודים שלא הוגהו"}
       </button>
+      {canAiAll && <ReviewAllButton slug={slug} />}
       <TrainButton slug={slug} onOpenChange={(o) => { if (!o) router.refresh(); }}
                    onFinished={() => router.refresh()} />
       {exportOpen && <ExportDialog slug={slug} onClose={() => setExportOpen(false)} />}

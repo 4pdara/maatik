@@ -183,6 +183,62 @@ def test_export_per_page_and_model_reading(client):
     assert client.get(f"/v1/manuscripts/{slug}/export.txt?source=bad").status_code == 400
 
 
+def test_manuscript_ai_review_estimate_and_batch(client, monkeypatch):
+    import modal_app as M
+
+    slug = _seed(client)
+    # Seed a second page that is already fully approved, and mark page 1 with a logged review cost.
+    p1_path = client.data / "manuscripts" / slug / "pages" / "0001.json"
+    p2_path = client.data / "manuscripts" / slug / "pages" / "0002.json"
+    p2 = json.loads(p1_path.read_text(encoding="utf-8"))
+    p2["page"] = 2
+    for l in p2["lines"]:
+        l["status"] = "approved"
+    p2_path.write_text(json.dumps(p2, ensure_ascii=False), encoding="utf-8")
+
+    # Log a prior review run so the estimate computes a real per-page USD average.
+    from maatik_engine import runlog
+    runlog.write(M.ASSISTANT_USAGE, {
+        "at": "2026-12-16T10:00:00+00:00", "kind": "review", "slug": slug, "page": 1,
+        "usd": 0.15, "seconds": 30.0, "model": "claude-opus-5-5", "error": None,
+    })
+
+    # Editor (non-admin) is refused on whole-manuscript costly review endpoints.
+    assert client.get(f"/v1/manuscripts/{slug}/review/estimate", headers={"x-maatik-user": "moti"}).status_code == 403
+    assert client.post(f"/v1/manuscripts/{slug}/review", json={"scope": "unreviewed"}, headers={"x-maatik-user": "moti"}).status_code == 403
+
+    # Admin sees exact counts and cost estimate (page 1 unreviewed, page 2 approved).
+    r_est = client.get(f"/v1/manuscripts/{slug}/review/estimate?scope=unreviewed", headers={"x-maatik-user": "owner"})
+    assert r_est.status_code == 200, r_est.text
+    est = r_est.json()
+    assert est["pages"] == [1]
+    assert est["counts"]["total"] == 2 and est["counts"]["already_approved"] == 1 and est["counts"]["unreviewed"] == 1
+    assert est["usd_per_page"] == 0.15 and est["usd"] == 0.15 and est["basis"] == "this manuscript"
+
+    r_all = client.get(f"/v1/manuscripts/{slug}/review/estimate?scope=all", headers={"x-maatik-user": "owner"})
+    assert r_all.status_code == 200 and r_all.json()["pages"] == [1, 2] and r_all.json()["usd"] == 0.30
+
+    # Starting batch spawns review_all (stubbed) and writes batch.json status.
+    spawned = []
+    class _FakeCall:
+        object_id = "fc-reviewbatch123"
+        def get(self, timeout=0):
+            raise TimeoutError
+    monkeypatch.setattr(M.review_all, "spawn", lambda s, pages, who: (spawned.append((s, pages, who)) or _FakeCall()))
+    monkeypatch.setattr(M.modal.FunctionCall, "from_id", staticmethod(lambda jid: _FakeCall()))
+
+    r_go = client.post(f"/v1/manuscripts/{slug}/review", json={"scope": "unreviewed"}, headers={"x-maatik-user": "owner"})
+    assert r_go.status_code == 200, r_go.text
+    assert r_go.json() == {"job_id": "fc-reviewbatch123", "pages": [1]}
+    assert spawned == [(slug, [1], "owner")]
+
+    r_st = client.get(f"/v1/manuscripts/{slug}/review/status", headers={"x-maatik-user": "owner"})
+    assert r_st.status_code == 200 and r_st.json()["batch"]["status"] == "running" and r_st.json()["batch"]["total"] == 1
+
+    # Double-starting while already running is rejected with 409.
+    assert client.post(f"/v1/manuscripts/{slug}/review", json={"scope": "all"}, headers={"x-maatik-user": "owner"}).status_code == 409
+
+
 def test_save_keeps_the_line_a_word_between_the_lines_belongs_to(client):
     slug = _seed(client)
     page = client.get(f"/v1/manuscripts/{slug}/pages/1").json()
