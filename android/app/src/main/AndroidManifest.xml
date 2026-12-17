@@ -3,6 +3,8 @@
 
     <!-- The camera is reached through the system camera app (an intent), so no camera permission. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- To try the site again by itself when the phone is back online (no prompt: a normal permission). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:label="@string/app_name"

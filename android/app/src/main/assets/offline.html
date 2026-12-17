@@ -11,18 +11,62 @@
   body { background: var(--paper); color: var(--ink); font-family: "IBM Plex Sans Hebrew", "Arial Hebrew", Arial, sans-serif; font-size: 18px; line-height: 28px;
          display: grid; place-items: center; }
   main { display: grid; gap: 16px; max-width: 420px; padding-inline: 16px; }
+  p { margin: 0; }
   .brand { font-size: 26px; font-weight: 700; }
   .muted { color: var(--ink-muted); font-size: 16px; }
+  .detail { color: var(--ink-muted); font-size: 13px; line-height: 20px; direction: ltr; text-align: end; unicode-bidi: plaintext; }
   button { font: inherit; min-height: 48px; padding-inline: 24px; border: 1px solid var(--accent); border-radius: 2px;
            background: var(--accent); color: var(--accent-ink); font-weight: 700; justify-self: start; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
   <span class="brand">מעתיק</span>
-  <p>אין חיבור לאתר. בדוק שהטלפון מחובר לאינטרנט ונסה שוב.</p>
+  <p id="trying" hidden>מתחבר לאתר שוב…</p>
+  <div id="failed" hidden>
+    <p>אין חיבור לאתר. בדוק שהטלפון מחובר לאינטרנט ונסה שוב.</p>
+    <p class="muted">כשהחיבור יחזור, האפליקציה תנסה שוב לבד.</p>
+  </div>
   <p class="muted">עמודים שכבר צילמת נשמרו בגלריה, בתיקייה Pictures/Maatik.</p>
-  <button type="button" onclick="location.href='https://pdara--maatik-web.us-east.modal.run/'">נסה שוב</button>
+  <button type="button" id="again">נסה שוב</button>
+  <p class="detail" id="detail"></p>
 </main>
+<script>
+  // The app passes the details after "#": next (the site path to go back to), code and desc
+  // (the network error), and retrying (the number of the quiet retry that is waiting).
+  var SITE = "https://pdara--maatik-web.us-east.modal.run";
+  function params() {
+    var out = {};
+    location.hash.replace(/^#/, "").split("&").forEach(function (kv) {
+      if (!kv) return;
+      var i = kv.indexOf("=");
+      var k = i < 0 ? kv : kv.slice(0, i);
+      var v = i < 0 ? "" : kv.slice(i + 1);
+      try { out[decodeURIComponent(k)] = decodeURIComponent(v.replace(/\+/g, " ")); } catch (e) { }
+    });
+    return out;
+  }
+  function target(p) {
+    // Only a path of the site itself (not "//host" or "/\host").
+    var next = p.next || "/";
+    if (next.charAt(0) !== "/" || next.charAt(1) === "/" || next.charAt(1) === "\\") next = "/";
+    return SITE + next;
+  }
+  function render() {
+    var p = params();
+    var retrying = !!p.retrying;
+    document.getElementById("trying").hidden = !retrying;
+    document.getElementById("failed").hidden = retrying;
+    var detail = "";
+    if (p.desc || p.code) detail = (p.desc || "") + (p.code ? " (" + p.code + ")" : "");
+    document.getElementById("detail").textContent = detail;
+  }
+  document.getElementById("again").addEventListener("click", function () {
+    location.href = target(params());
+  });
+  window.addEventListener("hashchange", render);
+  render();
+</script>
 </body>
 </html>
