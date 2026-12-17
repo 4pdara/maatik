@@ -14,8 +14,8 @@ from pathlib import Path
 from .assistant import IMAGE_LONG_SIDE, cost
 
 MODEL = "claude-opus-5-5"
-EFFORT = "medium"
-MAX_TOKENS = 4000
+EFFORT = "high"
+MAX_TOKENS = 8000
 
 PROMPT = """This is one page of a printed book of signatures of the rabbis and judges of a Moroccan Jewish community. Each signature is a box: a heading with the name, the facsimile of the handwritten signature, and under it a printed line with the editor's full reading of that signature (often ending with ס"ט or סיל"ט).
 
