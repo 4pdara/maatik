@@ -167,8 +167,13 @@ def calibrate(
     threads: int = 2,
     workers: int = 0,
     device: str = "cpu",
+    start_from: tuple[Path, str] | None = None,
 ) -> dict:
-    """device: where ketos trains ("cpu" or "cuda:0"); reading the test lines stays on the CPU."""
+    """device: where ketos trains ("cpu" or "cuda:0"); reading the test lines stays on the CPU.
+
+    start_from: train from this model (e.g. the active general model) instead of the
+    manuscript's own active version ("recalibrate from the general model"). The new version is
+    still measured against the manuscript's active model and replaces it only if it is better."""
     t0 = time.monotonic()
     mpath = ms_dir / "manuscript.json"
     manuscript = load_json(mpath, {})
@@ -177,6 +182,7 @@ def calibrate(
     save_json(mpath, manuscript)
 
     current_model, current_name = active_model_path(ms_dir, manuscript, base_model)
+    train_from, train_from_name = start_from or (current_model, current_name)
     versions = [int(p.name[1:]) for p in (ms_dir / "models").glob("v*") if p.name[1:].isdigit()]
     version = f"v{max(versions, default=0) + 1}"
     out = ms_dir / "models" / version
@@ -186,7 +192,7 @@ def calibrate(
         train_files, test_files, train_lines, test_lines = build_sets(ms_dir, pages, split, tmp)
         before = evaluate(current_model, test_files, tmp / "eval-before", threads)
         fit_files, val_files = split_validation(train_files)
-        result = finetune(current_model, fit_files, out, fmt="alto", eval_files=val_files,
+        result = finetune(train_from, fit_files, out, fmt="alto", eval_files=val_files,
                           epochs=epochs, min_epochs=min_epochs, lag=lag, lrate=lrate,
                           augment=augment, threads=threads, workers=workers, device=device)
         result["validation_pages"] = [int(p.stem) for p in (val_files or [])]
@@ -197,7 +203,9 @@ def calibrate(
                     and after["cer"] < before["cer"])
     metrics = {
         "version": version,
-        "trained_from": current_name,
+        "trained_from": train_from_name,
+        "compared_with": current_name,
+        "restarted": start_from is not None,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "train_pages": [n for n in pages if n not in split["test"]],
         "test_pages": split["test"],

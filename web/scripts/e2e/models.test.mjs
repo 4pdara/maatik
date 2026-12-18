@@ -65,6 +65,25 @@ async function run(width, height) {
   check(ms.includes("פענוח מילים 82.0%"), `${width}: manuscript page shows decoding in words (82.0%)`);
   await page.screenshot({ path: `${out}/manuscript-${width}.png`, fullPage: false });
 
+  // "Improve the model" dialog: recalibrate from the general model (the manuscript has v1).
+  let train = page.locator("button", { hasText: "שפר את המודל" }).filter({ visible: true });
+  if (await train.count() === 0) {
+    await page.getByRole("button", { name: "פעולות" }).click();
+    train = page.locator("button", { hasText: "שפר את המודל" }).filter({ visible: true });
+  }
+  await train.first().click();
+  const restart = page.getByTestId("restart-from-shared");
+  await restart.waitFor({ timeout: 10000 });
+  const rt = await restart.innerText();
+  check(rt.includes("כייל מחדש מהמודל הכללי"), `${width}: the dialog has "recalibrate from the general model"`);
+  check(rt.includes("מהמודל הכללי (v2)") && rt.includes("ולא מ-v1"), `${width}: it says it starts from the general model v2, not v1 (${rt.replace(/\s+/g, " ").slice(0, 80)})`);
+  check(rt.includes("41") && rt.includes("נשארת"), `${width}: it says it learns from all 41 approved lines and the old version stays unless better`);
+  check(await noSideScroll(page), `${width}: no sideways scroll, training dialog`);
+  await page.screenshot({ path: `${out}/restart-${width}.png`, fullPage: false });
+  const sent = page.waitForRequest((r) => r.url().includes("/calibrate") && r.method() === "POST");
+  await restart.getByRole("button", { name: "כייל מחדש מהמודל הכללי" }).click();
+  check((await sent).url().includes("from_shared=true"), `${width}: the button asks the engine to start from the shared model`);
+
   check(errors.length === 0, `${width}: no errors in the page${errors.length ? ": " + errors.join(" | ") : ""}`);
   await b.close();
 }

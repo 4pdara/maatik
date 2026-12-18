@@ -1052,24 +1052,29 @@ def error_report(slug: str, started_by: str | None = None) -> dict:
 
 @app.function(image=gpu_train_image, volumes={DATA.as_posix(): volume}, gpu=GPU_TYPE, cpu=GPU_TRAIN_CPU,
               memory=GPU_TRAIN_MEMORY_MIB, timeout=3 * 3600)
-def calibrate_manuscript(slug: str, epochs: int = 6, n_test: int = 3, started_by: str | None = None) -> dict:
-    """"Improve the model": train a new version from this manuscript's approved lines."""
+def calibrate_manuscript(slug: str, epochs: int = 6, n_test: int = 3, started_by: str | None = None,
+                         from_shared: bool = False) -> dict:
+    """"Improve the model": train a new version from this manuscript's approved lines.
+    from_shared: start from the shared model (script type, else general) instead of the
+    manuscript's own active version; it still replaces that version only if it is better."""
     from maatik_engine.calibrate import calibrate
 
     t0 = time.monotonic()
     volume.reload()
     record = {"kind": "calibrate", "slug": slug, "started_at": datetime.now(timezone.utc).isoformat(),
               "worker": {"cpu": GPU_TRAIN_CPU, "memory_mib": GPU_TRAIN_MEMORY_MIB, "gpu": GPU_TYPE}, "max_epochs": epochs,
-              "started_by": started_by}
+              "started_by": started_by, "from_shared": from_shared}
     _start_run(slug, record)
     try:
         from maatik_engine import shared
 
         manuscript = _read_json(_ms_dir(slug) / "manuscript.json", {})
-        start, _ = shared.fallback(SHARED, manuscript, MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"],
-                                   f"base:{DEFAULT_MODEL}")
+        start, start_label = shared.fallback(SHARED, manuscript,
+                                             MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"],
+                                             f"base:{DEFAULT_MODEL}")
         metrics = calibrate(_ms_dir(slug), start, n_test=n_test, epochs=epochs,
-                            threads=int(GPU_TRAIN_CPU) - 2, workers=2, device=GPU_DEVICE)
+                            threads=int(GPU_TRAIN_CPU) - 2, workers=2, device=GPU_DEVICE,
+                            start_from=(start, start_label) if from_shared else None)
         if started_by:
             # Who started it, kept with the version for the statistics.
             mpath = _ms_dir(slug) / "models" / metrics["version"] / "metrics.json"
@@ -1945,9 +1950,15 @@ def api():
         versions = [_read_json(v / "metrics.json") for v in (d / "models").glob("v*")]
         versions = [v for v in versions if v]
         last = max(versions, key=lambda v: int(v["version"][1:]), default=None)
+        from maatik_engine import shared
+
+        # The shared model "recalibrate from the general model" would start from.
+        shared_start = shared.fallback(SHARED, _read_json(d / "manuscript.json", {}), Path("/nonexistent"),
+                                       f"base:{DEFAULT_MODEL}")[1]
         out = {"approved_train_lines": _approved_train_lines(slug),
                "last_trained_lines": last["train_lines"] if last else 0,
                "last_version": last["version"] if last else None,
+               "shared_start": shared_start,
                "job": None}
         if t:
             state = job_state(t["job_id"])
@@ -3216,7 +3227,7 @@ def api():
         return {"job_id": filter_experiment.spawn(slug).object_id}
 
     @web.post("/v1/manuscripts/{slug}/calibrate")
-    def start_calibrate(slug: str, request: Request, epochs: int = 6):
+    def start_calibrate(slug: str, request: Request, epochs: int = 6, from_shared: bool = False):
         check(slug, 1)
         if not (1 <= epochs <= 60):
             raise HTTPException(status_code=400, detail="epochs 1..60")
@@ -3227,10 +3238,10 @@ def api():
             raise HTTPException(status_code=409, detail={"message": "a training run is already going",
                                                          "job_id": t["job_id"]})
         who = actor(request)
-        call = calibrate_manuscript.spawn(slug, epochs, 3, who)
-        _write_json(tpath, {"job_id": call.object_id, "epochs": epochs, "started_by": who,
+        call = calibrate_manuscript.spawn(slug, epochs, 3, who, from_shared)
+        _write_json(tpath, {"job_id": call.object_id, "epochs": epochs, "started_by": who, "from_shared": from_shared,
                             "started_at": datetime.now(timezone.utc).isoformat()})
-        log(request, "train_start", slug=slug, job_id=call.object_id)
+        log(request, "train_start", slug=slug, job_id=call.object_id, from_shared=from_shared)
         volume.commit()
         return {"job_id": call.object_id}
 
