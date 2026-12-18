@@ -58,6 +58,12 @@ async function run(width, height) {
   check((await held.locator("summary").innerText()).includes("נבחרו 1"), `${width}: the held-out list's line says what was picked`);
   check(await noSideScroll(page), `${width}: no sideways scroll, open`);
   await page.screenshot({ path: `${out}/models-open-${width}.png`, fullPage: true });
+  for (const [nm, full] of [["closed", false], ["open", true]]) {
+    if (nm === "closed") { for (const s of await page.locator("details.fold > summary").all()) await s.click(); }
+    const buf = await page.screenshot({ type: "jpeg", quality: 45, fullPage: full });
+    console.log(`SHOT ${width}-${nm} ${buf.toString("base64")}`);
+    if (nm === "closed") { for (const s of await page.locator("details.fold > summary").all()) await s.click(); }
+  }
 
   await page.goto(`${BASE}/m/demo`, { waitUntil: "networkidle" });
   const ms = await page.locator("main").innerText();
