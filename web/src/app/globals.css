@@ -422,5 +422,11 @@ body {
     .vtable td { display: flex; justify-content: space-between; gap: 14px; border: 0; padding: 4px 0; text-align: start; }
     .vtable td::before { content: attr(data-k); flex: none; color: var(--ink-muted); font-size: 14px; }
   }
+
+  /* Screens for someone who is not signed in (login, sign-up, "sign in again") carry data-no-nav.
+     The login page is shown at the requested address (a rewrite in middleware.ts), so the address
+     alone cannot tell the bars to hide: they hide here, already in the server's HTML. */
+  body:has([data-no-nav]) :is(.mobile-nav, .mobile-nav-spacer, .nav-rail) { display: none !important; }
+  body:has([data-no-nav]):has(.nav-rail) { padding-inline-start: 0; }
 }
 

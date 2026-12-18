@@ -1,6 +1,6 @@
 name: web-tests
 
-# The editor's tests (web/scripts/e2e: saving, undo, approving a line, at 1440 and 390) against a
+# The editor's tests (web/scripts/e2e: saving, undo, approving a line, at 1440 and 390; no navigation bars when signed out) against a
 # mock engine on the runner. No Modal, no real manuscript, no money. Called by deploy-web before
 # it deploys, so a site that breaks these does not go up.
 
@@ -39,6 +39,7 @@ jobs:
           for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:3100/login && break; sleep 1; done
       - run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
       - run: node scripts/e2e/editor.test.mjs
+      - run: node scripts/e2e/nav.test.mjs
       - run: node scripts/e2e/models.test.mjs models-shots
       - if: always()
         uses: actions/upload-artifact@v4

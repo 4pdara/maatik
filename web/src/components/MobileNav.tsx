@@ -13,6 +13,9 @@ export function readLastPlace(): LastPlace | null {
   try { const v = JSON.parse(localStorage.getItem(LAST_KEY) ?? "null"); return v && v.slug && v.page ? v : null; } catch { return null; }
 }
 
+// Not shown on the login and sign-up pages. When a signed-out person opens any other address,
+// middleware.ts shows the login page at that same address, so the path here is not "/login":
+// those screens carry data-no-nav and globals.css hides the bars there.
 const HIDDEN = [/^\/login/, /^\/join/];
 
 /** The phone's bottom bar: icons only (the names are their labels), always in the same place.
