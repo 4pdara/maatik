@@ -298,6 +298,21 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
     return () => { clearInterval(t); events.forEach((ev) => removeEventListener(ev, touch)); };
   }, [slug, pageNo]);
 
+  // The page goes out of sight (another app on the phone, another tab): what waits to be saved
+  // is kept in the browser and sent now, not after the save's short delay. In the background the
+  // phone may stop the page's timers or cut its network, and a page left there may be closed.
+  useEffect(() => {
+    const away = () => {
+      if (document.visibilityState !== "hidden" || !dirty.current) return;
+      const p = pageRef.current;
+      if (p) { try { localStorage.setItem(draftKey, JSON.stringify({ revision: p.revision, lines: p.lines })); } catch { /* no storage */ } }
+      if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+      void doSave();
+    };
+    document.addEventListener("visibilitychange", away);
+    return () => document.removeEventListener("visibilitychange", away);
+  }, [doSave, draftKey]);
+
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (dirty.current || inFlight.current) e.preventDefault(); };
     addEventListener("beforeunload", warn);

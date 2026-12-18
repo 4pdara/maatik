@@ -250,6 +250,7 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         visible = true;
+        web.resumeTimers();
         // Back online while the no-connection page is shown: try the site again by itself.
         // (Also called right away when a network is already up, e.g. the app is opened again.)
         ConnectivityManager cm = getSystemService(ConnectivityManager.class);
@@ -277,6 +278,10 @@ public class MainActivity extends Activity {
     protected void onStop() {
         super.onStop();
         visible = false;
+        // While the app is away the site's own timers (polls, page refreshes) stay quiet. Android
+        // often cuts an app's network in the background, and a refresh that failed there came
+        // back as the site's error screen. Back on screen they run again.
+        web.pauseTimers();
         // No retries in the background; back on screen, the network callback below tries again at once.
         if (offline) {
             ui.removeCallbacks(retryNow);
@@ -440,7 +445,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        web.onPause(); // the page sees itself hidden (and the editor saves what is waiting)
         CookieManager.getInstance().flush();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        web.onResume();
     }
 
     @Override
