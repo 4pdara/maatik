@@ -41,6 +41,11 @@ public class MainActivity extends Activity {
     static final int REQ_FILES = 1;
     /** Quiet retries after a failed page load (a short network drop, or the site restarting after a deploy). */
     static final long[] RETRY_DELAYS_MS = {2000, 5000, 10000};
+    /**
+     * After the quick retries, keep trying this often while the no-connection page is on screen
+     * (the phone's DNS sometimes fails to find the site's name for a minute while Chrome gets through).
+     */
+    static final long SLOW_RETRY_MS = 30000;
 
     private WebView web;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -51,6 +56,8 @@ public class MainActivity extends Activity {
     private int failures = 0;
     /** True while the "no connection" page is shown instead of the site. */
     private boolean offline = false;
+    /** True while the app is on screen; the slow retries run only then. */
+    private boolean visible = false;
     private ConnectivityManager.NetworkCallback netCallback;
     private final Runnable retryNow = this::retry;
     private ValueCallback<Uri[]> pendingFiles;
@@ -209,6 +216,7 @@ public class MainActivity extends Activity {
     private void showOffline(int code, String description) {
         offline = true;
         boolean again = failures < RETRY_DELAYS_MS.length;
+        ui.removeCallbacks(retryNow);
         // The details go after "#" (not "?"), so the asset file is found whatever WebView does with a query.
         Uri.Builder page = new Uri.Builder();
         Uri w = Uri.parse(isSite(wanted) ? wanted : SITE);
@@ -221,9 +229,11 @@ public class MainActivity extends Activity {
         page.appendQueryParameter("desc", description == null ? "" : description);
         if (again) {
             page.appendQueryParameter("retrying", String.valueOf(failures + 1));
-            ui.removeCallbacks(retryNow);
             ui.postDelayed(retryNow, RETRY_DELAYS_MS[failures]);
             failures++;
+        } else if (visible) {
+            // The page says the app keeps trying by itself; it does, every half minute, while on screen.
+            ui.postDelayed(retryNow, SLOW_RETRY_MS);
         }
         web.loadUrl(OFFLINE + "#" + page.build().getEncodedQuery());
     }
@@ -239,6 +249,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        visible = true;
         // Back online while the no-connection page is shown: try the site again by itself.
         // (Also called right away when a network is already up, e.g. the app is opened again.)
         ConnectivityManager cm = getSystemService(ConnectivityManager.class);
@@ -265,6 +276,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
+        visible = false;
+        // No retries in the background; back on screen, the network callback below tries again at once.
+        if (offline) {
+            ui.removeCallbacks(retryNow);
+        }
         ConnectivityManager cm = getSystemService(ConnectivityManager.class);
         if (cm != null && netCallback != null) {
             try {
