@@ -15,6 +15,8 @@ interface Layer {
   layer: string; label: string; active: string | null; versions: SharedVersion[]; eligible: string[];
   estimate_all: { lines: number; epochs: number; seconds: number; usd: number };
   job: null | { status: string; started_at: string; holdout: string[]; estimate: { usd: number; seconds: number }; error?: string };
+  /** New approved lines since the active version, toward a recommended number (engine: shared.new_lines_progress). */
+  progress?: { version: string | null; since: string | null; learned: number; now: number; new: number; target: number };
 }
 interface LineCounts { lines: number; right: number; cut: number; merged: number; split: number; missing: number; extra: number }
 interface SigCounts { signatures: number; found: number; missing: number; extra: number; swallowed: number }
@@ -123,6 +125,8 @@ function LayerCard({ layer, names }: { layer: Layer; names: Record<string, strin
         </p>
       )}
 
+      {layer.progress && <NewLines p={layer.progress} general={layer.layer === "general"} />}
+
       {layer.versions.length > 0 && (
         <Fold title="הגרסאות" count={layer.versions.length}>
         <div className="overflow-x-auto">
@@ -198,6 +202,43 @@ function LayerCard({ layer, names }: { layer: Layer; names: Record<string, strin
       )}
       {msg && <p className={`m-0 ${msg.ok ? "" : "text-danger"}`} role="status">{msg.text}</p>}
     </section>
+  );
+}
+
+/** New lines to learn from since the active version (the owner, 18.12.2026): a bar that grows with
+ *  every approved line, red while far from the recommended number and green once there, and keeps
+ *  growing after it until a training that improves the model starts it again from zero. */
+function NewLines({ p, general }: { p: NonNullable<Layer["progress"]>; general: boolean }) {
+  const fmt = new Intl.NumberFormat("he-IL");
+  const share = p.target > 0 ? Math.min(1, p.new / p.target) : 0;
+  const reached = p.new >= p.target;
+  // The bar's end is past the target, so it can keep growing after it; the mark shows the target.
+  const scale = Math.max(p.target * 1.5, p.new * 1.1, 1);
+  const fill = Math.min(100, (100 * p.new) / scale);
+  const mark = (100 * p.target) / scale;
+  const color = `color-mix(in oklab, var(--approved) ${Math.round(share * 100)}%, var(--danger))`;
+  const since = p.since ? new Date(p.since).toLocaleDateString("he-IL", { timeZone: "Asia/Jerusalem" }) : null;
+  return (
+    <div className="grid gap-1.5" data-testid="new-lines">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+        <span className="font-medium">שורות חדשות לאימון{p.version ? ` מאז ${p.version}` : ""}{since ? ` (${since})` : ""}:</span>
+        <span className="num font-text text-[22px] font-medium" style={{ color }}>{fmt.format(p.new)}</span>
+        <span className="num text-muted">מתוך היעד {fmt.format(p.target)}</span>
+        <span className={reached ? "font-medium text-[var(--approved)]" : "text-muted"}>
+          {reached ? "הגיע ליעד: כדאי לאמן גרסה חדשה" : `עוד ${fmt.format(p.target - p.new)} שורות עד היעד`}
+        </span>
+      </div>
+      <div className="relative h-3 border border-line bg-paper" role="progressbar" aria-valuemin={0} aria-valuemax={p.target}
+           aria-valuenow={p.new} aria-label={`שורות חדשות לאימון: ${p.new} מתוך היעד ${p.target}`}>
+        <div className="h-full" style={{ width: `${fill}%`, background: color }} />
+        <div className="absolute inset-y-0 w-[2px] bg-[var(--ink)]" style={{ insetInlineStart: `${mark}%` }} aria-hidden="true" />
+      </div>
+      <span className="eyebrow">
+        היעד הוא חצי ממה שהגרסה הפעילה למדה ({fmt.format(p.learned)} שורות), ולפחות 500.
+        {general ? " כך היה עד עכשיו: הוספת 1,242 שורות ל-v3 שיפרה את הפענוח, ואימון בלי שורות חדשות (v4) לא שיפר." : ""}
+        {" "}אחרי אימון שמשפר, הספירה מתחילה מאפס.
+      </span>
+    </div>
   );
 }
 

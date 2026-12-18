@@ -157,6 +157,37 @@ def collect(ms_root: Path, slugs: list[str], *, skip_test_pages: bool) -> list[t
     return out
 
 
+def lines_by_manuscript(pages: list[tuple[str, int, dict, Path]]) -> dict[str, int]:
+    """Approved lines per manuscript, from collect()."""
+    out: dict[str, int] = {}
+    for slug, _, tp, _ in pages:
+        out[slug] = out.get(slug, 0) + len(tp["lines"])
+    return out
+
+
+def new_lines_progress(active: dict | None, now_by_manuscript: dict[str, int]) -> dict:
+    """New approved lines a layer could learn from since its active version (the owner,
+    18.12.2026: a bar that fills up toward a recommended number and starts again after a training
+    that improved). Counts the lines of the training pages of every manuscript the layer may learn
+    from, minus the manuscripts that version kept aside to measure on, minus what it learned from.
+
+    Target: half of what the active version learned from, at least 500, to the nearest 100.
+    Grounds (general model, measured on מהרחט): v1->v2 added 330 lines and read 3.4 points more
+    letters right; v2->v3 added 1,242 lines and 4.8 points; v4, on the same 1,836 lines as v3,
+    did not improve. So a new version is worth training once the lines grew by about half."""
+    holdout = set((active or {}).get("holdout") or [])
+    now = sum(n for s, n in now_by_manuscript.items() if s not in holdout)
+    learned = int((active or {}).get("train_lines") or 0)
+    then = (active or {}).get("train_lines_by_manuscript")
+    if then:  # versions from 18.12.2026 keep their count per manuscript: lines taken off one don't hide new ones elsewhere
+        new = sum(max(0, n - int(then.get(s, 0))) for s, n in now_by_manuscript.items() if s not in holdout)
+    else:
+        new = max(0, now - learned)
+    target = max(500, int(round(learned * 0.5 / 100.0)) * 100)
+    return {"version": (active or {}).get("version"), "since": (active or {}).get("created_at"),
+            "learned": learned, "now": now, "new": new, "target": target}
+
+
 def estimate(lines: int, epochs: int) -> dict:
     seconds = (SECONDS_FIXED + lines * (SECONDS_PER_LINE_PREP + (epochs - 1) * SECONDS_PER_LINE_EPOCH)) * ESTIMATE_MARGIN
     return {"lines": lines, "epochs": epochs, "seconds": round(seconds),
@@ -214,6 +245,7 @@ def train(ms_root: Path, models_root: Path, layer: str, holdout: list[str], base
         "layer": layer, "version": version, "trained_from": start_label,
         "created_at": datetime.now(timezone.utc).isoformat(), "started_by": started_by,
         "train_manuscripts": train_slugs, "holdout": holdout, "train_lines": train_lines,
+        "train_lines_by_manuscript": lines_by_manuscript(train_pages),
         "train_pages": len(train_pages), "before": before, "after": after,
         "before_by_manuscript": before_each, "after_by_manuscript": after_each,
         "promoted": promoted,

@@ -39,6 +39,10 @@ async function run(width, height) {
   const text = await page.locator("main").innerText();
   check(text.includes("93.0%") && text.includes("פענוח אותיות"), `${width}: decoding in letters of the active version (93.0%) shown above the lists`);
   check(text.includes("79.0%") && text.includes("פענוח מילים"), `${width}: decoding in words of the active version (79.0%)`);
+  const bar = page.getByTestId("new-lines");
+  const barText = await bar.innerText().catch(() => "");
+  check(barText.includes("450") && barText.includes("600") && barText.includes("עוד 150"), `${width}: new lines bar: 450 of the target 600 (${barText.replace(/\s+/g, " ").slice(0, 90)})`);
+  check(await page.getByRole("progressbar").count() === 1, `${width}: the bar is a progress bar`);
   check(await noSideScroll(page), `${width}: no sideways scroll, closed`);
   await page.screenshot({ path: `${out}/models-closed-${width}.png`, fullPage: true });
 

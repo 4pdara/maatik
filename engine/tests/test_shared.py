@@ -97,3 +97,25 @@ def test_a_split_is_fixed_before_a_shared_model_learns_from_a_manuscript(tmp_pat
     assert json.loads((tmp_path / "has" / "manuscript.json").read_text())["split"]["test"] == [3]
     # Made once: a second call changes nothing.
     assert shared.fix_splits(tmp_path, ["new"]) == {}
+
+
+def test_new_lines_progress_counts_lines_since_the_active_version():
+    active = {"version": "v3", "created_at": "2026-12-07T08:43:13+00:00", "train_lines": 1836, "holdout": ["held"]}
+    now = {"a": 1500, "b": 1444, "held": 94}
+    p = shared.new_lines_progress(active, now)
+    # The held-out manuscript is not counted; target is half of 1,836 to the nearest 100.
+    assert p == {"version": "v3", "since": "2026-12-07T08:43:13+00:00", "learned": 1836, "now": 2944, "new": 1108, "target": 900}
+
+
+def test_new_lines_progress_per_manuscript_and_without_a_version():
+    active = {"version": "v5", "train_lines": 300, "holdout": [], "train_lines_by_manuscript": {"a": 200, "b": 100}}
+    # Lines taken off "b" don't hide the new ones in "a".
+    assert shared.new_lines_progress(active, {"a": 260, "b": 40})["new"] == 60
+    assert shared.new_lines_progress(active, {"a": 260, "b": 40})["target"] == 500
+    p = shared.new_lines_progress(None, {"a": 120})
+    assert p["new"] == 120 and p["learned"] == 0 and p["version"] is None
+
+
+def test_lines_by_manuscript():
+    pages = [("a", 1, {"lines": [1, 2]}, Path("x")), ("a", 2, {"lines": [1]}, Path("y")), ("b", 1, {"lines": []}, Path("z"))]
+    assert shared.lines_by_manuscript(pages) == {"a": 3, "b": 0}

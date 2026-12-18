@@ -161,6 +161,7 @@ class H(BaseHTTPRequestHandler):
             for layer in out["layers"]:
                 layer["versions"] = [ver(1, 0.12, 0.09, True), ver(2, 0.09, 0.07, True), ver(3, 0.07, 0.075, False)]
                 layer["active"] = "v2"; layer["eligible"] = ["demo"] + [s for s, _ in extra]
+                layer["progress"] = shared.new_lines_progress(layer["versions"][1], {"demo": 700, "cal": 500, "scr": 350, "bas": 94})
             lc = lambda r: {"lines": 200, "right": r, "cut": 3, "merged": 2, "split": 1, "missing": 1, "extra": 2}
             out["line_finder"] = {"active": "v5", "since": "2026-12-13T10:00:00+00:00", "reason": None, "versions": [
                 {"version": f"v{k}", "created_at": f"2026-12-1{k - 1}T10:00:00+00:00", "started_by": "owner", "train_pages": 60 + k, "test_pages": 12,

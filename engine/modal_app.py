@@ -3147,8 +3147,10 @@ def api():
         mss = all_manuscripts()
         out = shared.summary(SHARED, mss)
         for layer in out["layers"]:
-            lines = sum(len(tp["lines"]) for *_, tp, _ in shared.collect(DATA / "manuscripts", layer["eligible"], skip_test_pages=True))
-            layer["estimate_all"] = shared.estimate(lines, 6)
+            by_ms = shared.lines_by_manuscript(shared.collect(DATA / "manuscripts", layer["eligible"], skip_test_pages=True))
+            layer["estimate_all"] = shared.estimate(sum(by_ms.values()), 6)
+            active = next((v for v in layer["versions"] if v.get("version") == layer["active"]), None)
+            layer["progress"] = shared.new_lines_progress(active, by_ms)
             t = _read_json(SHARED / layer["layer"] / "training.json")
             layer["job"] = dict(t, **job_state(t["job_id"])) if t else None
             if layer["job"] and layer["job"].get("status") == "done":
