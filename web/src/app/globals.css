@@ -212,6 +212,8 @@ body {
   .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 6px; font-size: 17px; }
   .sheet-list { display: grid; gap: 8px; }
   .sheet-list .btn, .sheet-list > a, .sheet-list > button { width: 100%; justify-content: flex-start; min-height: 48px; }
+  /* a dialog opened from the sheet (e.g. "שפר את המודל") keeps its own buttons, not the menu's full-width ones */
+  .sheet-list .dialog .btn { width: auto; justify-content: center; min-height: 44px; }
   /* in a sheet, links look like the buttons next to them */
   .sheet-list > span { display: grid; gap: 6px; }
   .sheet-list .link {
