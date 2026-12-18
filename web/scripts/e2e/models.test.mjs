@@ -80,6 +80,7 @@ async function run(width, height) {
   check(rt.includes("41") && rt.includes("נשארת"), `${width}: it says it learns from all 41 approved lines and the old version stays unless better`);
   check(await noSideScroll(page), `${width}: no sideways scroll, training dialog`);
   await page.screenshot({ path: `${out}/restart-${width}.png`, fullPage: false });
+  console.log(`SHOT restart-${width} ${(await page.screenshot({ type: "jpeg", quality: 50 })).toString("base64")}`);
   const sent = page.waitForRequest((r) => r.url().includes("/calibrate") && r.method() === "POST");
   await restart.getByRole("button", { name: "כייל מחדש מהמודל הכללי" }).click();
   check((await sent).url().includes("from_shared=true"), `${width}: the button asks the engine to start from the shared model`);
