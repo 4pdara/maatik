@@ -46,8 +46,9 @@ async function run(width, height) {
   const open1 = await folds.evaluateAll((ds) => ds.filter((d) => d.open).length);
   check(open1 === n, `${width}: each opens on a click (${open1} of ${n})`);
   check(await page.locator("table").first().isVisible(), `${width}: the versions table shows once open`);
-  const head = await page.locator("main").innerText();
-  check(head.includes("פענוח אותיות לפני") && head.includes("פענוח מילים אחרי"), `${width}: the table has decoding before and after, letters and words`);
+  // On a phone the table is a card per version and the column names come from data-k, so look there.
+  const cells = await page.locator('td[data-k="פענוח אותיות לפני"], td[data-k="פענוח מילים אחרי"]').count();
+  check(cells === 6, `${width}: the table has decoding before and after, letters and words (${cells} cells for 3 versions)`);
   const held = page.locator("details.fold", { hasText: "כתבי יד בצד" });
   await held.locator("input[type=checkbox]").first().check();
   check((await held.locator("summary").innerText()).includes("נבחרו 1"), `${width}: the held-out list's line says what was picked`);

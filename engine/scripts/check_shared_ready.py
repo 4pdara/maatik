@@ -87,7 +87,17 @@ def check() -> dict:
         images = sorted(p.stem for p in (root / slug / "pages").glob("[0-9][0-9][0-9][0-9].jpg"))
         layout[slug] = {"name": m.get("name"), "images": len(images), "pages": per_page}
     layers = ["general"] + [shared.layer_name(t) for t in shared.SCRIPT_TYPES]
-    return {"manuscripts": rows,
+    # The shared models' versions (numbers only): when, how many lines each learned from, scores.
+    versions = {}
+    for layer in layers:
+        for v in sorted((DATA / "models" / layer).glob("v*/metrics.json")):
+            met = load_json(v) or {}
+            versions.setdefault(layer, []).append({k: met.get(k) for k in (
+                "version", "created_at", "train_lines", "train_pages", "train_manuscripts", "holdout", "promoted",
+                "trained_from", "seconds", "train_lines_by_manuscript")} | {
+                "before": {k: (met.get("before") or {}).get(k) for k in ("cer", "wer", "lines")},
+                "after": {k: (met.get("after") or {}).get(k) for k in ("cer", "wer", "lines")}})
+    return {"manuscripts": rows, "shared_versions": versions,
             "eligible": {l: shared.eligible(mss, l) for l in layers if shared.eligible(mss, l)},
             "registry": shared.registry(DATA / "models"), "imports": imports, "layout": layout,
             "meta_keys": sorted({k for m in mss.values() for k in m})}
