@@ -150,6 +150,23 @@ class H(BaseHTTPRequestHandler):
             for layer in out["layers"]:
                 layer["estimate_all"] = shared.estimate(264, 6); layer["job"] = None
             out["manuscripts"] = [{"slug": "demo", "name": MS["name"], "script_type": MS["script_type"], "training_permission": "owner"}]
+            # The models page's lists (models.test.mjs): versions, manuscripts to hold out and the line finder.
+            extra = [("cal", "מכויל"), ("scr", "סוג כתב"), ("bas", "בסיס")]
+            out["manuscripts"] += [{"slug": s, "name": n, "script_type": "moroccan", "training_permission": "public"} for s, n in extra]
+            def ver(k, cer0, cer1, ok):
+                return {"layer": "general", "version": f"v{k}", "trained_from": f"v{k-1}", "created_at": f"2026-12-0{k}T10:00:00+00:00",
+                        "started_by": "owner", "train_manuscripts": ["demo", "cal", "scr"], "holdout": ["bas"], "train_lines": 900 + 100 * k,
+                        "train_pages": 40 + k, "before": {"cer": cer0, "wer": round(cer0 * 3, 4), "lines": 120, "chars": 4000},
+                        "after": {"cer": cer1, "wer": round(cer1 * 3, 4), "lines": 120, "chars": 4000}, "promoted": ok, "seconds": 1800}
+            for layer in out["layers"]:
+                layer["versions"] = [ver(1, 0.12, 0.09, True), ver(2, 0.09, 0.07, True), ver(3, 0.07, 0.075, False)]
+                layer["active"] = "v2"; layer["eligible"] = ["demo"] + [s for s, _ in extra]
+            lc = lambda r: {"lines": 200, "right": r, "cut": 3, "merged": 2, "split": 1, "missing": 1, "extra": 2}
+            out["line_finder"] = {"active": "v5", "since": "2026-12-13T10:00:00+00:00", "reason": None, "versions": [
+                {"version": f"v{k}", "created_at": f"2026-12-1{k - 1}T10:00:00+00:00", "started_by": "owner", "train_pages": 60 + k, "test_pages": 12,
+                 "seconds": 900, "promoted": k == 5, "before": {"all": lc(150 + k), "signatures": None},
+                 "after": {"all": lc(170 + k), "signatures": {"signatures": 80, "found": 80, "missing": 0, "extra": 0, "swallowed": 0} if k == 5 else None}}
+                for k in (3, 4, 5)]}
             return self.send(200, out)
         if p.endswith("/error-report"): return self.send(404, {"detail": "no report yet"})
         if p == "/v1/manuscripts": return self.send(200, [dict(MS, pages=1, approved=1, lines=4, reads_with="general:v2"),
@@ -173,7 +190,11 @@ class H(BaseHTTPRequestHandler):
         if re.match(r"^/v1/manuscripts/demo/pages/\d+/image$", p) and "retry=" not in self.path and len(FAILED) < 2:
             FAILED.append(1); return self.send(503, {"detail": "restarting"})
         if re.match(r"^/v1/manuscripts/demo/pages/\d+/(image|thumb)$", p): return self.send(200, IMG, "image/jpeg")
-        if p.endswith("/models"): return self.send(200, {"active_model": None, "split": None, "versions": []})
+        if p.endswith("/models"):  # one version of the manuscript's own model (decoding shown on its page, models.test.mjs)
+            sc = lambda c, w: {"cer": c, "wer": w, "lines": 40, "chars": 1500, "words": 300}
+            return self.send(200, {"active_model": "v1", "split": None, "versions": [{"version": "v1", "trained_from": "general:v2",
+                "created_at": "2026-12-10T10:00:00+00:00", "train_lines": 120, "test_lines": 40, "test_pages": [4], "before": sc(0.083, 0.36),
+                "after": sc(0.032, 0.18), "promoted": True, "seconds": 600, "training": {"seconds": 590, "weights": []}}]})
         if p.endswith("/training"):
             import time
             job = None

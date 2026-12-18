@@ -1,3 +1,4 @@
+import { decode } from "@/lib/decode";
 import Link from "next/link";
 import { SignInAgain } from "@/components/SignInAgain";
 import { TopBar } from "@/components/TopBar";
@@ -124,7 +125,7 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
                   <span className="eyebrow">אימונים שהתחיל</span>
                   {r.trainings.map((t) => (
                     <div key={t.slug + t.version} className="num text-[15px]">
-                      {t.slug} {t.version} · {when(t.created_at)} · {t.train_lines} שורות · שגיאות באותיות {pct(t.cer_before)} ← {pct(t.cer_after)} ·{" "}
+                      {t.slug} {t.version} · {when(t.created_at)} · {t.train_lines} שורות · פענוח אותיות {decode(t.cer_before)} ← {decode(t.cer_after)} ·{" "}
                       {t.promoted ? <b>הוחלף לפעיל</b> : "לא שיפר, לא הוחלף"}
                     </div>
                   ))}

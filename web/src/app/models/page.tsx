@@ -1,5 +1,5 @@
 import { SignInAgain } from "@/components/SignInAgain";
-import { SharedModels, type SharedSummary } from "@/components/SharedModels";
+import { Fold, SharedModels, type SharedSummary } from "@/components/SharedModels";
 import { TopBar } from "@/components/TopBar";
 import { currentUser } from "@/lib/auth-server";
 import { engineJson } from "@/lib/engine-server";
@@ -26,8 +26,8 @@ export default async function Models() {
           נמדדת על כתב יד שלם שלא נכנס לאימון, ונכנסת לשימוש רק אם היא קוראת אותו טוב יותר. כתב יד בלי מודל משלו
           נקרא במודל של סוג הכתב שלו, ואם אין, במודל הכללי.
         </p>
-        <section className="mb-8 max-w-[75ch] border border-line bg-surface p-4" aria-label="איך משתמשים">
-          <h2 className="subtitle m-0 mb-2">איך משתמשים</h2>
+        <div className="mb-8 max-w-[75ch]">
+        <Fold title="איך משתמשים" tone="surface">
           <ol className="m-0 grid gap-1.5 ps-5">
             <li><strong>מסמנים כתב יד אחד "בצד".</strong> הוא המבחן: הגרסה החדשה לא לומדת ממנו, ובסוף בודקים כמה טוב היא קוראת אותו.
               היא לומדת מ<strong>כל שאר</strong> כתבי היד שיש להם הרשאה.</li>
@@ -40,7 +40,8 @@ export default async function Models() {
             ממנו: להפך, ממנו הוא לא לומד, ומכל השאר כן. "שפר את המודל" שבתוך כל כתב יד הוא דבר אחר: מודל שמכיר רק את הכתב של אותו
             כתב יד, ונבנה על בסיס המודל הכללי.
           </p>
-        </section>
+        </Fold>
+        </div>
         {error ? <p className="alert alert-danger">לא הצלחתי לקרוא את המודלים. נסה לרענן את הדף בעוד דקה. <span className="eyebrow block" dir="auto">{error}</span></p>
                : data && <SharedModels data={data} />}
       </main>

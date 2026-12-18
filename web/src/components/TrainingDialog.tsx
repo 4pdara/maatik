@@ -1,5 +1,6 @@
 "use client";
 
+import { DECODE_NOTE, decode } from "@/lib/decode";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { getModels, getTraining, startTraining, EngineError } from "@/lib/api";
@@ -84,8 +85,8 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
 
           {training && (
             <div className="grid grid-cols-3 border border-line bg-surface phone:grid-cols-1">
-              <Fact value={active ? pct(active.after?.cer) : pct(base?.cer)}
-                    label={active ? `שגיאות באותיות בגרסה הפעילה (${active.version})` : "שגיאות באותיות במודל הבסיס"} />
+              <Fact value={active ? decode(active.after?.cer) : decode(base?.cer)}
+                    label={`פענוח אותיות ${active ? `בגרסה הפעילה (${active.version})` : "במודל הבסיס"} · מילים ${active ? decode(active.after?.wer) : decode(base?.wer)}`} />
               <Fact value={String(training.last_trained_lines)} label="שורות מאושרות שהמודל למד מהן" />
               <Fact value={String(fresh)} label="שורות חדשות מאז האימון האחרון" />
             </div>
@@ -135,8 +136,8 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
                   <thead>
                     <tr className="text-[15px] text-muted">
                       <th className="border-b border-line p-2 text-start font-medium">גרסה</th>
-                      <th className="border-b border-line p-2 text-start font-medium">שגיאות באותיות</th>
-                      <th className="border-b border-line p-2 text-start font-medium">שגיאות במילים</th>
+                      <th className="border-b border-line p-2 text-start font-medium">פענוח אותיות</th>
+                      <th className="border-b border-line p-2 text-start font-medium">פענוח מילים</th>
                       <th className="border-b border-line p-2 text-start font-medium">מצב</th>
                     </tr>
                   </thead>
@@ -144,16 +145,17 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
                     {base && (
                       <tr>
                         <td className="border-b border-line p-2">מודל הבסיס</td>
-                        <td className="border-b border-line p-2">{pct(base.cer)}</td>
-                        <td className="border-b border-line p-2">{pct(base.wer)}</td>
+                        <td className="border-b border-line p-2">{decode(base.cer)}</td>
+                        <td className="border-b border-line p-2">{decode(base.wer)}</td>
                         <td className="border-b border-line p-2">{models?.active_model ? "נקודת המוצא" : <b>פעיל</b>}</td>
                       </tr>
                     )}
                     {versions.map((v) => (
                       <tr key={v.version} className={v.version === models?.active_model ? "bg-accent-tint" : ""}>
                         <td className="border-b border-line p-2">{v.version} · {dateHe(v.created_at)}</td>
-                        <td className={`border-b border-line p-2 ${v.promoted ? "" : "text-danger"}`}>{pct(v.after?.cer)}</td>
-                        <td className="border-b border-line p-2">{pct(v.after?.wer)}</td>
+                        <td className={`border-b border-line p-2 ${v.promoted ? "" : "text-danger"}`}>
+                          <b className="font-semibold">{decode(v.after?.cer)}</b> <span className="text-[14px] text-muted">לפני {decode(v.before.cer)}</span></td>
+                        <td className="border-b border-line p-2">{decode(v.after?.wer)} <span className="text-[14px] text-muted">לפני {decode(v.before.wer)}</span></td>
                         <td className="border-b border-line p-2">
                           {v.version === models?.active_model ? <b>פעילה</b> : v.promoted ? "הוחלפה בגרסה חדשה יותר" : "לא שיפרה, לא הוחלפה"}
                         </td>
@@ -166,7 +168,7 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
           )}
           {lastRun && (
             <p className="m-0 border-s-2 border-line-strong ps-3 text-[15px] leading-[22px] text-muted">
-              נמדד על עמודי הבדיקה {lastRun.test_pages.join(", ")} ({lastRun.test_lines} שורות, {lastRun.before.chars.toLocaleString("he-IL")} אותיות),
+              {DECODE_NOTE} נמדד על עמודי הבדיקה {lastRun.test_pages.join(", ")} ({lastRun.test_lines} שורות, {lastRun.before.chars.toLocaleString("he-IL")} אותיות),
               שלא נכנסים לאימון אף פעם. תיקונים בעמודים האלה משפרים את המדידה, לא את המודל.
             </p>
           )}
@@ -192,7 +194,7 @@ function Outcome({ v, usd, again }: { v: Version; usd?: number; again?: number[]
         {v.promoted ? `${v.version} שיפרה ועכשיו היא הפעילה` : `${v.version} לא שיפרה, והגרסה הקודמת נשארה`}
       </span>
       <span className="num">
-        שגיאות באותיות: {pct(v.before.cer)} לפני, {pct(v.after?.cer)} אחרי. במילים: {pct(v.before.wer)} ← {pct(v.after?.wer)}.
+        פענוח אותיות: {decode(v.before.cer)} לפני, {decode(v.after?.cer)} אחרי. פענוח מילים: {decode(v.before.wer)} לפני, {decode(v.after?.wer)} אחרי.
       </span>
       <span className="eyebrow num">
         {Math.round(v.seconds / 60)} דקות{usd != null ? `, בערך ${usd.toFixed(2)}$` : ""}.

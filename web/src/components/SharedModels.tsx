@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { PERMISSIONS, SCRIPT_TYPES } from "./ManuscriptSettings";
+import { DECODE_NOTE, decode } from "@/lib/decode";
 
 interface Score { cer: number | null; wer: number | null; lines: number; chars: number }
 interface SharedVersion {
@@ -32,25 +33,45 @@ export interface SharedSummary {
 const pct = (v: number | null | undefined) => (v == null ? "—" : `${(v * 100).toFixed(2)}%`);
 const hours = (s: number) => (s < 3600 ? `${Math.round(s / 60)} דקות` : `${(s / 3600).toFixed(1)} שעות`);
 
+/** A list that opens on a click (the owner, 18.12.2026: every list on the models page opens on a
+ *  click, so the page stays short). Closed by default; the line says what is inside and how many. */
+export function Fold({ title, count, note, children, tone = "paper" }: {
+  title: ReactNode; count?: number; note?: ReactNode; children: ReactNode;
+  tone?: "paper" | "surface";
+}) {
+  return (
+    <details className={`fold border border-line ${tone === "paper" ? "bg-paper" : "bg-surface"}`}>
+      <summary className="cursor-pointer px-4 py-2.5 min-h-[44px]">
+        <span className="font-medium">{title}</span>
+        {count != null && <span className="num text-muted"> ({count})</span>}
+        {note ? <span className="ms-2 text-[15px] text-muted">{note}</span> : null}
+      </summary>
+      <div className="border-t border-line px-4 py-3">{children}</div>
+    </details>
+  );
+}
+
 export function SharedModels({ data }: { data: SharedSummary }) {
   const names = Object.fromEntries(data.manuscripts.map((m) => [m.slug, m.name ?? m.slug]));
   const permitted = data.manuscripts.filter((m) => m.training_permission !== "none");
   return (
     <div className="grid gap-8">
-      <section className="grid gap-2">
-        <h2 className="subtitle m-0">כתבי יד שיכולים ללמד את המודלים</h2>
-        {permitted.length === 0 ? (
+      {permitted.length === 0 ? (
+        <section className="grid gap-2">
+          <h2 className="subtitle m-0">כתבי יד שיכולים ללמד את המודלים</h2>
           <p className="m-0 text-muted">
             עדיין אף כתב יד. בדף של כל כתב יד, ב"הגדרות כתב היד", קובעים את סוג הכתב ואת הרשאת האימון.
           </p>
-        ) : (
+        </section>
+      ) : (
+        <Fold title="כתבי יד שיכולים ללמד את המודלים" count={permitted.length} tone="surface">
           <ul className="m-0 grid gap-1 ps-5">
             {permitted.map((m) => (
               <li key={m.slug}>{m.name ?? m.slug} · {m.script_type ? SCRIPT_TYPES[m.script_type] : "סוג כתב לא נקבע"} · {PERMISSIONS[m.training_permission]}</li>
             ))}
           </ul>
-        )}
-      </section>
+        </Fold>
+      )}
       {data.layers.map((l) => <LayerCard key={l.layer} layer={l} names={names} />)}
       {data.line_finder && <LineFinderCard lf={data.line_finder} />}
     </div>
@@ -65,6 +86,7 @@ function LayerCard({ layer, names }: { layer: Layer; names: Record<string, strin
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const running = layer.job?.status === "running";
+  const activeV = layer.versions.find((v) => v.version === layer.active) ?? null;
   const canTrain = layer.eligible.length >= 2 && holdout.length >= 1 && holdout.length < layer.eligible.length;
   // A rough estimate shown before starting; the engine computes the real one without the holdout.
   const est = layer.estimate_all;
@@ -91,13 +113,23 @@ function LayerCard({ layer, names }: { layer: Layer; names: Record<string, strin
         <h2 className="subtitle m-0">{layer.label}</h2>
         <span className="eyebrow">{layer.active ? `גרסה פעילה: ${layer.active}` : "עדיין אין גרסה פעילה (משתמשים במודל הבסיס)"}</span>
       </div>
+      {activeV?.after && (
+        <p className="m-0">
+          <span className="num font-text text-[28px] font-medium leading-9">{decode(activeV.after.cer)}</span>{" "}
+          <span>פענוח אותיות</span>
+          <span className="num ms-4 font-text text-[22px] leading-9">{decode(activeV.after.wer)}</span>{" "}
+          <span>פענוח מילים</span>
+          <span className="eyebrow block">{DECODE_NOTE} נמדד על {activeV.holdout.map((h) => names[h] ?? h).join(", ")}, {activeV.after.lines} שורות.</span>
+        </p>
+      )}
 
       {layer.versions.length > 0 && (
+        <Fold title="הגרסאות" count={layer.versions.length}>
         <div className="overflow-x-auto">
-          <table className="vtable num w-full min-w-[640px] border-collapse text-[16px] phone:min-w-0">
+          <table className="vtable num w-full min-w-[820px] border-collapse text-[16px] phone:min-w-0">
             <thead>
               <tr className="text-[15px] text-muted">
-                {["גרסה", "למד מ-", "המבחן (כתב יד בצד)", "שגיאות לפני", "שגיאות אחרי", "מצב"].map((h) => <th key={h} className="border-b border-line p-2 text-start font-medium">{h}</th>)}
+                {["גרסה", "למד מ-", "המבחן (כתב יד בצד)", "פענוח אותיות לפני", "פענוח אותיות אחרי", "פענוח מילים לפני", "פענוח מילים אחרי", "מצב"].map((h) => <th key={h} className="border-b border-line p-2 text-start font-medium">{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -106,14 +138,17 @@ function LayerCard({ layer, names }: { layer: Layer; names: Record<string, strin
                   <td data-k="גרסה" className="border-b border-line p-2">{v.version}</td>
                   <td data-k="למד מ-" className="border-b border-line p-2">{v.train_manuscripts.length} כתבי יד, {v.train_lines} שורות</td>
                   <td data-k="המבחן (כתב יד בצד)" className="border-b border-line p-2">{v.holdout.map((h) => names[h] ?? h).join(", ")}</td>
-                  <td data-k="שגיאות לפני" className="border-b border-line p-2">{pct(v.before.cer)}</td>
-                  <td data-k="שגיאות אחרי" className={`border-b border-line p-2 ${v.promoted ? "" : "text-danger"}`}>{pct(v.after?.cer)}</td>
+                  <td data-k="פענוח אותיות לפני" className="border-b border-line p-2">{decode(v.before.cer)}</td>
+                  <td data-k="פענוח אותיות אחרי" className={`border-b border-line p-2 font-semibold ${v.promoted ? "" : "text-danger"}`}>{decode(v.after?.cer)}</td>
+                  <td data-k="פענוח מילים לפני" className="border-b border-line p-2">{decode(v.before.wer)}</td>
+                  <td data-k="פענוח מילים אחרי" className="border-b border-line p-2">{decode(v.after?.wer)}</td>
                   <td data-k="מצב" className="border-b border-line p-2">{v.version === layer.active ? <b>פעילה</b> : v.promoted ? "הוחלפה" : "לא שיפרה"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        </Fold>
       )}
 
       {running && <p className="m-0 border border-line bg-paper p-3" aria-live="polite">
@@ -129,7 +164,8 @@ function LayerCard({ layer, names }: { layer: Layer; names: Record<string, strin
           </p>
         ) : (
           <div className="grid gap-3">
-            <span>כתבי יד בצד, למדידה (לא ילמד מהם):</span>
+            <Fold title="כתבי יד בצד, למדידה (לא ילמד מהם)"
+                  note={holdout.length === 0 ? "עוד לא נבחר" : `נבחרו ${holdout.length} מתוך ${layer.eligible.length}: ${holdout.map((h) => names[h] ?? h).join(", ")}`}>
             <div className="flex flex-wrap gap-x-5 gap-y-2">
               {layer.eligible.map((s) => (
                 <label key={s} className="inline-flex items-center gap-2">
@@ -139,6 +175,7 @@ function LayerCard({ layer, names }: { layer: Layer; names: Record<string, strin
                 </label>
               ))}
             </div>
+            </Fold>
             <label className="inline-flex items-center gap-2">
               סבבי אימון
               <input type="number" min={1} max={30} value={epochs} onChange={(e) => setEpochs(Number(e.target.value) || 6)}
@@ -180,6 +217,7 @@ function LineFinderCard({ lf }: { lf: NonNullable<SharedSummary["line_finder"]> 
         {lf.reason ? <span className="eyebrow block">{lf.reason}</span> : null}
       </p>
       {lf.versions.length > 0 && (
+        <Fold title="הגרסאות" count={lf.versions.length}>
         <div className="overflow-x-auto phone:overflow-visible">
           <table className="vtable num w-full border-collapse text-[16px]">
             <thead>
@@ -203,6 +241,7 @@ function LineFinderCard({ lf }: { lf: NonNullable<SharedSummary["line_finder"]> 
             </tbody>
           </table>
         </div>
+        </Fold>
       )}
     </section>
   );

@@ -12,6 +12,7 @@ import { canRunCostly } from "@/lib/roles";
 import { engineFetch, engineJson } from "@/lib/engine-server";
 import type { Manuscript, Models, PageSummary } from "@/lib/types";
 import type { ImportReport } from "@/components/TranscriptionImport";
+import { decode } from "@/lib/decode";
 
 const pct = (v: number | null | undefined) => (v == null ? "—" : `${(v * 100).toFixed(1)}%`);
 
@@ -95,17 +96,19 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
             <span className="eyebrow phone:hidden num">{proofread} מתוך {pages.filter((p) => p.recognized).length} עמודים הוגהו עד הסוף</span>
           </div>
           <div className="grid content-start gap-1 border border-line bg-surface px-4 py-3.5 phone:px-2.5 phone:py-2.5">
-            <span className="eyebrow phone:text-[14px] phone:leading-5">שגיאות באותיות<span className="phone:hidden">, בעמודי הבדיקה</span></span>
+            <span className="eyebrow phone:text-[14px] phone:leading-5">פענוח אותיות<span className="phone:hidden">, בעמודי הבדיקה (100% הוא פענוח מלא)</span></span>
             {active?.after ? (
               <>
-                <span className="num font-text text-[30px] leading-9 phone:text-[22px] phone:leading-7">{pct(active.after.cer)}</span>
+                <span className="num font-text text-[30px] leading-9 phone:text-[22px] phone:leading-7">{decode(active.after.cer)}</span>
+                <span className="num text-[15px] phone:text-[14px]">פענוח מילים {decode(active.after.wer)}</span>
                 <span className="eyebrow phone:hidden num">
-                  {active.version} · {active.after.lines} שורות שהמודל לא ראה באימון · לפני האימון {pct(active.before.cer)}
+                  {active.version} · {active.after.lines} שורות שהמודל לא ראה באימון · לפני האימון: אותיות {decode(active.before.cer)}, מילים {decode(active.before.wer)}
                 </span>
               </>
             ) : imported?.model_alone ? (
               <>
-                <span className="num font-text text-[30px] leading-9 phone:text-[22px] phone:leading-7">{pct(imported.model_alone.cer)}</span>
+                <span className="num font-text text-[30px] leading-9 phone:text-[22px] phone:leading-7">{decode(imported.model_alone.cer)}</span>
+                <span className="num text-[15px] phone:text-[14px]">פענוח מילים {decode(imported.model_alone.wer)}</span>
                 <span className="eyebrow phone:hidden num">המודל לבד, לפני התעתוק שהעלית · {imported.model_alone.lines} שורות</span>
               </>
             ) : (

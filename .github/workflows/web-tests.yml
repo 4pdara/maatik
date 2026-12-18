@@ -39,5 +39,12 @@ jobs:
           for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:3100/login && break; sleep 1; done
       - run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
       - run: node scripts/e2e/editor.test.mjs
+      - run: node scripts/e2e/models.test.mjs models-shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: models-shots
+          path: web/models-shots
+          if-no-files-found: ignore
       - if: failure()
         run: tail -50 mock.log next.log
