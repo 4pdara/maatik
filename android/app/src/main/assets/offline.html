@@ -15,6 +15,7 @@
   .brand { font-size: 26px; font-weight: 700; }
   .muted { color: var(--ink-muted); font-size: 16px; }
   .detail { color: var(--ink-muted); font-size: 13px; line-height: 20px; direction: ltr; text-align: end; unicode-bidi: plaintext; }
+  button[disabled] { opacity: .6; }
   button { font: inherit; min-height: 48px; padding-inline: 24px; border: 1px solid var(--accent); border-radius: 2px;
            background: var(--accent); color: var(--accent-ink); font-weight: 700; justify-self: start; }
   [hidden] { display: none !important; }
@@ -23,18 +24,23 @@
 <body>
 <main>
   <span class="brand">מעתיק</span>
-  <p id="trying" hidden>מתחבר לאתר שוב…</p>
+  <div id="trying" hidden>
+    <p>מתחבר לאתר שוב…</p>
+    <p class="muted" id="trying-when"></p>
+  </div>
   <div id="failed" hidden>
-    <p>אין חיבור לאתר. בדוק שהטלפון מחובר לאינטרנט ונסה שוב.</p>
-    <p class="muted">האפליקציה תנסה שוב לבד כל חצי דקה, וגם מיד כשהחיבור יחזור.</p>
+    <p>אין חיבור לאתר כרגע. בדוק שהטלפון מחובר לאינטרנט, או לחץ "נסה שוב".</p>
+    <p class="muted" id="failed-when"></p>
   </div>
   <p class="muted">עמודים שכבר צילמת נשמרו בגלריה, בתיקייה Pictures/Maatik.</p>
   <button type="button" id="again">נסה שוב</button>
+  <p class="muted" id="pressed" role="status" hidden>מנסה להתחבר…</p>
   <p class="detail" id="detail"></p>
 </main>
 <script>
   // The app passes the details after "#": next (the site path to go back to), code and desc
-  // (the network error), and retrying (the number of the quiet retry that is waiting).
+  // (the network error), tries (failed loads in a row), retrying and of (the quick retry that
+  // is waiting, out of how many) and wait (seconds until the app's next try, 0 = none planned).
   var SITE = "https://pdara--maatik-web.us-east.modal.run";
   function params() {
     var out = {};
@@ -53,16 +59,55 @@
     if (next.charAt(0) !== "/" || next.charAt(1) === "/" || next.charAt(1) === "\\") next = "/";
     return SITE + next;
   }
+  var timer = null;
+  var failedAt = "";
+  function seconds(n) { return n === 1 ? "בעוד שנייה" : "בעוד " + n + " שניות"; }
   function render() {
     var p = params();
     var retrying = !!p.retrying;
     document.getElementById("trying").hidden = !retrying;
     document.getElementById("failed").hidden = retrying;
+    var tries = parseInt(p.tries || "0", 10) || 0;
+    var wait = parseInt(p.wait || "0", 10) || 0;
+    var due = Date.now() + wait * 1000;
+    // This page is shown right after a failed try: its time, so a new failure is seen as one.
+    var t = new Date(Date.now());
+    failedAt = [t.getHours(), t.getMinutes(), t.getSeconds()].map(function (n) { return (n < 10 ? "0" : "") + n; }).join(":");
+    var btn = document.getElementById("again");
+    btn.disabled = false;
+    btn.textContent = "נסה שוב";
+    document.getElementById("pressed").hidden = true;
+    if (timer) clearInterval(timer);
+    function tick() {
+      var left = Math.max(0, Math.ceil((due - Date.now()) / 1000));
+      if (retrying) {
+        document.getElementById("trying-when").textContent = left > 0
+          ? "ניסיון " + p.retrying + " מתוך " + (p.of || "3") + ". הניסיון הבא " + seconds(left) + "."
+          : "מנסה עכשיו…";
+      } else {
+        var done = (tries === 1 ? "ניסיתי פעם אחת" : (tries > 1 ? "ניסיתי " + tries + " פעמים" : "ניסיתי"))
+          + ", האחרון נכשל ב-" + failedAt + ". ";
+        var next = wait <= 0 ? "אנסה שוב כשהחיבור יחזור."
+          : left > 0 ? "ניסיון נוסף " + seconds(left) + ", וגם מיד כשהחיבור יחזור."
+          : "מנסה עכשיו…";
+        document.getElementById("failed-when").textContent = done + next;
+      }
+      if (left <= 0 && timer) { clearInterval(timer); timer = null; }
+    }
+    tick();
+    if (wait > 0) timer = setInterval(tick, 1000);
     var detail = "";
     if (p.desc || p.code) detail = (p.desc || "") + (p.code ? " (" + p.code + ")" : "");
     document.getElementById("detail").textContent = detail;
   }
   document.getElementById("again").addEventListener("click", function () {
+    // At once a sign that something happens; the page comes back with the result if it fails.
+    var btn = document.getElementById("again");
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = "מנסה…";
+    document.getElementById("pressed").hidden = false;
+    if (timer) { clearInterval(timer); timer = null; }
     location.href = target(params());
   });
   window.addEventListener("hashchange", render);

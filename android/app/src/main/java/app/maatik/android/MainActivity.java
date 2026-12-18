@@ -54,6 +54,8 @@ public class MainActivity extends Activity {
     /** The address whose load just failed (its onPageFinished is not a success). */
     private String failedUrl;
     private int failures = 0;
+    /** Failed loads in a row (shown on the no-connection page), until the site answers again. */
+    private int attempts = 0;
     /** True while the "no connection" page is shown instead of the site. */
     private boolean offline = false;
     /** True while the app is on screen; the slow retries run only then. */
@@ -143,6 +145,7 @@ public class MainActivity extends Activity {
                 if (isSite(url) && !url.equals(failedUrl)) {
                     // The site answered: back to normal.
                     failures = 0;
+                    attempts = 0;
                     ui.removeCallbacks(retryNow);
                     if (offline) {
                         offline = false;
@@ -215,8 +218,21 @@ public class MainActivity extends Activity {
      */
     private void showOffline(int code, String description) {
         offline = true;
-        boolean again = failures < RETRY_DELAYS_MS.length;
+        attempts++;
         ui.removeCallbacks(retryNow);
+        // When the next try comes, so the page can say so (and count down) instead of a silent wait.
+        long wait = 0;
+        boolean quick = failures < RETRY_DELAYS_MS.length;
+        if (quick) {
+            wait = RETRY_DELAYS_MS[failures];
+            failures++;
+        } else if (visible) {
+            // The page says the app keeps trying by itself; it does, every half minute, while on screen.
+            wait = SLOW_RETRY_MS;
+        }
+        if (wait > 0) {
+            ui.postDelayed(retryNow, wait);
+        }
         // The details go after "#" (not "?"), so the asset file is found whatever WebView does with a query.
         Uri.Builder page = new Uri.Builder();
         Uri w = Uri.parse(isSite(wanted) ? wanted : SITE);
@@ -227,14 +243,12 @@ public class MainActivity extends Activity {
         page.appendQueryParameter("next", path);
         page.appendQueryParameter("code", String.valueOf(code));
         page.appendQueryParameter("desc", description == null ? "" : description);
-        if (again) {
-            page.appendQueryParameter("retrying", String.valueOf(failures + 1));
-            ui.postDelayed(retryNow, RETRY_DELAYS_MS[failures]);
-            failures++;
-        } else if (visible) {
-            // The page says the app keeps trying by itself; it does, every half minute, while on screen.
-            ui.postDelayed(retryNow, SLOW_RETRY_MS);
+        page.appendQueryParameter("tries", String.valueOf(attempts));
+        if (quick) {
+            page.appendQueryParameter("retrying", String.valueOf(failures));
+            page.appendQueryParameter("of", String.valueOf(RETRY_DELAYS_MS.length));
         }
+        page.appendQueryParameter("wait", String.valueOf((wait + 999) / 1000));
         web.loadUrl(OFFLINE + "#" + page.build().getEncodedQuery());
     }
 
