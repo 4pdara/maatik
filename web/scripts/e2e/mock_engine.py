@@ -203,7 +203,7 @@ class H(BaseHTTPRequestHandler):
                 done = time.time() - TRAIN["t"] > 25
                 job = {"job_id": "fc-train1", "epochs": 6, "started_at": "2026-12-01T18:00:00+00:00", "status": "done" if done else "running", "epochs_done": []}
                 if done: job["result"] = {"status": "ok", "metrics": {"version": "v3", "promoted": True, "before": {"cer": 0.05}, "after": {"cer": 0.03}, "train_lines": 40, "test_lines": 10, "test_pages": [], "seconds": 300, "created_at": "2026-12-01T18:05:00+00:00", "trained_from": "v2", "training": {"seconds": 290, "weights": []}}, "estimated_usd": 0.1}
-            return self.send(200, {"approved_train_lines": 41, "last_trained_lines": 0, "last_version": None, "job": job})
+            return self.send(200, {"approved_train_lines": 41, "last_trained_lines": 0, "last_version": None, "shared_start": "general:v2", "job": job})
         if p.endswith("/doubt-stats"): return self.send(200, {})
         if p.startswith("/v1/manuscripts/ms-new/export."):
             return self.send(200, ("תעתוק לדוגמה " * 5).encode(), "text/plain; charset=utf-8")
@@ -314,6 +314,9 @@ class H(BaseHTTPRequestHandler):
                 JOBS["fc-mock"] = {"t": time.time(), "result": {"status": "ok", "revision": PAGE["revision"], "line": l}}
             self.server.last_box = body.get("box") or body.get("quad") or body.get("polygon") or body.get("baseline"); print("BOX", json.dumps(body)[:300], "npoly", len(body.get("polygon") or []), flush=True)
             return self.send(200, {"job_id": "fc-mock"})
+        if self.path.startswith("/v1/manuscripts/demo/calibrate?from_shared=true"):
+            # models.test.mjs presses it at both widths: answer without starting the fake run.
+            return self.send(200, {"job_id": "fc-train-shared"})
         if self.path.startswith("/v1/manuscripts/demo/calibrate"):
             import time
             TRAIN["t"] = time.time(); return self.send(200, {"job_id": "fc-train1"})

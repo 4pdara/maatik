@@ -9,6 +9,13 @@ import type { Models, Training, Version } from "@/lib/types";
 const pct = (v: number | null | undefined) => (v == null ? "—" : `${(v * 100).toFixed(2)}%`);
 const dateHe = (iso: string) => new Date(iso).toLocaleDateString("he-IL", { day: "numeric", month: "numeric" });
 
+/** "general:v3" → "המודל הכללי (v3)"; "script-moroccan:v1" → "מודל סוג הכתב (v1)". */
+export function sharedName(label: string | undefined): string | null {
+  const m = /^(general|script-[a-z-]+):(v\d+)$/.exec(label ?? "");
+  if (!m) return null;
+  return `${m[1] === "general" ? "המודל הכללי" : "מודל סוג הכתב"} (${m[2]})`;
+}
+
 function elapsed(iso: string): string {
   const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
   return min < 60 ? `${min} דקות` : `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")} שעות`;
@@ -21,7 +28,7 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
   const [training, setTraining] = useState<Training | null>(null);
   const [models, setModels] = useState<Models | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [starting, setStarting] = useState(false);
+  const [starting, setStarting] = useState<null | "own" | "shared">(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(async () => {
@@ -47,15 +54,15 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
     return () => removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  async function start() {
-    setStarting(true);
+  async function start(fromShared = false) {
+    setStarting(fromShared ? "shared" : "own");
     try {
-      await startTraining(slug);
+      await startTraining(slug, fromShared);
       await load();
     } catch (e) {
       setError(e instanceof EngineError && e.status === 409 ? "כבר רץ אימון לכתב היד הזה." : (e as Error).message);
     } finally {
-      setStarting(false);
+      setStarting(null);
     }
   }
 
@@ -67,6 +74,9 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
   const nextVersion = `v${versions.length + 1}`;
   const job = training?.job;
   const finished = job?.status === "done" ? job.result?.metrics : undefined;
+  // Recalibrating from the shared model makes sense only once the manuscript has a model of its own.
+  const sharedStart = sharedName(training?.shared_start);
+  const canRestart = !!models?.active_model && !!sharedStart && (training?.approved_train_lines ?? 0) > 0;
 
   return (
     <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -94,8 +104,8 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
 
           {training && !running && (
             <div className="flex flex-wrap items-center gap-3">
-              <button className="btn btn-primary btn-big" disabled={fresh === 0 || starting} onClick={start}>
-                {starting ? "מתחיל…" : `התחל אימון (${nextVersion})`}
+              <button className="btn btn-primary btn-big" disabled={fresh === 0 || !!starting} onClick={() => start()}>
+                {starting === "own" ? "מתחיל…" : `התחל אימון (${nextVersion})`}
               </button>
               <span className="eyebrow">
                 {fresh === 0
@@ -107,9 +117,26 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
             </div>
           )}
 
+          {training && !running && canRestart && (
+            <div className="grid gap-2 border-t border-line pt-4" data-testid="restart-from-shared">
+              <div className="flex flex-wrap items-center gap-3">
+                <button className="btn" disabled={!!starting} onClick={() => start(true)}>
+                  {starting === "shared" ? "מתחיל…" : "כייל מחדש מהמודל הכללי"}
+                </button>
+                <span className="eyebrow">מתחיל מ{sharedStart} ולא מ-{models!.active_model}.</span>
+              </div>
+              <span className="text-[15px] leading-[22px] text-muted">
+                אימון רגיל ממשיך מהגרסה הפעילה של כתב היד. כאן הגרסה החדשה ({nextVersion}) מתחילה מהמודל המשותף,
+                אחרי שהוא השתפר, ולומדת מכל {training.approved_train_lines.toLocaleString("he-IL")} השורות המאושרות בעמודי האימון.
+                היא נכנסת לשימוש רק אם היא טועה פחות מ-{models!.active_model} בעמודי הבדיקה. אחרת {models!.active_model} נשארת.
+                שווה בעיקר כשלכתב היד יש מעט עמודים מאושרים.
+              </span>
+            </div>
+          )}
+
           {job && running && (
             <div className="grid gap-2 border border-line bg-surface p-4" aria-live="polite">
-              <span className="subtitle">אימון רץ · {elapsed(job.started_at)}</span>
+              <span className="subtitle">{job.from_shared ? "כיול מחדש מהמודל הכללי רץ" : "אימון רץ"} · {elapsed(job.started_at)}</span>
               <span className="eyebrow">
                 הדיוק בעמוד האימות אחרי כל סבב (מתוך {job.epochs}). מתעדכן כל 20 שניות.
               </span>
@@ -152,7 +179,8 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
                     )}
                     {versions.map((v) => (
                       <tr key={v.version} className={v.version === models?.active_model ? "bg-accent-tint" : ""}>
-                        <td className="border-b border-line p-2">{v.version} · {dateHe(v.created_at)}</td>
+                        <td className="border-b border-line p-2">{v.version} · {dateHe(v.created_at)}
+                          {v.restarted && <span className="block text-[14px] text-muted">מ{sharedName(v.trained_from) ?? "המודל המשותף"}</span>}</td>
                         <td className={`border-b border-line p-2 ${v.promoted ? "" : "text-danger"}`}>
                           <b className="font-semibold">{decode(v.after?.cer)}</b> <span className="text-[14px] text-muted">לפני {decode(v.before.cer)}</span></td>
                         <td className="border-b border-line p-2">{decode(v.after?.wer)} <span className="text-[14px] text-muted">לפני {decode(v.before.wer)}</span></td>
@@ -193,6 +221,7 @@ function Outcome({ v, usd, again }: { v: Version; usd?: number; again?: number[]
       <span className="subtitle">
         {v.promoted ? `${v.version} שיפרה ועכשיו היא הפעילה` : `${v.version} לא שיפרה, והגרסה הקודמת נשארה`}
       </span>
+      {v.restarted && <span className="eyebrow">{v.version} התחילה מ{sharedName(v.trained_from) ?? "המודל המשותף"}.</span>}
       <span className="num">
         פענוח אותיות: {decode(v.before.cer)} לפני, {decode(v.after?.cer)} אחרי. פענוח מילים: {decode(v.before.wer)} לפני, {decode(v.after?.wer)} אחרי.
       </span>

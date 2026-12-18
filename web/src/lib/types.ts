@@ -119,6 +119,8 @@ export interface Score { cer: number | null; wer: number | null; lines: number; 
 export interface Version {
   version: string;
   trained_from: string;
+  /** True when this version started from the shared model instead of the previous version. */
+  restarted?: boolean;
   created_at: string;
   train_lines: number;
   test_lines: number;
@@ -136,9 +138,12 @@ export interface Training {
   approved_train_lines: number;
   last_trained_lines: number;
   last_version: string | null;
+  /** The shared model a "recalibrate from the general model" run starts from: "general:v3", "script-moroccan:v1" or "base:…". */
+  shared_start?: string;
   job: null | {
     job_id: string;
     epochs: number;
+    from_shared?: boolean;
     started_at: string;
     status: "running" | "done" | "failed";
     epochs_done?: { epoch: number; val_accuracy: number }[];

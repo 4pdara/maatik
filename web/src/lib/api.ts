@@ -41,8 +41,9 @@ export const savePage = (slug: string, page: number, body: Page) =>
 
 export const getTraining = (slug: string) => call<Training>(`v1/manuscripts/${slug}/training`);
 export const getModels = (slug: string) => call<Models>(`v1/manuscripts/${slug}/models`);
-export const startTraining = (slug: string) =>
-  call<{ job_id: string }>(`v1/manuscripts/${slug}/calibrate`, { method: "POST" });
+/** fromShared: start from the shared (general or script-type) model instead of the manuscript's own active version. */
+export const startTraining = (slug: string, fromShared = false) =>
+  call<{ job_id: string }>(`v1/manuscripts/${slug}/calibrate${fromShared ? "?from_shared=true" : ""}`, { method: "POST" });
 export const recognizeAll = (slug: string) =>
   call<{ pages: number[]; jobs: Record<string, string> }>(`v1/manuscripts/${slug}/recognize-all`, { method: "POST" });
 export const recognizePage = (slug: string, page: number) =>
