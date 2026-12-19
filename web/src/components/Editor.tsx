@@ -1441,7 +1441,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   const toolbox = wide && page && <ToolStrip ai={aiTools} main={stripMain} more={stripMore} />;
   // On a phone the same tools in one row above the proofreading bar (in the page view, where
   // there is no such bar, right above the bottom bar).
-  const belt = bars && page && <ToolBelt ai={aiTools} groups={toolGroups} more={moreTools} low={mode === "side" || !active} />;
+  // The view switch (page facing page | line facing line) is in sight above the lines, so the row
+  // leaves it out, as the computer's strip does (the owner, 19.12.2026: no view in two places).
+  const beltGroups = toolGroups.map((g) => ({ ...g, tools: g.tools.filter((t) => t.id !== "fullscan") }));
+  const belt = bars && page && <ToolBelt ai={aiTools} groups={beltGroups} more={moreTools} low={mode === "side" || !active} />;
 
   const toolBanners = (
     <>
