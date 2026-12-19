@@ -1,0 +1,30 @@
+1440 console: Failed to load resource: the server responded with a status of 404 (Not Found)
+1440 console: Failed to load resource: the server responded with a status of 501 (Not Implemented)
+1440 marks: erased 1, hole 1
+1440 console: Failed to load resource: the server responded with a status of 501 (Not Implemented)
+1440 console: Failed to load resource: the server responded with a status of 501 (Not Implemented)
+1440 console: Failed to load resource: the server responded with a status of 501 (Not Implemented)
+1440 between: choice shown 1
+1440 review opened: true
+1440 console: Failed to load resource: the server responded with a status of 501 (Not Implemented)
+1440 console: Failed to load resource: the server responded with a status of 501 (Not Implemented)
+390 console: Failed to load resource: the server responded with a status of 404 (Not Found)
+390 console: Failed to load resource: the server responded with a status of 501 (Not Implemented)
+390 marks: erased 1, hole 1
+390 console: Failed to load resource: the server responded with a status of 501 (Not Implemented)
+390 console: Failed to load resource: the server responded with a status of 501 (Not Implemented)
+390 console: Failed to load resource: the server responded with a status of 501 (Not Implemented)
+390 console: Failed to load resource: the server responded with a status of 501 (Not Implemented)
+390 between: choice shown 1
+390 review opened: true
+390 console: Failed to load resource: the server responded with a status of 501 (Not Implemented)
+facing line 2: side shown true, suggestions 1 (ai 1)
+facing line 2: field under scan true, side left of scan true
+facing line 5: side shown true, suggestions 1 (ai 1)
+facing line 5: field under scan true, side left of scan true
+facing line 6: side shown true, suggestions 1 (ai 0)
+facing line 6: field under scan true, side left of scan true
+phone lines: zoom box 1, canvas {"x":52,"y":41.3125,"width":286,"height":62}
+phone lines zoomed: 2.5
+phone sheet: old switch 0
+phone page: sideways false

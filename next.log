@@ -1,0 +1,9 @@
+   ▲ Next.js 15.5.29
+   - Local:        http://localhost:3000
+   - Network:      http://10.0.135.208:3000
+
+ ✓ Starting...
+ ⚠ "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+ ✓ Ready in 376ms
+(node:2669) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
