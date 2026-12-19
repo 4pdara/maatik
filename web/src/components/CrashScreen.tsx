@@ -12,39 +12,37 @@ const isStaleCode = (e: Error) =>
 const isNetwork = (e: Error) =>
   /network ?error|Failed to fetch|Load failed|ERR_NETWORK|ERR_CONNECTION|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED/i.test(`${e.name} ${e.message}`);
 
-/** At most this many quiet reloads in a row (two minutes apart resets the count); then the screen. */
-const NET_RELOADS = 3;
+/** Reloads by itself for as long as the page stays on this screen: the first few soon, then
+ *  every half minute. The count starts over when no reload happened for ten minutes. */
+const NET_FAST = 3;
 const NET_KEY = "maatik-reloaded-after-network";
 
-/** The number of this quiet reload (1..NET_RELOADS), or 0 when they are used up. */
+/** The number of this reload in a row (1, 2, ...). */
 function nextQuietReload(): number {
   try {
     const raw = JSON.parse(sessionStorage.getItem(NET_KEY) || "{}") as { n?: number; at?: number };
-    const recent = raw.at && Date.now() - raw.at < 120_000;
-    const n = recent ? raw.n ?? 0 : 0;
-    if (n >= NET_RELOADS) return 0;
-    sessionStorage.setItem(NET_KEY, JSON.stringify({ n: n + 1, at: Date.now() }));
-    return n + 1;
-  } catch { return 0; }
+    const recent = raw.at && Date.now() - raw.at < 600_000;
+    const n = (recent ? raw.n ?? 0 : 0) + 1;
+    sessionStorage.setItem(NET_KEY, JSON.stringify({ n, at: Date.now() }));
+    return n;
+  } catch { return 1; }
 }
 
-const NET_WAIT_S = 3;
 const box = { maxWidth: 560, margin: "15vh auto 0", padding: "0 20px", fontFamily: "system-ui, sans-serif", lineHeight: 1.6 } as const;
 
 /** Instead of a blank "Application error": what failed, in words, and a way back. After an
  *  update of the site the page is reloaded once by itself. */
 export function CrashScreen({ error, reset }: { error: Error & { digest?: string }; reset?: () => void }) {
   const network = isNetwork(error);
-  // While reloading by itself: which try (of NET_RELOADS) and seconds left; null = show the screen.
+  // While reloading by itself: which try and seconds left.
   const [retry, setRetry] = useState<{ n: number; left: number } | null>(null);
   useEffect(() => {
     console.error(error);
     if (network) {
       const n = nextQuietReload();
-      if (!n) return;
-      // A few seconds for the network to come back, counted down on screen; in the phone app a
-      // failed reload goes to the app's own "connecting again" page, which keeps trying.
-      let left = NET_WAIT_S;
+      // A few seconds first, counted down on screen; in the phone app a failed reload goes to
+      // the app's own "connecting again" page, which keeps trying.
+      let left = n <= NET_FAST ? 3 : 30;
       setRetry({ n, left });
       const t = setInterval(() => {
         left -= 1;
@@ -62,25 +60,26 @@ export function CrashScreen({ error, reset }: { error: Error & { digest?: string
     } catch { /* no storage */ }
     location.reload();
   }, [error]);
-  if (network && retry) {
+  if (network) {
+    const r = retry ?? { n: 1, left: 3 };
     return (
       <main dir="rtl" style={box}>
-        <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>החיבור לאתר נפל לרגע</h1>
+        <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>מתחבר מחדש…</h1>
         <p style={{ margin: "0 0 4px" }} role="status">
-          {retry.left > 0 ? `טוען את העמוד שוב בעוד ${retry.left === 1 ? "שנייה" : `${retry.left} שניות`}.` : "טוען את העמוד שוב…"}
+          {r.left > 0 ? `טוען את העמוד שוב בעוד ${r.left === 1 ? "שנייה" : `${r.left} שניות`} (ניסיון ${r.n}).` : `טוען את העמוד שוב (ניסיון ${r.n})…`}
         </p>
-        <p style={{ margin: "0 0 16px", color: "#6b6257", fontSize: 15 }}>ניסיון {retry.n} מתוך {NET_RELOADS}. העבודה שנשמרה לא נפגעה.</p>
-        <button type="button" onClick={() => location.reload()}
-                style={{ padding: "10px 18px", background: "#1f3354", color: "#fff", border: 0, fontSize: 16, cursor: "pointer" }}>טען עכשיו</button>
+        <p style={{ margin: "0 0 16px", color: "#6b6257", fontSize: 15 }}>העבודה שנשמרה לא נפגעה.</p>
+        <button type="button" disabled={r.left <= 0} onClick={() => { setRetry({ n: r.n, left: 0 }); location.reload(); }}
+                style={{ padding: "10px 18px", background: "#1f3354", color: "#fff", border: 0, fontSize: 16, cursor: "pointer", opacity: r.left <= 0 ? 0.6 : 1 }}>
+          {r.left <= 0 ? "טוען…" : "טען עכשיו"}
+        </button>
       </main>
     );
   }
   return (
     <main dir="rtl" style={box}>
-      <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>{network ? "אין חיבור לאתר כרגע" : "משהו השתבש בעמוד"}</h1>
-      <p style={{ margin: "0 0 16px" }}>{network
-        ? `ניסיתי לטעון את העמוד ${NET_RELOADS} פעמים בלי הצלחה. בדוק שהטלפון מחובר לאינטרנט ונסה שוב. העבודה שנשמרה לא נפגעה.`
-        : "העבודה שנשמרה לא נפגעה. אפשר לנסות שוב, או לחזור לרשימת כתבי היד."}</p>
+      <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>משהו השתבש בעמוד</h1>
+      <p style={{ margin: "0 0 16px" }}>העבודה שנשמרה לא נפגעה. אפשר לנסות שוב, או לחזור לרשימת כתבי היד.</p>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
         <button type="button" onClick={() => location.reload()}
                 style={{ padding: "10px 18px", background: "#1f3354", color: "#fff", border: 0, fontSize: 16, cursor: "pointer" }}>טען מחדש</button>

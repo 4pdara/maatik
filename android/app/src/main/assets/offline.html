@@ -25,16 +25,16 @@
 <main>
   <span class="brand">מעתיק</span>
   <div id="trying" hidden>
-    <p>מתחבר לאתר שוב…</p>
+    <p>האפליקציה מתחברת מחדש…</p>
     <p class="muted" id="trying-when"></p>
   </div>
   <div id="failed" hidden>
-    <p>אין חיבור לאתר כרגע. בדוק שהטלפון מחובר לאינטרנט, או לחץ "נסה שוב".</p>
+    <p>האפליקציה מתחברת מחדש…</p>
     <p class="muted" id="failed-when"></p>
   </div>
   <p class="muted">עמודים שכבר צילמת נשמרו בגלריה, בתיקייה Pictures/Maatik.</p>
   <button type="button" id="again">נסה שוב</button>
-  <p class="muted" id="pressed" role="status" hidden>מנסה להתחבר…</p>
+  <p class="muted" id="pressed" role="status" hidden>מתחברת עכשיו…</p>
   <p class="detail" id="detail"></p>
 </main>
 <script>
@@ -80,18 +80,14 @@
     if (timer) clearInterval(timer);
     function tick() {
       var left = Math.max(0, Math.ceil((due - Date.now()) / 1000));
-      if (retrying) {
-        document.getElementById("trying-when").textContent = left > 0
-          ? "ניסיון " + p.retrying + " מתוך " + (p.of || "3") + ". הניסיון הבא " + seconds(left) + "."
-          : "מנסה עכשיו…";
-      } else {
-        var done = (tries === 1 ? "ניסיתי פעם אחת" : (tries > 1 ? "ניסיתי " + tries + " פעמים" : "ניסיתי"))
-          + ", האחרון נכשל ב-" + failedAt + ". ";
-        var next = wait <= 0 ? "אנסה שוב כשהחיבור יחזור."
-          : left > 0 ? "ניסיון נוסף " + seconds(left) + ", וגם מיד כשהחיבור יחזור."
-          : "מנסה עכשיו…";
-        document.getElementById("failed-when").textContent = done + next;
-      }
+      // What the app is doing, in its own words: the try that did not get through and when
+      // the next one comes (it says nothing about the site or the phone's internet).
+      var n = tries > 0 ? tries : (parseInt(p.retrying || "1", 10) || 1);
+      var line = left > 0
+        ? "ניסיון " + n + " לא הצליח (" + failedAt + "). ניסיון " + (n + 1) + " " + seconds(left) + "."
+        : wait > 0 ? "ניסיון " + (n + 1) + " עכשיו…"
+        : "ניסיון " + n + " לא הצליח (" + failedAt + "). אפשר ללחוץ \"נסה שוב\".";
+      document.getElementById(retrying ? "trying-when" : "failed-when").textContent = line;
       if (left <= 0 && timer) { clearInterval(timer); timer = null; }
     }
     tick();
