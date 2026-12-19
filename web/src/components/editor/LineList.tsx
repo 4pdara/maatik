@@ -7,7 +7,7 @@ import { diffSegments } from "@/lib/diff";
 import type { Line } from "@/lib/types";
 import { REGION_LABEL } from "@/lib/types";
 import { MarkedText } from "../doubt";
-import { LineCrop } from "../StripView";
+import { LineCrop, ZoomLineCrop, useNarrow } from "../StripView";
 
 export function LineList({ lines, kinds, activeId, onPick, editor, side, showModel, listRef, picked = null, onTogglePick, facing, marks = true }: {
   lines: Line[]; kinds: Map<string, "full" | "R" | "L">; activeId: string | null; showModel: boolean;
@@ -25,6 +25,9 @@ export function LineList({ lines, kinds, activeId, onPick, editor, side, showMod
   picked?: Set<string> | null; onTogglePick?: (id: string, range: boolean) => void;
 }) {
   const list = listRef;
+  // A phone: the line being edited is folded into rows when it would come out too low, and can be
+  // zoomed by two fingers (the owner, 19.12.2026: like the bigger scan on a computer).
+  const narrow = useNarrow();
   useEffect(() => {
     const row = list.current?.querySelector<HTMLElement>(`[data-id="${activeId}"]`);
     if (!row || !list.current) return;
@@ -63,7 +66,7 @@ export function LineList({ lines, kinds, activeId, onPick, editor, side, showMod
               ) : on ? (
                 <div className="face-row on">
                   <span className="num pt-1 text-end text-[15px] font-bold text-accent">{i + 1}</span>
-                  <span className="face-scan">{facing ? <LineCrop img={facing} line={l} maxHeight={160} marks={marks} label={`שורה ${i + 1} בסריקה`} /> : <span className="block h-16" />}</span>
+                  <span className="face-scan">{facing ? <ZoomLineCrop img={facing} line={l} maxHeight={180} minHeight={narrow ? 56 : 0} marks={marks} label={`שורה ${i + 1} בסריקה`} /> : <span className="block h-16" />}</span>
                   <div className="grid gap-3 pb-1">{editor}</div>
                   <span />
                 </div>

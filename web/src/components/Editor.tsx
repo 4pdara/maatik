@@ -1323,10 +1323,14 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   // the scan" each line faces its own writing. The whole scan comes back for the tools that
   // work on it (drawing, splitting, a line's bounds, ordering) or when asked for.
   const wide = useToolbox();
-  // On a computer there is one way to proofread, "the page and the scan", in its two views
-  // (page facing page, line facing line); the one-line view stays on a phone (the owner,
-  // 15.12.2026: line facing line there is much nicer than the line view, and two were confusing).
-  useEffect(() => { if (wide && mode !== "side") setMode("side"); }, [wide, mode]);
+  const bars = useBars();
+  // On a computer and on a phone there is one way to proofread, "the page and the scan", in its
+  // two views (page facing page, line facing line), switched in one place (the owner, 15.12.2026
+  // on a computer: "all this doubling of the page and the scan and line facing line"; 19.12.2026:
+  // the phone too, and so the Android app). The one-line view is left only between the two
+  // (a narrow laptop, a tablet on its side), where neither switch is shown.
+  const oneView = wide || bars;
+  useEffect(() => { if (oneView && mode !== "side") setMode("side"); }, [oneView, mode]);
 
   const scanImg = useLoadedImage(scanSrc);
   // "The page and the scan" opens as the whole page beside the whole scan (what its name says).
@@ -1337,7 +1341,6 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   useEffect(() => { try { const v = localStorage.getItem("maatik-side-view"); if (v === "page" || v === "lines") setSideView(v); } catch { /* no storage */ } }, []);
   const changeFullScan = (on: boolean) => { setSideView(on ? "page" : "lines"); try { localStorage.setItem("maatik-side-view", on ? "page" : "lines"); } catch { /* */ } };
   const scanWork = drawing !== null || tool === "split" || tool === "order" || !!boxEdit;
-  const bars = useBars();
   const fullScan = sideView ? sideView === "page" : !bars;
   const facing = (wide || bars) && mode === "side" && !fullScan && !scanWork;
   // The two ways to see "the page and the scan", always in sight (not only in the tools).
@@ -1547,7 +1550,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
               subtitle={`${manuscript.name ?? slug} · עמוד ${pageNo}${page ? ` · אושרו ${approved}` : ""} · ${saveText}`}
               icons={mode === "strip" && page ? <button type="button" className="mhead-btn" aria-label="הדף כולו" onClick={() => setPageSheet(true)}><FileText size={22} strokeWidth={1.5} aria-hidden="true" /></button> : null}
               menu={<>
-                {modeSwitch}
+                {!oneView && modeSwitch}
                 <div className="grid grid-cols-2 gap-2">
                   {prevPage ? <Link href={`/m/${slug}/p/${prevPage}`} className="btn"><ChevronRight {...ICON} /> עמוד <span className="num">{prevPage}</span></Link> : <span className="btn opacity-40" aria-hidden>אין עמוד קודם</span>}
                   {nextPage ? <Link href={`/m/${slug}/p/${nextPage}`} className="btn">עמוד <span className="num">{nextPage}</span> <ChevronLeft {...ICON} /></Link> : <span className="btn opacity-40" aria-hidden>אין עמוד הבא</span>}
@@ -1563,7 +1566,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
         {/* On a computer the two views of the page, from the first paint (no flash of the old
             "line" switch while the page loads); elsewhere the mode switch and the bar's icons. */}
         <span className="wide-only">{viewButtons}</span>
-        <span className="wide-hide">{modeSwitch}</span>
+        {!bars && <span className="wide-hide">{modeSwitch}</span>}
         {/* With the toolbox beside the work these are in it; the bar keeps the view and training. */}
         <span className="wide-hide contents">
         <button className="btn btn-icon" onClick={openSearch} title="חיפוש והחלפה (Alt+F)" aria-label="חיפוש והחלפה"><Search {...ICON} /></button>
