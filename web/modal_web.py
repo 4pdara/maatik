@@ -12,6 +12,8 @@ Cost: the container stops after 5 idle minutes; while it runs it is half a core 
 
 import os
 import subprocess
+import threading
+import urllib.request
 from pathlib import Path
 
 import modal
@@ -37,6 +39,13 @@ image = (
 app = modal.App("maatik-web", image=image)
 
 
+def _wake_engine() -> None:
+    try:
+        urllib.request.urlopen(f"{ENGINE_URL}/v1/health", timeout=30).close()
+    except Exception:  # noqa: BLE001 - "unauthorized" is an answer too: it is awake
+        pass
+
+
 @app.function(
     secrets=[
         modal.Secret.from_name("maatik-engine-api", required_keys=["MAATIK_API_TOKEN"]),
@@ -52,4 +61,6 @@ app = modal.App("maatik-web", image=image)
 def web():
     env = dict(os.environ, PORT=str(PORT), HOSTNAME="0.0.0.0", NODE_ENV="production",
                NEXT_TELEMETRY_DISABLED="1", MAATIK_ENGINE_URL=ENGINE_URL, MAATIK_REQUIRE_PASSWORD="1")
+    # The engine sleeps too: woken now, together with the site, and not only when the first screen asks.
+    threading.Thread(target=_wake_engine, daemon=True).start()
     subprocess.Popen(["node", "server.js"], cwd="/app/.next/standalone", env=env)
