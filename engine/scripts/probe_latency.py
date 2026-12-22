@@ -90,9 +90,20 @@ for n in recognised[-6:-3]:  # the same without the writer guess
 show("largest manuscript /training", ms=[get(f"/v1/manuscripts/{s}/training")[0] for _ in range(3)])
 
 # What the statistics, the models and the screens under "more" ask for.
-for part in ["stats?days=30", "assistant/usage?days=30", "shared-models", "users", "invites", "dictionary"]:
+for part in ["stats?days=30", "assistant/usage?days=30", "users", "invites", "dictionary"]:
     got = [get(f"/v1/{part}") for _ in range(4)]
     show(f"statistics, {part}", ms=[g[0] for g in got], codes=sorted({g[1] for g in got}))
+
+# The two that read the whole library before 23.12.2026: last of all, and never twice when slow.
+def once_or_more(name: str, path: str, times: int = 4) -> None:
+    ms = []
+    while len(ms) < times and (not ms or ms[-1] < 8000):
+        ms.append(get(path, timeout=90)[0])
+    show(name, ms=ms)
+
+
+once_or_more("the models screen", "/v1/shared-models")
+once_or_more("cost of marking doubtful words", f"/v1/manuscripts/{s}/doubt/estimate")
 
 # What the home page asks for (web/src/app/(home)/page.tsx): one request. Right after an update some
 # pages may still wait to be summed up: "ready" says how many manuscripts are.
