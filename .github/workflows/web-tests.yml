@@ -56,4 +56,4 @@ jobs:
           path: web/models-shots
           if-no-files-found: ignore
       - if: failure()
-        run: tail -50 mock.log next.log
+        run: tail -n 50 mock.log next.log next-password.log
