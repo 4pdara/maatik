@@ -51,9 +51,10 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   useEffect(() => {
     let alive = true;
     setAiReview(null);
-    getReview(slug, pageNo).then((r) => { if (alive) setAiReview(r); }).catch(() => { /* no check yet */ });
+    // After the text: the engine answers one request at a time, and the text and the scan come first.
+    if (page) getReview(slug, pageNo).then((r) => { if (alive) setAiReview(r); }).catch(() => { /* no check yet */ });
     return () => { alive = false; };
-  }, [slug, pageNo]);
+  }, [slug, pageNo, !page]); // eslint-disable-line react-hooks/exhaustive-deps
   const aiMap = useMemo(() => {
     const m = new Map<string, AiSuggestion[]>();
     for (const it of aiReview?.items ?? []) if (it.status === "suggested") m.set(it.line_id, [...(m.get(it.line_id) ?? []), it]);
@@ -729,7 +730,7 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
       if (r.ok) setGuessW(await r.json());
     } catch { /* no guess, nothing shown */ }
   }, [slug, pageNo]);
-  useEffect(() => { setGuessW(null); if (!pageWriters[String(pageNo)] && !manuscript.writer) void askGuess(); }, [pageNo]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setGuessW(null); }, [pageNo]);
   async function saveWriter(name: string) {
     const r = await fetch(`/api/engine/v1/manuscripts/${slug}/meta`, { method: "PUT", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ page_writers: { [String(pageNo)]: name } }) });
@@ -1333,6 +1334,19 @@ export function Editor({ slug, pageNo, manuscript, pages, user }: {
   useEffect(() => { if (oneView && mode !== "side") setMode("side"); }, [oneView, mode]);
 
   const scanImg = useLoadedImage(scanSrc);
+  // What can wait asks the engine only once the scan is here (22.12.2026: the writer's guess wakes a
+  // machine of its own, and held back the text and the scan): the guess, and the next page's
+  // scan, so moving on does not wait for it (the browser keeps scans).
+  const scanHere = scanImg !== null;
+  useEffect(() => {
+    if (!scanHere) return;
+    const t = setTimeout(() => {
+      const saving = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+      if (nextPage && view === "original" && !saving) new Image().src = imageUrl(slug, nextPage, manuscript.numbering);
+      if (!pageWriters[String(pageNo)] && !manuscript.writer && !guessW) void askGuess();
+    }, 600);
+    return () => clearTimeout(t);
+  }, [scanHere, pageNo]); // eslint-disable-line react-hooks/exhaustive-deps
   // "The page and the scan" opens as the whole page beside the whole scan (what its name says).
   // "Line facing line" is a choice beside it, remembered. A new key, so the old default (line
   // facing line, 13.12) does not stay with people who never chose it.
