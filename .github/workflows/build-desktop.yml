@@ -1,7 +1,8 @@
 name: build-desktop
 
-# Builds the desktop app (desktop/, Tauri 2) for Windows and macOS and attaches the
-# installers to the GitHub release desktop-v<version>. The app is a window onto the
+# Builds the desktop app (desktop/, Tauri 2) for Windows and macOS. A push only builds it and keeps the
+# installers with the run; "Run workflow" also attaches them to the GitHub release
+# desktop-v<version>, which is what people download. The app is a window onto the
 # website (same login), so it needs no secrets.
 
 on:
@@ -48,7 +49,14 @@ jobs:
       - name: Build
         working-directory: desktop
         run: npx tauri build --bundles ${{ matrix.bundles }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 7
       - name: Attach to the release
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

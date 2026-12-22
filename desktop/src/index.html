@@ -37,11 +37,14 @@
   async function go() {
     document.getElementById("wait").hidden = false;
     document.getElementById("offline").hidden = true;
-    try {
-      // Any answer means the site is reachable (an opaque reply is enough).
-      await fetch(SITE + "login", { mode: "no-cors", cache: "no-store" });
+    // Any answer means the site is reachable (an opaque reply is enough). No answer yet, but no
+    // refusal either: the server is waking (5 to 15 seconds after a break). Then on to the site
+    // without waiting for it: the site shows the list it kept from the last time (web/src/lib/kept-home.ts).
+    const reach = fetch(SITE + "login", { mode: "no-cors", cache: "no-store" }).then(() => true, () => false);
+    const soon = new Promise((ok) => setTimeout(() => ok(navigator.onLine), 700));
+    if (await Promise.race([reach, soon])) {
       location.replace(SITE);
-    } catch {
+    } else {
       document.getElementById("wait").hidden = true;
       document.getElementById("offline").hidden = false;
       document.getElementById("retry").focus();
