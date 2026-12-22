@@ -21,4 +21,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install modal==1.6.4
-      - run: modal run engine/scripts/make_read_copies.py
+      - run: PYTHONPATH=engine modal run engine/scripts/make_read_copies.py
