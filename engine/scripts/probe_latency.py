@@ -17,14 +17,16 @@ WEB = "https://pdara--maatik-web.us-east.modal.run"
 TOKEN = derive_api_token(os.environ["MODAL_TOKEN_SECRET"])
 
 
-def get(path: str, base: str = BASE) -> tuple[int, int, bytes]:
+def get(path: str, base: str = BASE, timeout: float = 60) -> tuple[int, int, bytes]:
     headers = {"Authorization": f"Bearer {TOKEN}"} if base == BASE else {}
     t = time.monotonic()
     try:
-        with urllib.request.urlopen(urllib.request.Request(base + path, headers=headers), timeout=120) as r:
+        with urllib.request.urlopen(urllib.request.Request(base + path, headers=headers), timeout=timeout) as r:
             body, code = r.read(), r.status
     except urllib.error.HTTPError as e:
         body, code = e.read(), e.code
+    except OSError:  # no answer in time
+        body, code = b"", 0
     return round((time.monotonic() - t) * 1000), code, body
 
 
@@ -51,13 +53,6 @@ rows = [r for r in json.loads(get("/v1/manuscripts")[2]) if not r["slug"].starts
 show("library", manuscripts=len(rows), pages=sum(r["pages"] for r in rows))
 show("engine, list of manuscripts", ms=[get("/v1/manuscripts")[0] for _ in range(3)])
 
-# The home page: the list, then every manuscript's pages, all at once (web/src/app/page.tsx).
-for i in range(2):
-    together(f"home page, pages of every manuscript, round {i + 1}",
-             [f"/v1/manuscripts/{r['slug']}/pages" for r in rows])
-alone = [get(f"/v1/manuscripts/{r['slug']}/pages")[0] for r in rows[:15]]
-show("one manuscript's pages, alone", median_ms=round(statistics.median(alone)), max_ms=max(alone))
-
 # The largest manuscript: its screen, then the editor.
 s = max(rows, key=lambda r: r["pages"])["slug"]
 pages = json.loads(get(f"/v1/manuscripts/{s}/pages")[2])
@@ -71,3 +66,19 @@ for part in ["", "/thumb", "/image"]:
 together("24 thumbnails at once", [f"/v1/manuscripts/{s}/pages/{p['page']}/thumb" for p in pages[:24]])
 together("editor: text, scan and page list at once",
          [f"/v1/manuscripts/{s}/pages", f"/v1/manuscripts/{s}/pages/{n}", f"/v1/manuscripts/{s}/pages/{n}/image"])
+
+# What the home page asks for (web/src/app/page.tsx): every manuscript's pages. First one after
+# another, for at most 80 seconds, then all at once, exactly one visit to the home page.
+t0, alone = time.monotonic(), []
+for r in rows:
+    if time.monotonic() - t0 > 80:
+        break
+    alone.append((get(f"/v1/manuscripts/{r['slug']}/pages")[0], r["pages"]))
+show("pages of one manuscript, one after another", asked=len(alone), of=len(rows), pages=sum(p for _, p in alone),
+     total_ms=sum(ms for ms, _ in alone), median_ms=round(statistics.median(ms for ms, _ in alone)),
+     ms_and_pages=alone)
+t = time.monotonic()
+with ThreadPoolExecutor(len(rows)) as pool:
+    got = list(pool.map(lambda r: get(f"/v1/manuscripts/{r['slug']}/pages", timeout=280), rows))
+show("home page, all at once", requests=len(rows), all_done_ms=round((time.monotonic() - t) * 1000),
+     not_ok=sum(g[1] != 200 for g in got), answered_at_ms=sorted(g[0] for g in got))
