@@ -67,18 +67,21 @@ together("24 thumbnails at once", [f"/v1/manuscripts/{s}/pages/{p['page']}/thumb
 together("editor: text, scan and page list at once",
          [f"/v1/manuscripts/{s}/pages", f"/v1/manuscripts/{s}/pages/{n}", f"/v1/manuscripts/{s}/pages/{n}/image"])
 
-# What the home page asks for (web/src/app/page.tsx): every manuscript's pages. First one after
-# another, for at most 80 seconds, then all at once, exactly one visit to the home page.
-t0, alone = time.monotonic(), []
-for r in rows:
-    if time.monotonic() - t0 > 80:
+# What the home page asks for (web/src/app/(home)/page.tsx): one request. Right after an update some
+# pages may still wait to be summed up: "ready" says how many manuscripts are.
+for i in range(6):
+    ms, code, body = get("/v1/manuscripts?progress=true", timeout=200)
+    got = json.loads(body) if code == 200 else []
+    ready = sum(r.get("progress") is not None for r in got)
+    show(f"home page, visit {i + 1}", ms=ms, code=code, manuscripts=len(got), ready=ready, kb=round(len(body) / 1000))
+    if i >= 2 and ready == len(got):
         break
-    alone.append((get(f"/v1/manuscripts/{r['slug']}/pages")[0], r["pages"]))
-show("pages of one manuscript, one after another", asked=len(alone), of=len(rows), pages=sum(p for _, p in alone),
-     total_ms=sum(ms for ms, _ in alone), median_ms=round(statistics.median(ms for ms, _ in alone)),
-     ms_and_pages=alone)
-t = time.monotonic()
-with ThreadPoolExecutor(len(rows)) as pool:
-    got = list(pool.map(lambda r: get(f"/v1/manuscripts/{r['slug']}/pages", timeout=280), rows))
-show("home page, all at once", requests=len(rows), all_done_ms=round((time.monotonic() - t) * 1000),
-     not_ok=sum(g[1] != 200 for g in got), answered_at_ms=sorted(g[0] for g in got))
+# Every ready summary against what is counted from the manuscript's own list of pages.
+mine = {r["slug"]: r["progress"] for r in got if r.get("progress")}
+wrong, times = 0, []
+for r in rows:
+    ms, code, body = get(f"/v1/manuscripts/{r['slug']}/pages")
+    times.append(ms)
+    p, c = (json.loads(body) if code == 200 else None), mine.get(r["slug"])
+    wrong += p is None or c is None or (c["lines"], c["approved"]) != (sum(x["lines"] for x in p), sum(x["approved"] for x in p))
+show("pages of every manuscript, one after another", asked=len(rows), median_ms=round(statistics.median(times)), max_ms=max(times), differ=wrong)
