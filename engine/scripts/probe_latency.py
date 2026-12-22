@@ -89,6 +89,11 @@ for n in recognised[-6:-3]:  # the same without the writer guess
                   "scan": f"{u}/pages/{n}/image"})
 show("largest manuscript /training", ms=[get(f"/v1/manuscripts/{s}/training")[0] for _ in range(3)])
 
+# What the statistics ask for (web/src/app/stats/page.tsx).
+for part in ["stats", "assistant/usage"]:
+    got = [get(f"/v1/{part}?days=30") for _ in range(5)]
+    show(f"statistics, {part}", ms=[g[0] for g in got], codes=sorted({g[1] for g in got}))
+
 # What the home page asks for (web/src/app/(home)/page.tsx): one request. Right after an update some
 # pages may still wait to be summed up: "ready" says how many manuscripts are.
 for i in range(6):
