@@ -61,7 +61,7 @@
 |---|---|---|
 | `engine/` | המנוע נפרס מחדש ל-Modal | `deploy-engine.yml` |
 | `web/` | האתר נפרס מחדש ל-Modal | `deploy-web.yml` |
-| `desktop/` | התוכנה נבנית ל-Windows ול-Mac ומתעדכנת בדף ה-Releases | `build-desktop.yml` |
+| `desktop/` | התוכנה נבנית ל-Windows. לדף ה-Releases היא עולה רק בהרצה ידנית | `build-desktop.yml` |
 | `android/` | האפליקציה נבנית (APK) ומתעדכנת בדף ה-Releases | `build-android.yml` |
 
 כתובת האתר והמנוע אחרי כל פריסה מופיעה גם כסטטוס על ה-commit ב-GitHub.
