@@ -49,6 +49,23 @@ jobs:
       - name: Build
         working-directory: desktop
         run: npx tauri build --bundles ${{ matrix.bundles }}
+      - name: Check the icon, name and version (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          pip install -q pefile==2024.8.26
+          PYTHONUTF8=1 python desktop/scripts/check_package.py ${{ matrix.files }} desktop/src-tauri/target/release/Maatik.exe
+      - name: Check the icon, name and version (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach -quiet -nobrowse -mountpoint /tmp/maatik ${{ matrix.files }}
+          APP=/tmp/maatik/Maatik.app
+          get() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP/Contents/Info.plist"; }
+          VERSION=$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")
+          echo "$(get CFBundleName) $(get CFBundleShortVersionString) $(get CFBundleIconFile)"
+          test "$(get CFBundleName)" = Maatik
+          test "$(get CFBundleShortVersionString)" = "$VERSION"
+          cmp "$APP/Contents/Resources/$(get CFBundleIconFile)" desktop/src-tauri/icons/icon.icns
+          hdiutil detach -quiet /tmp/maatik
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.os }}
@@ -64,6 +81,6 @@ jobs:
           TAG="desktop-v$VERSION"
           gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" \
             --title "מעתיק למחשב $VERSION" \
-            --notes "התוכנה למחשב: חלון לאתר של מעתיק, עם אותה כניסה. Windows: הקובץ setup.exe. Mac (מעבד Apple): הקובץ dmg." || true
+            --notes "התוכנה נפתחת מיד, בלי לחכות שהשרת יתעורר, ולקובץ ההתקנה יש הסמל של מעתיק. התוכנה למחשב היא חלון לאתר, עם אותה כניסה. Windows: הקובץ setup.exe. Mac (מעבד Apple): הקובץ dmg." || true
           gh release upload "$TAG" ${{ matrix.files }} --clobber
           echo "uploaded to $TAG:"; ls -la ${{ matrix.files }}

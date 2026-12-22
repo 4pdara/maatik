@@ -27,6 +27,7 @@
     "active": true,
     "targets": "all",
     "publisher": "Maatik",
+    "copyright": "© 2026 Maatik. All rights reserved.",
     "shortDescription": "מעתיק: הגהת תעתוק של כתבי יד",
     "longDescription": "חלון למחשב לאתר של מעתיק: אותה כניסה ואותם כתבי יד.",
     "icon": [
@@ -38,7 +39,9 @@
     ],
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
       }
     }
   }
