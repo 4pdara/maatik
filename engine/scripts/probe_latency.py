@@ -60,7 +60,7 @@ show("largest manuscript", pages=len(pages))
 for part in ["", "/pages", "/transcription", "/models", "/doubt-stats"]:
     show(f"largest manuscript {part or '/'}", ms=[get(f"/v1/manuscripts/{s}{part}")[0] for _ in range(3)])
 n = next(p["page"] for p in pages if p["recognized"])
-for part in ["", "/thumb", "/image"]:
+for part in ["", "/thumb", "/image?size=read", "/image"]:
     got = [get(f"/v1/manuscripts/{s}/pages/{n}{part}") for _ in range(3)]
     show(f"one page {part or '(text)'}", ms=[g[0] for g in got], kb=round(len(got[0][2]) / 1000))
 together("24 thumbnails at once", [f"/v1/manuscripts/{s}/pages/{p['page']}/thumb" for p in pages[:24]])

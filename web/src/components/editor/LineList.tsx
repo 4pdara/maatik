@@ -7,14 +7,14 @@ import { diffSegments } from "@/lib/diff";
 import type { Line } from "@/lib/types";
 import { REGION_LABEL } from "@/lib/types";
 import { MarkedText } from "../doubt";
-import { LineCrop, ZoomLineCrop, useNarrow } from "../StripView";
+import { LineCrop, ZoomLineCrop, useNarrow, type Scan } from "../StripView";
 
 export function LineList({ lines, kinds, activeId, onPick, editor, side, showModel, listRef, picked = null, onTogglePick, facing, marks = true }: {
   lines: Line[]; kinds: Map<string, "full" | "R" | "L">; activeId: string | null; showModel: boolean;
   /** Line facing line (a computer, the page and the scan): each row is the line cut from the scan,
    *  on the right where the scan always was, with its text beside it (the owner, 13.12.2026).
    *  undefined: the plain list beside the whole scan. null: the scan is still loading. */
-  facing?: HTMLImageElement | null; marks?: boolean;
+  facing?: Scan | null; marks?: boolean;
   listRef: React.MutableRefObject<HTMLDivElement | null>;
   onPick: (id: string) => void; editor: React.ReactNode;
   /** Line facing line on a computer: the active line's reading suggestions, in the column beside
