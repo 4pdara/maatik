@@ -24,4 +24,4 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: python engine/scripts/probe_latency.py ms-20261130-72fe 3
+      - run: python engine/scripts/probe_latency.py
