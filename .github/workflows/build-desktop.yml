@@ -1,6 +1,7 @@
 name: build-desktop
 
-# Builds the desktop app (desktop/, Tauri 2) for Windows and macOS. A push only builds it and keeps the
+# Builds the desktop app (desktop/, Tauri 2) for Windows (not for Mac: the owner does not
+# need it for now, 23.12.2026; the Mac build is in the history of this file). A push only builds it and keeps the
 # installers with the run; "Run workflow" also attaches them to the GitHub release
 # desktop-v<version>, which is what people download. The app is a window onto the
 # website (same login), so it needs no secrets.
@@ -28,9 +29,6 @@ jobs:
           - os: windows-latest
             bundles: nsis
             files: desktop/src-tauri/target/release/bundle/nsis/*.exe
-          - os: macos-latest
-            bundles: dmg
-            files: desktop/src-tauri/target/release/bundle/dmg/*.dmg
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -50,22 +48,9 @@ jobs:
         working-directory: desktop
         run: npx tauri build --bundles ${{ matrix.bundles }}
       - name: Check the icon, name and version (Windows)
-        if: runner.os == 'Windows'
         run: |
           pip install -q pefile==2024.8.26
           PYTHONUTF8=1 python desktop/scripts/check_package.py ${{ matrix.files }} desktop/src-tauri/target/release/Maatik.exe
-      - name: Check the icon, name and version (Mac)
-        if: runner.os == 'macOS'
-        run: |
-          hdiutil attach -quiet -nobrowse -mountpoint /tmp/maatik ${{ matrix.files }}
-          APP=/tmp/maatik/Maatik.app
-          get() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP/Contents/Info.plist"; }
-          VERSION=$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")
-          echo "$(get CFBundleName) $(get CFBundleShortVersionString) $(get CFBundleIconFile)"
-          test "$(get CFBundleName)" = Maatik
-          test "$(get CFBundleShortVersionString)" = "$VERSION"
-          cmp "$APP/Contents/Resources/$(get CFBundleIconFile)" desktop/src-tauri/icons/icon.icns
-          hdiutil detach -quiet /tmp/maatik
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.os }}
@@ -81,6 +66,6 @@ jobs:
           TAG="desktop-v$VERSION"
           gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" \
             --title "מעתיק למחשב $VERSION" \
-            --notes "התוכנה נפתחת מיד, בלי לחכות שהשרת יתעורר, ולקובץ ההתקנה יש הסמל של מעתיק. התוכנה למחשב היא חלון לאתר, עם אותה כניסה. Windows: הקובץ setup.exe. Mac (מעבד Apple): הקובץ dmg." || true
+            --notes "התוכנה נפתחת מיד, בלי לחכות שהשרת יתעורר, ולקובץ ההתקנה יש הסמל של מעתיק. התוכנה למחשב היא חלון לאתר, עם אותה כניסה. להתקנה: הקובץ setup.exe." || true
           gh release upload "$TAG" ${{ matrix.files }} --clobber
           echo "uploaded to $TAG:"; ls -la ${{ matrix.files }}
