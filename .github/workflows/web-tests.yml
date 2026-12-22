@@ -44,6 +44,7 @@ jobs:
       - run: node scripts/e2e/loading.test.mjs
       - run: node scripts/e2e/instant.test.mjs
       - run: node scripts/e2e/scan.test.mjs
+      - run: node scripts/e2e/tabs.test.mjs
       # The first entry after a break: on a site that asks for a password, as the real one does.
       - run: |
           MAATIK_REQUIRE_PASSWORD=1 npx next start -p 3101 > next-password.log 2>&1 &
