@@ -67,6 +67,28 @@ together("24 thumbnails at once", [f"/v1/manuscripts/{s}/pages/{p['page']}/thumb
 together("editor: text, scan and page list at once",
          [f"/v1/manuscripts/{s}/pages", f"/v1/manuscripts/{s}/pages/{n}", f"/v1/manuscripts/{s}/pages/{n}/image"])
 
+# Opening a page in the editor as the browser does (web/src/components/Editor.tsx): the page's
+# address first, then these together. When the text and the scan came, for pages not asked before.
+def open_page(n: int, paths: dict[str, str]) -> None:
+    t = time.monotonic()
+    with ThreadPoolExecutor(len(paths)) as pool:
+        jobs = {k: pool.submit(lambda p: (get(p, timeout=280), time.monotonic()), v) for k, v in paths.items()}
+        done = {k: j.result() for k, j in jobs.items()}
+    show("editor opens a page", came_ms={k: round((at - t) * 1000) for k, (_, at) in done.items()},
+         codes=sorted({g[1] for g, _ in done.values()}))
+
+
+recognised = [p["page"] for p in pages if p["recognized"]]
+for n in recognised[-3:]:
+    u = f"/v1/manuscripts/{s}"
+    open_page(n, {"training": f"{u}/training", "review": f"{u}/pages/{n}/review", "text": f"{u}/pages/{n}",
+                  "writer": f"{u}/pages/{n}/writer-guess", "scan": f"{u}/pages/{n}/image"})
+for n in recognised[-6:-3]:  # the same without the writer guess
+    u = f"/v1/manuscripts/{s}"
+    open_page(n, {"training": f"{u}/training", "review": f"{u}/pages/{n}/review", "text": f"{u}/pages/{n}",
+                  "scan": f"{u}/pages/{n}/image"})
+show("largest manuscript /training", ms=[get(f"/v1/manuscripts/{s}/training")[0] for _ in range(3)])
+
 # What the home page asks for (web/src/app/(home)/page.tsx): one request. Right after an update some
 # pages may still wait to be summed up: "ready" says how many manuscripts are.
 for i in range(6):
