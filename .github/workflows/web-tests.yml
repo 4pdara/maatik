@@ -46,6 +46,8 @@ jobs:
       - run: node scripts/e2e/scan.test.mjs
       - run: node scripts/e2e/tabs.test.mjs
       - run: node scripts/e2e/stay.test.mjs
+      # a computer window narrower than 1280: no old line mode (23.12.2026)
+      - run: node scripts/e2e/narrow.test.mjs
       # The statistics after a month of work: an engine and a site of their own.
       - run: |
           MOCK_BUSY=1 MOCK_SUSPECT=off MOCK_PORT=8766 python scripts/e2e/mock_engine.py > mock-busy.log 2>&1 &
