@@ -57,6 +57,7 @@ jobs:
           MAATIK_REQUIRE_PASSWORD=1 npx next start -p 3101 > next-password.log 2>&1 &
           for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:3101/login && break; sleep 1; done
           BASE=http://127.0.0.1:3101 node scripts/e2e/kept.test.mjs
+          BASE=http://127.0.0.1:3101 node scripts/e2e/icons.test.mjs
       - if: always()
         uses: actions/upload-artifact@v4
         with:

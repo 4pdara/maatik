@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="logo.svg">
 <title>מעתיק</title>
 <style>
   /* Colours from docs/DESIGN.md. This page shows for a moment, or when there is no connection. */
@@ -11,7 +12,7 @@
   body { background: var(--paper); color: var(--ink); font-family: "IBM Plex Sans Hebrew", "Arial Hebrew", Arial, sans-serif;
          font-size: 17px; line-height: 26px; display: grid; place-items: center; }
   main { display: grid; gap: 16px; max-width: 420px; padding-inline: 16px; text-align: start; }
-  .brand { font-size: 26px; font-weight: 700; }
+  .brand { display: flex; align-items: center; gap: 12px; font-size: 26px; font-weight: 700; }
   .muted { color: var(--ink-muted); }
   button { font: inherit; min-height: 44px; padding-inline: 20px; border: 1px solid var(--accent); border-radius: 2px;
            background: var(--accent); color: var(--accent-ink); font-weight: 700; cursor: pointer; justify-self: start; }
@@ -21,7 +22,7 @@
 </head>
 <body>
 <main>
-  <span class="brand">מעתיק</span>
+  <span class="brand"><img src="logo.svg" width="52" height="52" alt="">מעתיק</span>
   <p id="wait">מתחבר…</p>
   <div id="offline" hidden>
     <p>אין חיבור לאתר של מעתיק. בדוק שהמחשב מחובר לאינטרנט ונסה שוב.</p>

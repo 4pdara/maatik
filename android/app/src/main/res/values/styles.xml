@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <!-- Until the site is drawn: paper, not white. -->
+        <item name="android:windowBackground">@color/paper</item>
+    </style>
+</resources>

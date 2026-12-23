@@ -1,6 +1,6 @@
 [package]
 name = "maatik-desktop"
-version = "0.1.1"
+version = "0.1.2"
 description = "Maatik: a desktop window for the maatik website"
 edition = "2021"
 rust-version = "1.77"

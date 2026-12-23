@@ -66,6 +66,6 @@ jobs:
           TAG="desktop-v$VERSION"
           gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" \
             --title "מעתיק למחשב $VERSION" \
-            --notes "התוכנה נפתחת מיד, בלי לחכות שהשרת יתעורר, ולקובץ ההתקנה יש הסמל של מעתיק. התוכנה למחשב היא חלון לאתר, עם אותה כניסה. להתקנה: הקובץ setup.exe." || true
+            --notes "הסמל החדש של מעתיק: בקובץ ההתקנה, בתוכנה, בקיצורי הדרך ובמסך הפתיחה. ההתקנה מחליפה את הגרסה הקודמת. התוכנה למחשב היא חלון לאתר, עם אותה כניסה. להתקנה: הקובץ setup.exe." || true
           gh release upload "$TAG" ${{ matrix.files }} --clobber
           echo "uploaded to $TAG:"; ls -la ${{ matrix.files }}

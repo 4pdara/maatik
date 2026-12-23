@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- From docs/DESIGN.md: accent and paper. -->
+<resources>
+    <color name="ic_launcher_background">#1e3557</color>
+    <color name="paper">#f4efe6</color>
+</resources>
