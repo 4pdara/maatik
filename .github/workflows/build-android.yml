@@ -1,6 +1,7 @@
 name: build-android
 
-# Builds the Android app (android/) and attaches the APK to the release android-v<version>.
+# Builds the Android app (android/) and checks the APK (name, version, icon). On main, or with "Run
+# workflow", it is also attached to the release android-v<version>; on another branch it is kept with the run.
 # Optional repository secrets for a fixed signing key (so a new version installs over the
 # old one): ANDROID_KEYSTORE_B64 (the .jks file, base64), ANDROID_KEYSTORE_PASSWORD,
 # ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD. Without them the APK is signed with a
@@ -46,7 +47,18 @@ jobs:
         run: |
           java -version
           ./gradlew assembleRelease --no-daemon
+      - name: Check the name, version and icon
+        run: |
+          VERSION=$(grep -o 'versionName "[^"]*"' android/app/build.gradle | cut -d'"' -f2)
+          bash android/check_package.sh android/app/build/outputs/apk/release/app-release.apk "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Attach to the release
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -55,6 +67,6 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk "Maatik-$VERSION.apk"
           gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" \
             --title "מעתיק לאנדרואיד $VERSION" \
-            --notes "אפליקציה לאנדרואיד 10 ומעלה: צילום עמודים של כתב יד והעלאה, והגהה. התקנה: מורידים את קובץ ה-APK בטלפון ומאשרים התקנה ממקור לא ידוע." || true
+            --notes "הסמל החדש של מעתיק: במסך הבית, במסך הפתיחה ובמסך ההתחברות מחדש. אפליקציה לאנדרואיד 10 ומעלה: צילום עמודים של כתב יד והעלאה, והגהה. התקנה: מסירים את האפליקציה הקודמת, מורידים את קובץ ה-APK בטלפון ומאשרים התקנה ממקור לא ידוע." || true
           gh release upload "$TAG" "Maatik-$VERSION.apk" --clobber
           ls -la "Maatik-$VERSION.apk"

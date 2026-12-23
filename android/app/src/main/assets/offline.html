@@ -12,7 +12,7 @@
          display: grid; place-items: center; }
   main { display: grid; gap: 16px; max-width: 420px; padding-inline: 16px; }
   p { margin: 0; }
-  .brand { font-size: 26px; font-weight: 700; }
+  .brand { display: flex; align-items: center; gap: 12px; font-size: 26px; font-weight: 700; }
   .muted { color: var(--ink-muted); font-size: 16px; }
   .detail { color: var(--ink-muted); font-size: 13px; line-height: 20px; direction: ltr; text-align: end; unicode-bidi: plaintext; }
   button[disabled] { opacity: .6; }
@@ -23,7 +23,7 @@
 </head>
 <body>
 <main>
-  <span class="brand">מעתיק</span>
+  <span class="brand"><img src="logo.svg" width="52" height="52" alt="">מעתיק</span>
   <div id="trying" hidden>
     <p>האפליקציה מתחברת מחדש…</p>
     <p class="muted" id="trying-when"></p>

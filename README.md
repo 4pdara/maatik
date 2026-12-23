@@ -11,8 +11,8 @@
 | מה | כתובת | גישה |
 |---|---|---|
 | **האתר** (העורך) | [pdara--maatik-web.us-east.modal.run](https://pdara--maatik-web.us-east.modal.run) | שם משתמש וסיסמה |
-| **התוכנה למחשב** | [הורדה מדף ה-Releases](https://github.com/4pdara/maatik/releases/tag/desktop-v0.1.1) | אותו משתמש (התוכנה פותחת את האתר בחלון משלה) |
-| **אפליקציה לאנדרואיד** | [הורדה מדף ה-Releases](https://github.com/4pdara/maatik/releases/tag/android-v0.2.0) | אותו משתמש. צילום עמודים והעלאה, שיתוף מ-DocScan, והגהה |
+| **התוכנה למחשב** | [הורדה מדף ה-Releases](https://github.com/4pdara/maatik/releases/tag/desktop-v0.1.2) | אותו משתמש (התוכנה פותחת את האתר בחלון משלה) |
+| **אפליקציה לאנדרואיד** | [הורדה מדף ה-Releases](https://github.com/4pdara/maatik/releases/tag/android-v0.3.3) | אותו משתמש. צילום עמודים והעלאה, שיתוף מ-DocScan, והגהה |
 | המנוע (API) | https://pdara--maatik-engine-api.us-east.modal.run | אסימון בלבד, לא לדפדפן |
 
 הכול רץ בחשבון Modal של בעל השירות (אזור us-east), בתוך הקרדיט החינמי. הסריקות, התעתוק והמודלים נמצאים ב-Modal Volume בשם `maatik-data`, ולא ב-git.
@@ -61,7 +61,7 @@
 |---|---|---|
 | `engine/` | המנוע נפרס מחדש ל-Modal | `deploy-engine.yml` |
 | `web/` | האתר נפרס מחדש ל-Modal | `deploy-web.yml` |
-| `desktop/` | התוכנה נבנית ל-Windows ול-Mac ומתעדכנת בדף ה-Releases | `build-desktop.yml` |
+| `desktop/` | התוכנה נבנית ל-Windows. לדף ה-Releases היא עולה רק בהרצה ידנית | `build-desktop.yml` |
 | `android/` | האפליקציה נבנית (APK) ומתעדכנת בדף ה-Releases | `build-android.yml` |
 
 כתובת האתר והמנוע אחרי כל פריסה מופיעה גם כסטטוס על ה-commit ב-GitHub.
@@ -82,12 +82,11 @@
 ## התקנת התוכנה למחשב
 - **Windows:** מורידים את `Maatik_..._x64-setup.exe` מדף ה-Releases ומריצים. לא צריך הרשאות מנהל.
   התוכנה עוד לא חתומה דיגיטלית, ולכן Windows יציג "Windows protected your PC". לוחצים "More info" ואז "Run anyway".
-- **Mac** (מעבד Apple): מורידים את קובץ ה-`.dmg` וגוררים ל-Applications.
-  בפתיחה הראשונה לוחצים על התוכנה עם הכפתור הימני ובוחרים "Open", כי היא עוד לא חתומה.
+- **Mac:** אין כרגע גרסה.
 - **מה צריך:** חיבור לאינטרנט. כל העבודה נשמרת במנוע, לא במחשב.
 
 ## התקנת האפליקציה לאנדרואיד (10 ומעלה)
-1. בטלפון, פותחים את דף ה-Releases ‏(android-v0.2.0) ומורידים את `Maatik-0.2.0.apk`.
+1. בטלפון, פותחים את דף ה-Releases ‏(android-v0.3.3) ומורידים את `Maatik-0.3.3.apk`.
 2. פותחים את הקובץ. אנדרואיד ישאל אם לאפשר התקנה מהדפדפן ("מקור לא ידוע"): מאשרים.
 3. נכנסים עם אותו שם משתמש וסיסמה של האתר. הכניסה נשמרת.
 - **צילום:** "צלם עמוד" פותח את המצלמה של הטלפון. כל תמונה נשמרת גם בגלריה, בתיקייה Pictures/Maatik.
