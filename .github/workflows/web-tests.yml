@@ -46,6 +46,8 @@ jobs:
       - run: node scripts/e2e/scan.test.mjs
       - run: node scripts/e2e/tabs.test.mjs
       - run: node scripts/e2e/stay.test.mjs
+      # Sorting the manuscripts list (23.12.2026), with screenshots at 390, 1100 and 1440.
+      - run: SHOTS=$PWD/models-shots node scripts/e2e/sort.test.mjs
       # a computer window narrower than 1280: no old line mode (23.12.2026)
       - run: node scripts/e2e/narrow.test.mjs
       # The statistics after a month of work: an engine and a site of their own.
