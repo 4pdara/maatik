@@ -40,6 +40,10 @@ def check(path: Path, conf: dict) -> list[str]:
                       ("LegalCopyright", conf["bundle"]["copyright"])):
         if said.get(key) != want:
             bad.append(f"{key}: {said.get(key)!r}, not {want!r}")
+    if path.name == "Maatik.exe":  # src/taskbar.rs: without it a pinned Maatik and the open one are two
+        used = {i.name for d in getattr(pe, "DIRECTORY_ENTRY_IMPORT", []) for i in d.imports}
+        if b"SetCurrentProcessExplicitAppUserModelID" not in used:
+            bad.append("the app does not tell the taskbar who it is")
     print(path.name, said, f"{len(icons)} icon images", "WRONG: " + "; ".join(bad) if bad else "ok")
     return bad
 

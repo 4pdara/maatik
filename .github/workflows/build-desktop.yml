@@ -44,6 +44,9 @@ jobs:
       - name: Install the Tauri CLI
         working-directory: desktop
         run: npm ci --no-audit --no-fund
+      - name: The taskbar's identity
+        working-directory: desktop/src-tauri
+        run: rustc --edition 2021 --test src/taskbar.rs -o "$RUNNER_TEMP/taskbar.exe" && "$RUNNER_TEMP/taskbar.exe"
       - name: Build
         working-directory: desktop
         run: npx tauri build --bundles ${{ matrix.bundles }}
@@ -51,6 +54,9 @@ jobs:
         run: |
           pip install -q pefile==2024.8.26
           PYTHONUTF8=1 python desktop/scripts/check_package.py ${{ matrix.files }} desktop/src-tauri/target/release/Maatik.exe
+      - name: Install it and open it
+        shell: pwsh
+        run: desktop/scripts/check_install.ps1 (Get-Item desktop/src-tauri/target/release/bundle/nsis/*.exe).FullName
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.os }}
@@ -66,6 +72,6 @@ jobs:
           TAG="desktop-v$VERSION"
           gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" \
             --title "מעתיק למחשב $VERSION" \
-            --notes "הסמל החדש של מעתיק: בקובץ ההתקנה, בתוכנה, בקיצורי הדרך ובמסך הפתיחה. ההתקנה מחליפה את הגרסה הקודמת. התוכנה למחשב היא חלון לאתר, עם אותה כניסה. להתקנה: הקובץ setup.exe." || true
+            --notes "תיקון ההצמדה לשורת המשימות: התוכנה הפתוחה וההצמדה הן עכשיו סמל אחד, והסמל מתעדכן מיד בהתקנה. ההתקנה מחליפה את הגרסה הקודמת. התוכנה למחשב היא חלון לאתר, עם אותה כניסה. להתקנה: הקובץ setup.exe." || true
           gh release upload "$TAG" ${{ matrix.files }} --clobber
           echo "uploaded to $TAG:"; ls -la ${{ matrix.files }}

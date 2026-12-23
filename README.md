@@ -11,7 +11,7 @@
 | מה | כתובת | גישה |
 |---|---|---|
 | **האתר** (העורך) | [pdara--maatik-web.us-east.modal.run](https://pdara--maatik-web.us-east.modal.run) | שם משתמש וסיסמה |
-| **התוכנה למחשב** | [הורדה מדף ה-Releases](https://github.com/4pdara/maatik/releases/tag/desktop-v0.1.2) | אותו משתמש (התוכנה פותחת את האתר בחלון משלה) |
+| **התוכנה למחשב** | [הורדה מדף ה-Releases](https://github.com/4pdara/maatik/releases/tag/desktop-v0.1.3) | אותו משתמש (התוכנה פותחת את האתר בחלון משלה) |
 | **אפליקציה לאנדרואיד** | [הורדה מדף ה-Releases](https://github.com/4pdara/maatik/releases/tag/android-v0.3.3) | אותו משתמש. צילום עמודים והעלאה, שיתוף מ-DocScan, והגהה |
 | המנוע (API) | https://pdara--maatik-engine-api.us-east.modal.run | אסימון בלבד, לא לדפדפן |
 
