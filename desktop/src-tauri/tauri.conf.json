@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Maatik",
   "mainBinaryName": "Maatik",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "identifier": "app.maatik.desktop",
   "build": {
     "frontendDist": "../src"
@@ -40,6 +40,7 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
+        "installerHooks": "windows/hooks.nsh",
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico",
         "headerImage": "icons/installer-top.bmp",
