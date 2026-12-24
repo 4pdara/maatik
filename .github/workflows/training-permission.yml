@@ -1,0 +1,41 @@
+name: training-permission
+
+# Lists every manuscript's training permission, or sets the ones the owner answered
+# (engine/scripts/training_permission.py). Names and counts only. Run by hand.
+
+on:
+  workflow_dispatch:
+    inputs:
+      plan:
+        description: "a file in engine/scripts/training_permission_plans (without .json); empty = only list"
+        required: false
+        default: ""
+      write:
+        description: "write the plan (otherwise only shows what it would change)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  permission:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+      PLAN: ${{ inputs.plan }}
+      WRITE: ${{ inputs.write }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: |
+          ARGS=()
+          if [ -n "$PLAN" ]; then ARGS+=(--plan "$PLAN"); fi
+          if [ "$WRITE" = "true" ]; then ARGS+=(--write); fi
+          modal run engine/scripts/training_permission.py "${ARGS[@]}"
