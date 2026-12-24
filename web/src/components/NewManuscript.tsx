@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { SCRIPT_TYPES } from "@/lib/labels";
+import { ReadingModelField } from "./ReadingModel";
 
 /** "New manuscript": a name and its script type, then straight to photographing its pages. */
 export function NewManuscript({ sharedCount = 0, startOpen = false }: { sharedCount?: number;
@@ -22,7 +23,7 @@ export function NewManuscript({ sharedCount = 0, startOpen = false }: { sharedCo
     try {
       const r = await fetch("/api/engine/v1/manuscripts", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: f.get("name"), source: f.get("source") }),
+        body: JSON.stringify({ name: f.get("name"), source: f.get("source"), reading_model: f.get("reading_model") || null }),
       });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : `שגיאה ${r.status}`);
@@ -54,6 +55,7 @@ export function NewManuscript({ sharedCount = 0, startOpen = false }: { sharedCo
         </select>
         <span className="eyebrow">קובע איזה מודל קורא את כתב היד. אפשר לשנות אחר כך ב-⋮ של כתב היד.</span>
       </label>
+      <ReadingModelField />
       {error && <p className="m-0 text-danger" role="alert">{error}</p>}
       <div className="flex flex-wrap gap-2">
         <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? "יוצר…" : "צור ועבור לצילום"}</button>

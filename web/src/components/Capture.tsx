@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, ImagePlus, RotateCw, Maximize, Check, SkipForward, FileUp } from "lucide-react";
 import { imageToJpeg, readyPages, uprightBitmap } from "@/lib/ready-pages";
+import { WriterModelOffer } from "./ReadingModel";
 import { outputSize, warp, type Pt } from "@/lib/warp";
 
 const ICON = { size: 20, strokeWidth: 1.5 } as const;
@@ -257,6 +258,8 @@ export function Capture({ slug, name, firstPage, shared = 0 }: { slug: string; n
           </div>
         </div>
       )}
+
+      <WriterModelOffer slug={slug} watch={done.filter((d) => d.state === "ready").length} />
 
       {done.length > 0 && (
         <section className="grid gap-3" aria-label="עמודים שהועלו">

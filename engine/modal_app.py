@@ -3353,12 +3353,22 @@ def api():
                     break
         out = {"reading": reading.now(root, SHARED, slug, m, f"base:{DEFAULT_MODEL}"),
                "offer": reading.offer(m, guesses, len(numbers), all_options)}
+        if out["offer"] or options:
+            # What reading again now would take: said before a person presses (the owner, 24.12.2026).
+            todo = _untouched_pages(slug)
+            out["reread"] = {"pages": len(todo), "usd": round(len(todo) * page_read_usd(slug), 3)}
         if options:
             out["options"] = all_options()
             # What reads it with nothing picked, for the first choice in the list.
             out["automatic"] = reading.now(root, SHARED, slug, {**m, "reading_model": None}, f"base:{DEFAULT_MODEL}")
             out["general"] = active_general()
         return out
+
+    def page_read_usd(slug: str) -> float:
+        """What reading one page of this manuscript costs, as Modal bills it: from its own logged
+        readings, or 0.0011$ a page logged (three pages cost 0.0033$, 30.11.2026) without any."""
+        got = [r["estimated_usd"] for r in _logged_runs([_ms_dir(slug) / "runs.jsonl"], {"recognize"})]
+        return (sum(got) / len(got) if got else 0.0011) * BILLED_OVER_LOGGED
 
     def active_general() -> str | None:
         from maatik_engine import shared

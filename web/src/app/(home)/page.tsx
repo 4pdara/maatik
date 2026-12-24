@@ -1,3 +1,4 @@
+import { readingName, type Reading } from "@/lib/reading";
 import Link from "next/link";
 import { AheadLink, SameScreenLink } from "@/components/AheadLink";
 import { KeepHome } from "@/components/KeepHome";
@@ -24,7 +25,7 @@ export const dynamic = "force-dynamic";
  *  Comes with the list, in one request (engine: list_manuscripts with progress). Null while the
  *  engine is still summing up the manuscript's pages (right after an update). */
 interface Progress { first: number | null; lines: number; approved: number; recognized: number; off_pages: number[] }
-interface Row { slug: string; name: string | null; active_model: string | null; reads_with?: string; pages: number; numbering?: number; progress?: Progress | null;
+interface Row { reading?: Reading; slug: string; name: string | null; active_model: string | null; reads_with?: string; pages: number; numbering?: number; progress?: Progress | null;
   /** ISO times: when it was added, and when it or one of its pages last changed (engine, 23.12.2026). */
   created_at?: string | null; updated_at?: string | null }
 
@@ -44,6 +45,7 @@ function stateOf(p: Progress | null): { key: MsState; text: string; cls: string 
 
 /** Which model reads the manuscript: its own calibrated one, else the script type's, else the general one, else the base. */
 function modelLabel(r: Row): string {
+  if (r.reading) return readingName(r.reading);
   if (r.active_model) return `מודל מכויל ${r.active_model}`;
   const [layer, version] = (r.reads_with ?? "").split(":");
   if (layer === "general") return `המודל הכללי ${version}`;

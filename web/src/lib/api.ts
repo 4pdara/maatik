@@ -1,5 +1,6 @@
 // Browser-side calls to the engine, through the local pass-through (/api/engine/...).
 import type { Manuscript, Page, PageSummary, Training, Models } from "./types";
+import type { Reading, ReadingOption, ReadingState } from "./reading";
 
 export class EngineError extends Error {
   constructor(public status: number, message: string, public detail?: unknown) {
@@ -53,6 +54,14 @@ export const getModels = (slug: string) => call<Models>(`v1/manuscripts/${slug}/
 /** fromShared: start from the shared (general or script-type) model instead of the manuscript's own active version. */
 export const startTraining = (slug: string, fromShared = false) =>
   call<{ job_id: string }>(`v1/manuscripts/${slug}/calibrate${fromShared ? "?from_shared=true" : ""}`, { method: "POST" });
+/** Which model reads the manuscript, and the model to offer for it; with `all`, every model to pick from. */
+export const getReadingModel = (slug: string, all = false) =>
+  call<ReadingState>(`v1/manuscripts/${slug}/reading-model${all ? "?options=true" : ""}`);
+export const getReadingModels = () => call<{ options: ReadingOption[] }>("v1/reading-models");
+export const setReadingModel = (slug: string, body: { choice: string | null; reread?: boolean; offered?: boolean } | { decline: string }) =>
+  call<{ reading: Reading; pages: number[]; jobs: Record<string, string> }>(`v1/manuscripts/${slug}/reading-model`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
 export const recognizeAll = (slug: string) =>
   call<{ pages: number[]; jobs: Record<string, string> }>(`v1/manuscripts/${slug}/recognize-all`, { method: "POST" });
 export const recognizePage = (slug: string, page: number) =>

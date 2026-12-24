@@ -165,6 +165,7 @@ def test_api_offer_accept_and_what_the_site_then_says(api):
         _guess(api, slug, n, R)
     got = api.get(url).json()
     assert got["offer"]["value"] == "ms:rafael" and got["reading"]["kind"] == "base" and "options" not in got
+    assert got["reread"]["pages"] == 2 and 0 < got["reread"]["usd"] < 0.05     # the cost, before anything runs
     r = api.put(url, json={"choice": "ms:rafael", "reread": True, "offered": True}).json()
     assert r["pages"] == [2, 3] and api.asked == [(slug, 2, "active"), (slug, 3, "active")]   # page 1 has work in it
     assert r["reading"]["label"] == "rafael:v1"

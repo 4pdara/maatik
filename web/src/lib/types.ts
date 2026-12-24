@@ -1,4 +1,6 @@
 // Page JSON, schema 1 (docs/SPEC.md, "מבנה הנתונים").
+import type { Reading } from "./reading";
+
 export type Point = [number, number];
 export type Region = "main" | "margin" | "interlinear" | "heading" | "folio" | "catchword" | "decoration" | "signature";
 
@@ -78,6 +80,8 @@ export interface Manuscript {
   active_model: string | null;
   split: { test: number[]; train: number[] } | null;
   page_labels: Record<string, string>;
+  /** The model that reads it now (engine reading.py). */
+  reading?: Reading;
   script_type?: string | null;
   training_permission?: string;
   /** Who wrote it (the hand on the pages); teaches the writer finder. */
@@ -119,6 +123,8 @@ export interface Score { cer: number | null; wer: number | null; lines: number; 
 export interface Version {
   version: string;
   trained_from: string;
+  /** The same, told apart: a shared model, or another manuscript's (the same writer's). */
+  started_from?: Reading;
   /** True when this version started from the shared model instead of the previous version. */
   restarted?: boolean;
   created_at: string;
@@ -140,6 +146,8 @@ export interface Training {
   last_version: string | null;
   /** The shared model a "recalibrate from the general model" run starts from: "general:v3", "script-moroccan:v1" or "base:…". */
   shared_start?: string;
+  /** The model that reads the manuscript now: a plain training starts from it and must beat it. */
+  reading?: Reading;
   job: null | {
     job_id: string;
     epochs: number;

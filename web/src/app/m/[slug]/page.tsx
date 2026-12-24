@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { ManuscriptActions } from "@/components/ManuscriptActions";
 import { SCRIPT_TYPES } from "@/lib/labels";
 import { DoubtRun } from "@/components/DoubtRun";
+import { WriterModelOffer } from "@/components/ReadingModel";
 import { PageGrid } from "@/components/PageGrid";
 import { currentUser } from "@/lib/auth-server";
 import { canRunCostly } from "@/lib/roles";
@@ -13,6 +14,7 @@ import { SCREEN_WAIT_MS, engineFetch, engineJson } from "@/lib/engine-server";
 import type { Manuscript, Models, PageSummary } from "@/lib/types";
 import type { ImportReport } from "@/components/TranscriptionImport";
 import { decode } from "@/lib/decode";
+import { readingName } from "@/lib/reading";
 
 const pct = (v: number | null | undefined) => (v == null ? "—" : `${(v * 100).toFixed(1)}%`);
 
@@ -78,7 +80,7 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
             <p className="eyebrow num m-0 phone:hidden">
               {pages.length} עמודים
               {ms.script_type ? ` · כתב ${SCRIPT_TYPES[ms.script_type] ?? ms.script_type}` : ""}
-              {" · "}{ms.active_model ? `מזהה עם המודל המכויל של כתב היד (${ms.active_model})` : "מזהה עם המודל המשותף הטוב ביותר לסוג הכתב"}
+              {" · "}{ms.reading ? `קורא: ${readingName(ms.reading)}` : ms.active_model ? `מזהה עם המודל המכויל של כתב היד (${ms.active_model})` : "מזהה עם המודל המשותף הטוב ביותר לסוג הכתב"}
             </p>
           </div>
           {next && (
@@ -90,6 +92,8 @@ export default async function ManuscriptPage({ params }: { params: Promise<{ slu
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 phone:hidden">
           <ManuscriptActions slug={slug} unrecognized={unrecognized} canAiAll={canRunCostly(user.role)} />
         </div>
+
+        <WriterModelOffer slug={slug} />
 
         <section className="grid grid-cols-3 gap-3 phone:gap-2" aria-label="סיכום">
           <div className="grid content-start gap-1 border border-line bg-surface px-4 py-3.5 phone:px-2.5 phone:py-2.5">
