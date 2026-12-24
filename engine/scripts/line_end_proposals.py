@@ -48,9 +48,18 @@ def fetch(path: str) -> Path:
     if not dest.exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_name(dest.name + ".part")
-        with tmp.open("wb") as f:
-            for chunk in vol.read_file(path):
-                f.write(chunk)
+        for wait in (2, 5, 15, 40, None):
+            try:
+                with tmp.open("wb") as f:
+                    for chunk in vol.read_file(path):
+                        f.write(chunk)
+                break
+            except (FileNotFoundError, modal.exception.NotFoundError):
+                raise
+            except Exception:  # noqa: BLE001
+                if wait is None:
+                    raise
+                time.sleep(wait)
         tmp.rename(dest)
     return dest
 
@@ -61,10 +70,20 @@ def fetch_all(paths: list[str]) -> list[Path]:
 
 
 def names(path: str) -> list[str]:
-    try:
-        return [e.path for e in vol.listdir(path)]
-    except Exception:  # noqa: BLE001 - no such folder
-        return []
+    """What is in a folder of the Volume; [] when there is no such folder. Any other failure (too
+    many requests from the runners at once) is tried again and then stops the run: a manuscript
+    must not be left out in silence."""
+    for wait in (2, 5, 15, 40, None):
+        try:
+            return [e.path for e in vol.listdir(path)]
+        except (FileNotFoundError, modal.exception.NotFoundError):
+            return []
+        except Exception as e:  # noqa: BLE001
+            if wait is None:
+                raise
+            print("again:", type(e).__name__, str(e)[:120], flush=True)
+            time.sleep(wait)
+    return []
 
 
 def small(img: Path) -> tuple[np.ndarray, float]:
@@ -271,7 +290,7 @@ def scan(k: int, n: int) -> None:
     for slug in slugs:
         try:
             fetch(f"manuscripts/{slug}/manuscript.json")
-        except Exception:  # noqa: BLE001 - not a manuscript
+        except (FileNotFoundError, modal.exception.NotFoundError):  # not a manuscript
             continue
         m = load_json(ROOT / f"manuscripts/{slug}/manuscript.json")
         pages = sorted(p for p in names(f"manuscripts/{slug}/pages") if Path(p).suffix == ".json" and Path(p).stem.isdigit() and len(Path(p).stem) == 4)
