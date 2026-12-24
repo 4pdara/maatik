@@ -4,6 +4,7 @@ calibrated model read it better than the general model? (the owner, 24.12.2026)
 Runs on the GitHub runner itself, not on Modal: files are only downloaded from the Volume, so it
 costs nothing and writes nothing there. Prints names, counts and scores only, never page text.
     python engine/scripts/measure_writer_model.py guess
+    python engine/scripts/measure_writer_model.py new SLUG,SLUG
     python engine/scripts/measure_writer_model.py read TARGET:LENDER general|writer|own"""
 
 import argparse
@@ -81,7 +82,7 @@ def whole_manuscripts(root: Path) -> None:
     rows = idx["pages"]
     slugs = sorted({r["slug"] for r in rows})
     writer = {s: Counter(r["writer"] for r in rows if r["slug"] == s).most_common(1)[0][0] for s in slugs}
-    for share in (50, 75, 90):
+    for share in (75, 90):
         writers.NEAR_SHARE = share
         for first in (5, 10, 20):
             tally = Counter()
@@ -99,6 +100,21 @@ def whole_manuscripts(root: Path) -> None:
                 tally[verdict] += 1
                 print(f"RULE share{share} first{first} {s[-4:]} {writer[s]} -> {verdict}: " + json.dumps(g, ensure_ascii=False), flush=True)
             print(f"TALLY share{share} first{first} {dict(tally)}", flush=True)
+
+
+def new_manuscript(slug: str, root: Path) -> None:
+    """What the site would say of a manuscript on it whose writer was not written down."""
+    idx = load_json(fetch("models/writers/index.json", root / "index.json"))
+    m = load_json(fetch(f"manuscripts/{slug}/manuscript.json", root / "m.json"))
+    pages = sorted(p for p in names(f"manuscripts/{slug}/pages") if Path(p).name[:4].isdigit() and Path(p).name[4:] == ".json")
+    first = pages[:writers.FIRST_PAGES]
+    fetch_many(first, root)
+    images = [f"manuscripts/{slug}/pages/{load_json(root / p)['image']['file']}" for p in first]
+    fetch_many(images, root)
+    feats = [writers.page_features(root / img, load_json(root / p)) for p, img in zip(first, images)]
+    feats = [f for f in feats if f is not None]
+    print(f"NEW {slug} {m.get('name')} writer {m.get('writer')} pages {len(pages)} measured {len(feats)}: "
+          + json.dumps(writers.guess_manuscript(writers.build_space(idx), feats, len(pages)), ensure_ascii=False), flush=True)
 
 
 def weights_of(folder: str, root: Path) -> Path:
@@ -147,7 +163,7 @@ def reading(target: str, lender: str, which: str, root: Path) -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=("guess", "read"))
+    ap.add_argument("what", choices=("guess", "read", "new"))
     ap.add_argument("pair", nargs="?")
     ap.add_argument("model", nargs="?", choices=("general", "writer", "own"))
     a = ap.parse_args()
@@ -155,5 +171,8 @@ if __name__ == "__main__":
         if a.what == "guess":
             guesses(Path(tmp))
             whole_manuscripts(Path(tmp))
+        elif a.what == "new":
+            for slug in a.pair.split(","):
+                new_manuscript(slug, Path(tmp))
         else:
             reading(*a.pair.split(":"), a.model, Path(tmp))

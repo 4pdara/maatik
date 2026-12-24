@@ -12,9 +12,9 @@ model, and may lend it (shared.may_borrow). When not, the order goes on without 
 the model" makes a version that reads better than the picked one, that version is the manuscript's
 own and the pick is over (calibrate.py).
 
-The offer: the writer finder (writers.py) guesses each page when it is first read. When the first
-pages agree on a writer who has a model, the site offers it; nothing is read with it until a person
-says yes."""
+The offer: the writer finder (writers.py) measures the hand of each page when it is first read. When
+the first pages together look like a writer who has a model, the site offers it; nothing is read
+with it until a person says yes. It can be wrong, above all between hands of one family."""
 
 from __future__ import annotations
 
@@ -26,8 +26,6 @@ from .calibrate import active_model_path, load_json
 from .train import best_weights
 
 LENT = re.compile(r"^ms:([a-z0-9][a-z0-9-]{0,63})$")
-FIRST_PAGES = 10     # the offer looks at the first pages that were guessed
-ENOUGH_PAGES = 3     # ... at least this many (or all, in a shorter manuscript)
 
 
 def lent(ms_root: Path, slug: str, manuscript: dict, choice: str | None) -> tuple[Path, str] | None:
@@ -107,35 +105,18 @@ def options(ms_root: Path, manuscripts: dict[str, dict], slug: str | None = None
     return sorted(out, key=lambda o: o["name"] or "")
 
 
-def agreed_writer(guesses: list[tuple[int, dict]], pages: int) -> dict | None:
-    """The writer the first guessed pages agree on: more than half of the pages with enough writing
-    to tell, over at least ENOUGH_PAGES of them (all of them in a shorter manuscript)."""
-    told = [g for _, g in sorted(guesses, key=lambda x: x[0]) if g.get("closeness") in ("very", "close", "unknown")][:FIRST_PAGES]
-    if len(told) < min(ENOUGH_PAGES, max(1, pages)):
-        return None
-    votes: dict[str, list[str]] = {}
-    for g in told:
-        if g.get("writer"):
-            votes.setdefault(g["writer"], []).append(g["closeness"])
-    if not votes:
-        return None
-    writer, got = max(votes.items(), key=lambda kv: (len(kv[1]), kv[1].count("very")))
-    if 2 * len(got) <= len(told):
-        return None
-    return {"writer": writer, "votes": len(got), "of": len(told), "very": got.count("very")}
-
-
-def offer(manuscript: dict, guesses: list[tuple[int, dict]], pages: int, opts) -> dict | None:
+def offer(manuscript: dict, guess, opts) -> dict | None:
     """A model to offer, or None. Only for a manuscript that has no model of its own and none
-    picked, and not a writer whose model was turned down for it. opts: a function giving
-    options(), called only when there is a writer to look for."""
+    picked, and not a writer whose model was turned down for it. guess: a function giving
+    writers.guess_manuscript, and opts: one giving options(); each called only when needed."""
     if manuscript.get("active_model") or manuscript.get("reading_model"):
         return None
     if manuscript.get("writer"):
-        found = {"writer": manuscript["writer"], "votes": None, "of": None, "very": None}
+        found = {"writer": manuscript["writer"], "votes": None, "of": None, "sure": True}
     else:
-        found = agreed_writer(guesses, pages)
-    if not found or any(same_name(found["writer"], w) for w in manuscript.get("reading_model_declined") or []):
+        g = guess() or {}
+        found = {"writer": g.get("writer"), "votes": g.get("votes"), "of": g.get("of"), "sure": bool(g.get("sure"))}
+    if not found["writer"] or any(same_name(found["writer"], w) for w in manuscript.get("reading_model_declined") or []):
         return None
     theirs = [o for o in opts() if o["allowed"] and same_name(o["writer"], found["writer"])]
     if not theirs:

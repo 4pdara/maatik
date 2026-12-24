@@ -5,10 +5,12 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from maatik_engine import calibrate as cal
 from maatik_engine import reading
+from maatik_engine import writers as wr
 
 BASE = (Path("/base"), "base:b")
 
@@ -65,37 +67,54 @@ def test_a_picked_model_that_may_not_be_used_is_passed_over_and_said(lib):
     assert not reading.now(lib / "manuscripts", lib / "models", "new", {}, "base:b")["lost"]
 
 
-def _g(writer, closeness="close"):
-    return {"writer": writer, "closeness": closeness}
-
-
 R = "ר' רפאל אבן צור"
 
 
-def test_the_first_pages_must_agree():
-    agree = reading.agreed_writer
-    assert agree([(1, _g(R)), (2, _g(R, "very"))], 40) is None                       # too early to tell
-    assert agree([(1, _g(R)), (2, _g(R, "very"))], 2)["writer"] == R                 # a manuscript of two pages
-    assert agree([(1, _g(R)), (2, _g(R)), (3, _g(None, "unknown"))], 40) == {"writer": R, "votes": 2, "of": 3, "very": 0}
-    assert agree([(1, _g(R)), (2, _g("אחר")), (3, _g(None, "unknown")), (4, _g(R))], 40) is None   # half is not most
-    assert agree([(n, _g(None, "none")) for n in range(1, 9)], 40) is None            # nothing to go by
-    late = [(n, _g(R)) for n in range(1, 11)] + [(n, _g("אחר")) for n in range(11, 40)]
-    assert agree(late, 40)["of"] == 10                                                # only the first pages
+def _hand(center, r, n):
+    return [(center + 0.3 * r.random(len(center))).tolist() for _ in range(n)]
+
+
+def _library(r):
+    """Five known manuscripts, ten pages each; the first is Rafael's."""
+    centers = [r.random(60) for _ in range(5)]
+    rows, X = [], []
+    for i, c in enumerate(centers):
+        for n, h in enumerate(_hand(c, r, 10), 1):
+            rows.append({"slug": f"k{i}", "page": n, "writer": R if i == 0 else f"w{i}"})
+            X.append(h)
+    return centers, {"built_at": "t1", "pages": rows, "features": X, "threshold": 0.3, "writers": [R, "w1", "w2", "w3", "w4"]}
+
+
+def test_a_whole_manuscript_is_known_by_its_first_pages():
+    r = np.random.default_rng(1)
+    centers, idx = _library(r)
+    space = json.loads(json.dumps(wr.build_space(idx)))
+    guess = wr.guess_manuscript
+    got = guess(space, _hand(centers[0], r, 6), 40)
+    assert (got["writer"], got["votes"], got["of"], got["sure"]) == (R, 6, 6, True)
+    assert guess(space, _hand(r.random(60), r, 6), 40)["writer"] is None                                  # nobody we know
+    assert guess(space, _hand(centers[0], r, 3) + _hand(centers[1], r, 3), 40)["writer"] is None           # two hands
+    assert guess(space, _hand(centers[0], r, 4), 40) is None                                               # too early to tell
+    assert guess(space, _hand(centers[0], r, 2), 2)["writer"] == R                                         # that is all of it
+    assert guess(space, _hand(centers[0], r, 40), 60)["of"] == wr.FIRST_PAGES
+    assert guess(None, _hand(centers[0], r, 6), 40) is None and wr.build_space({"pages": [], "features": []}) is None
 
 
 def test_offer_only_a_model_of_that_writer_and_only_until_answered(lib):
     opts = lambda: reading.options(lib / "manuscripts", _all(lib), "new")  # noqa: E731
-    three = [(n, _g(R)) for n in (1, 2, 3)]
-    o = reading.offer({}, three, 40, opts)
+    three = lambda: {"writer": R, "votes": 3, "of": 3}  # noqa: E731
+    o = reading.offer({}, three, opts)
     assert (o["value"], o["writer"], o["by"], o["votes"], o["of"]) == ("ms:rafael", R, "guess", 3, 3)
-    assert reading.offer({}, [(n, _g("משה")) for n in (1, 2, 3)], 40, opts) is None    # has a model, may not lend it
-    assert reading.offer({"active_model": "v1"}, three, 40, opts) is None
-    assert reading.offer({"reading_model": "general"}, three, 40, opts) is None
-    assert reading.offer({"reading_model_declined": [R]}, three, 40, opts) is None
+    assert reading.offer({}, lambda: {"writer": "משה", "votes": 3, "of": 3}, opts) is None    # has a model, may not lend it
+    assert reading.offer({"active_model": "v1"}, three, opts) is None
+    assert reading.offer({"reading_model": "general"}, three, opts) is None
+    assert reading.offer({"reading_model_declined": [R]}, three, opts) is None
+    assert not o["sure"] and reading.offer({}, lambda: {**three(), "sure": True}, opts)["sure"]
     # The writer written in the manuscript's settings counts more than a guess, title or not.
-    typed = reading.offer({"writer": "רפאל אבן צור"}, [], 40, opts)
+    assert reading.offer({}, lambda: None, opts) is None and reading.offer({}, lambda: {"writer": None}, opts) is None
+    typed = reading.offer({"writer": "רפאל אבן צור"}, lambda: None, opts)
     assert typed["value"] == "ms:rafael" and typed["by"] == "writer"
-    assert reading.offer({"writer": "שלמה אבן צור"}, three, 40, opts) is None
+    assert reading.offer({"writer": "שלמה אבן צור"}, three, opts) is None
 
 
 def test_options_say_what_may_not_be_lent_and_leave_out_copies(lib):
@@ -148,21 +167,32 @@ def api(client, monkeypatch):  # noqa: F811
     return client
 
 
-def _guess(c, slug, n, writer):
-    f = c.data / "cache" / "writer-guess" / slug / f"{n:04d}.json"
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps({"key": "k", "guess": _g(writer)}, ensure_ascii=False), encoding="utf-8")
+def _read_pages(c, monkeypatch, slug, numbers):
+    """The pages were read, and the writer finder kept the hand of each (all Rafael's)."""
+    import modal_app as m
+
+    r = np.random.default_rng(2)
+    centers, idx = _library(r)
+    monkeypatch.setattr(m, "WRITER_SPACE", c.data / "models" / "writers" / "space.json")
+    m.WRITER_INDEX.parent.mkdir(parents=True, exist_ok=True)
+    m.WRITER_INDEX.write_text(json.dumps(idx, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(wr, "page_features", lambda img, page: np.asarray(_hand(centers[0], r, 1)[0]))
+    page = (c.data / "manuscripts" / slug / "pages" / "0001.json").read_text(encoding="utf-8")
+    for n in numbers:
+        f = c.data / "manuscripts" / slug / "pages" / f"{n:04d}.json"
+        if not f.exists():
+            f.write_text(page.replace("approved", "pending"), encoding="utf-8")
+        assert "hand" not in (getattr(m.writer_guess, "_raw_f_", None) or m.writer_guess.info.raw_f)(slug, n)
 
 
-def test_api_offer_accept_and_what_the_site_then_says(api):
+def test_api_offer_accept_and_what_the_site_then_says(api, monkeypatch):
     slug = _seed(api)   # page 1 has an approved line
     url = f"/v1/manuscripts/{slug}/reading-model"
     from test_api_smoke import _jpeg
     for n in (2, 3):
         assert api.put(f"/v1/manuscripts/{slug}/pages/{n}/image", content=_jpeg()).status_code == 200
     assert api.get(url).json()["offer"] is None
-    for n in (1, 2, 3):
-        _guess(api, slug, n, R)
+    _read_pages(api, monkeypatch, slug, (1, 2, 3))
     got = api.get(url).json()
     assert got["offer"]["value"] == "ms:rafael" and got["reading"]["kind"] == "base" and "options" not in got
     assert got["reread"]["pages"] == 2 and 0 < got["reread"]["usd"] < 0.05     # the cost, before anything runs
@@ -179,10 +209,10 @@ def test_api_offer_accept_and_what_the_site_then_says(api):
     assert r["pages"] == [] and r["reading"]["choice"] is None and len(api.asked) == 2
 
 
-def test_api_decline_and_refusals(api):
+def test_api_decline_and_refusals(api, monkeypatch):
     slug = _seed(api)
     url = f"/v1/manuscripts/{slug}/reading-model"
-    _guess(api, slug, 1, R)
+    _read_pages(api, monkeypatch, slug, (1,))
     assert api.get(url).json()["offer"]
     assert api.put(url, json={"decline": R}).status_code == 200
     assert api.get(url).json()["offer"] is None and not api.asked

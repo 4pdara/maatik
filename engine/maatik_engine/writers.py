@@ -175,7 +175,12 @@ def guess(index: dict, feat: np.ndarray, skip: tuple[str, int] | None = None) ->
 # whitened by that spread), and they must be as near to the known manuscript as its own pages are.
 SPACE_DIRS = 20
 SPACE_SHRINK = 0.2        # toward equal spread in every direction: few pages in some manuscripts
-NEAR_SHARE = 75           # percent of a manuscript's own pages that are nearer to its middle than the limit
+# Percent of a manuscript's own pages that are nearer to its middle than the limit. Measured by
+# leaving out each manuscript (24.12.2026, first 10 pages): at 90, both manuscripts of a known
+# writer were found, and 3 of 11 by a writer we do not know looked like one we do; at 75, one of
+# the two was found and none of the 11 was wrong. So under the second the site says "looks like",
+# and between them only "similar to".
+NEAR_SHARE, SURE_SHARE = 90, 75
 FIRST_PAGES = 20          # the first pages of a new manuscript that are looked at
 ENOUGH_PAGES = 5
 
@@ -200,7 +205,7 @@ def build_space(index: dict) -> dict | None:
     own = np.linalg.norm(Q - mid[of], axis=1)
     return {"built_at": index.get("built_at"), "mu": np.round(mu, 5).tolist(), "matrix": np.round(M, 4).tolist(),
             "pages": np.round(Q, 3).tolist(), "writers": [r["writer"] for r in rows], "slugs": [r["slug"] for r in rows],
-            "limit": round(float(np.percentile(own, NEAR_SHARE)), 3)}
+            "limit": round(float(np.percentile(own, NEAR_SHARE)), 3), "sure": round(float(np.percentile(own, SURE_SHARE)), 3)}
 
 
 def guess_manuscript(space: dict | None, feats: list, pages: int) -> dict | None:
@@ -224,4 +229,4 @@ def guess_manuscript(space: dict | None, feats: list, pages: int) -> dict | None
         best[s] = (float(np.linalg.norm(Q.mean(0) - R[mine].mean(0))), max(set(names), key=names.count))
     d, nearest = min(best.values())
     return {"writer": writer if 2 * n > len(Q) and nearest == writer and d <= space["limit"] else None,
-            "votes": n, "of": len(Q), "distance": round(d, 3), "limit": space["limit"], "nearest": nearest, "most": writer}
+            "sure": d <= space["sure"], "votes": n, "of": len(Q), "distance": round(d, 3), "limit": space["limit"], "nearest": nearest, "most": writer}

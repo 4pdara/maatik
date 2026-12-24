@@ -161,7 +161,7 @@ def light():
     return b.getvalue()
 SLOW, ASKED, STUCK = [0.0], [], []
 # Which model reads "demo" (reading.test.mjs). /mock/offer/1 makes its first pages look like a known
-# writer; /mock/offer/0 puts everything back. LENT: the models that can be picked.
+# writer (/mock/offer/2: only similar to one); /mock/offer/0 puts everything back. LENT: the models that can be picked.
 LENT = [{"value": "ms:cal", "slug": "cal", "name": "חידושים דינים", "writer": "ר' רפאל אבן צור", "version": "v1", "train_lines": 285, "cer": 0.07, "allowed": True},
         {"value": "ms:bir", "slug": "bir", "name": "יוסף בירדוגו", "writer": "יוסף בירדוגו", "version": "v2", "train_lines": 1290, "cer": 0.05, "allowed": True},
         {"value": "ms:prv", "slug": "prv", "name": "מכתבים", "writer": None, "version": "v1", "train_lines": 60, "cer": 0.12, "allowed": False}]
@@ -192,12 +192,12 @@ class H(BaseHTTPRequestHandler):
         # /mock/stuck/<end of a path>: the next request for it is never answered (as seen live, 22.12.2026).
         if p.startswith("/mock/stuck/"): STUCK.append(p[len("/mock/stuck"):]); return self.send(200, {})
         if p.startswith("/mock/offer/"):
-            READS.update(choice=None, offer=p.endswith("1"), puts=[]); return self.send(200, {})
+            READS.update(choice=None, offer=p[-1] if p[-1] != "0" else False, puts=[]); return self.send(200, {})
         if p == "/mock/reading-puts": return self.send(200, READS["puts"])
         ASKED.append(self.path)
         if p == "/v1/reading-models": return self.send(200, {"options": LENT})
         if p.endswith("/reading-model"):
-            offer = {"writer": LENT[0]["writer"], "by": "guess", "votes": 4, "of": 5, "very": 1, "value": "ms:cal", "slug": "cal", "name": LENT[0]["name"], "version": "v1"}
+            offer = {"writer": LENT[0]["writer"], "by": "guess", "sure": READS["offer"] == "1", "votes": 4, "of": 5, "very": 1, "value": "ms:cal", "slug": "cal", "name": LENT[0]["name"], "version": "v1"}
             out = {"reading": reads(), "offer": offer if READS["offer"] and not READS["choice"] else None, "reread": {"pages": 3, "usd": 0.012}}
             if "options=true" in self.path: out.update(options=LENT, automatic={"label": "general:v2", "kind": "general", "version": "v2"}, general="general:v2")
             return self.send(200, out)

@@ -1655,6 +1655,7 @@ def fill_signatures(slug: str, pages: list[int] | None = None, asked_by: str | N
 
 
 WRITER_INDEX = SHARED / "writers" / "index.json"
+WRITER_SPACE = SHARED / "writers" / "space.json"  # for a whole manuscript (writers.build_space), made from the index
 
 
 @app.function(volumes={DATA.as_posix(): volume}, cpu=4.0, memory=4096, timeout=1800)
@@ -1720,19 +1721,29 @@ def _guess_writer_once(slug: str, page: int) -> None:
 @app.function(volumes={DATA.as_posix(): volume}, cpu=1.0, memory=2048, timeout=300)
 def writer_guess(slug: str, page: int) -> dict:
     """Who probably wrote this page; the answer is kept, so a page is guessed once."""
+    from maatik_engine import writers as wr
+
     volume.reload()
     key = _writer_guess_key(slug, page)
     guess = _guess_writer(slug, page)
+    hand = guess.pop("hand", None)
     if key:
         f = _writer_guess_file(slug, page)
         f.parent.mkdir(parents=True, exist_ok=True)
-        _write_json(f, {"key": key, "guess": guess})
+        # The page's hand is kept: the first pages together say whether the whole manuscript is in a
+        # known hand (reading.offer).
+        _write_json(f, {"key": key, "guess": guess, "hand": hand})
+        idx = _read_json(WRITER_INDEX) or {}
+        if (_read_json(WRITER_SPACE) or {}).get("built_at") != idx.get("built_at"):
+            space = wr.build_space(idx)
+            if space:
+                _write_json(WRITER_SPACE, space)
         volume.commit()
     return guess
 
 
 def _guess_writer(slug: str, page: int) -> dict:
-    """From the page's hand, against the pages whose writer is known."""
+    """From the page's hand, against the pages whose writer is known; with the hand itself ("hand")."""
     from maatik_engine import writers as wr
 
     idx = _read_json(WRITER_INDEX)
@@ -1744,7 +1755,8 @@ def _guess_writer(slug: str, page: int) -> dict:
     feat = wr.page_features(_page_dir(slug) / pg["image"]["file"], pg)
     if feat is None:
         return {"writer": None, "closeness": "none", "candidates": [], "note": "אין בעמוד מספיק שורות כתב"}
-    return {**wr.guess(idx, feat, skip=(slug, page)), "known_writers": len(idx["writers"]), "built_at": idx.get("built_at")}
+    return {**wr.guess(idx, feat, skip=(slug, page)), "known_writers": len(idx["writers"]), "built_at": idx.get("built_at"),
+            "hand": [round(float(x), 5) for x in feat]}
 
 
 @app.function(
@@ -3343,16 +3355,22 @@ def api():
             return opts[0]
 
         numbers = sorted(int(f.stem) for f in _page_dir(slug).glob("[0-9][0-9][0-9][0-9].jpg"))
-        guesses = []
-        if not (m.get("active_model") or m.get("reading_model") or m.get("writer")):
+
+        def guess() -> dict | None:
+            """From the hands of the first pages, kept when each was read (writer_guess)."""
+            from maatik_engine import writers as wr
+
+            feats = []
             for n in numbers:
-                g = _read_json(_writer_guess_file(slug, n))
-                if g:
-                    guesses.append((n, g["guess"]))
-                if len(guesses) >= 2 * reading.FIRST_PAGES:
+                hand = (_read_json(_writer_guess_file(slug, n)) or {}).get("hand")
+                if hand:
+                    feats.append(hand)
+                if len(feats) >= wr.FIRST_PAGES:
                     break
+            return wr.guess_manuscript(_read_json(WRITER_SPACE), feats, len(numbers)) if feats else None
+
         out = {"reading": reading.now(root, SHARED, slug, m, f"base:{DEFAULT_MODEL}"),
-               "offer": reading.offer(m, guesses, len(numbers), all_options)}
+               "offer": reading.offer(m, guess, all_options)}
         if out["offer"] or options:
             # What reading again now would take: said before a person presses (the owner, 24.12.2026).
             todo = _untouched_pages(slug)

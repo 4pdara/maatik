@@ -57,9 +57,10 @@ export function WriterModelOffer({ slug, watch }: { slug: string; watch?: number
     <section className="alert alert-info grid gap-3" aria-labelledby="writer-offer" data-testid="writer-offer">
       <div className="grid gap-1">
         <h2 id="writer-offer" className="subtitle m-0">
-          {offer.by === "guess" ? <>נראה כמו הכתב של <bdi>{offer.writer}</bdi>. לקרוא עם המודל שלו?</> : <>יש מודל מכויל לכתב של <bdi>{offer.writer}</bdi>. לקרוא איתו?</>}
+          {offer.by === "guess" ? <>{offer.sure ? "נראה כמו הכתב של" : "הכתב דומה לזה של"} <bdi>{offer.writer}</bdi>. לקרוא עם המודל שלו?</> : <>יש מודל מכויל לכתב של <bdi>{offer.writer}</bdi>. לקרוא איתו?</>}
         </h2>
         <p className="m-0">
+          {offer.by === "guess" && !offer.sure && <>זה דמיון ולא זיהוי ודאי, ולפעמים הוא בין קרובי משפחה. אשר רק אם אתה יודע שזה הוא. </>}
           המודל ({offer.version}) אומן על <bdi>{offer.name ?? offer.slug}</bdi>.
           {again && again.pages > 0 && <> אם תאשר, <span className="num">{pagesText(again.pages)}</span> שעוד לא עבדת עליהם ייקראו מחדש ({usdText(again.usd)}).</>}
           {" "}עמודים שכבר הגהת לא ישתנו.

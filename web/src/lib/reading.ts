@@ -18,7 +18,7 @@ export interface ReadingOption {
 }
 
 export interface ReadingOffer {
-  writer: string; by: "guess" | "writer"; votes: number | null; of: number | null;
+  writer: string; by: "guess" | "writer"; /** Near enough to say "looks like", not only "similar". */ sure: boolean; votes: number | null; of: number | null;
   value: string; slug: string; name: string | null; version: string;
 }
 

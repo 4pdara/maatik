@@ -58,6 +58,14 @@ async function run(width, height) {
   await offer.waitFor({ state: "detached" });
   check(JSON.stringify(await mock("/mock/reading-puts")) === JSON.stringify([{ decline: "ר' רפאל אבן צור" }]), `${width}: "no" only keeps the answer`);
 
+  // Only similar: it says so.
+  await mock("/mock/offer/2");
+  await page.reload({ waitUntil: "networkidle" });
+  await offer.waitFor({ timeout: 8000 });
+  const similar = flat(await offer.innerText());
+  check(similar.includes("הכתב דומה לזה של") && similar.includes("לא זיהוי ודאי"), `${width}: a weaker likeness is said as one`);
+  await page.screenshot({ path: `${out}/reading-similar-${width}.png` });
+
   // Yes.
   await mock("/mock/offer/1");
   await page.reload({ waitUntil: "networkidle" });
