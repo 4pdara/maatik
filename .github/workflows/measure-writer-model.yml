@@ -6,11 +6,6 @@ name: measure-writer-model
 
 on:
   workflow_dispatch:
-    inputs:
-      read:
-        description: "TARGET:LENDER pairs, space separated"
-        required: false
-        default: "ms-20261207-7b2f:ms-20261215-73cc ms-20261215-73cc:ms-20261207-7b2f"
   push:
     branches: [claude/writer-model]
     paths:
@@ -20,20 +15,35 @@ on:
 permissions:
   contents: read
 
+env:
+  MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+  MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+  PYTHONPATH: ${{ github.workspace }}/engine
+
 jobs:
-  measure:
+  guess:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    env:
-      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
-      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-      PYTHONPATH: ${{ github.workspace }}/engine
-      READ: ${{ inputs.read || 'ms-20261207-7b2f:ms-20261215-73cc ms-20261215-73cc:ms-20261207-7b2f' }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - run: pip install modal==1.6.4 rapidfuzz==3.14.6 torch==2.14.0 torchvision==0.29.1 --extra-index-url https://download.pytorch.org/whl/cpu
-      - run: pip install kraken==7.2
-      - run: python engine/scripts/measure_writer_model.py --read $READ
+      - uses: astral-sh/setup-uv@v7
+      - run: uv venv -p 3.12 .v && uv pip install -p .v modal==1.6.4 rapidfuzz==3.14.6 numpy==2.3.5
+      - run: .v/bin/python engine/scripts/measure_writer_model.py guess
+
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # The two manuscripts of חיים בן יוסף טולידאנו, each read with the other's model.
+        pair: ["ms-20261207-7b2f:ms-20261215-73cc", "ms-20261215-73cc:ms-20261207-7b2f"]
+        model: [general, writer, own]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: |
+          uv venv -p 3.12 .v
+          uv pip install -p .v torch==2.14.0 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
+          uv pip install -p .v kraken==7.2 modal==1.6.4 rapidfuzz==3.14.6
+      - run: PATH="$PWD/.v/bin:$PATH" python engine/scripts/measure_writer_model.py read "${{ matrix.pair }}" ${{ matrix.model }}

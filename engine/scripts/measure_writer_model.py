@@ -3,7 +3,8 @@ calibrated model read it better than the general model? (the owner, 24.12.2026)
 
 Runs on the GitHub runner itself, not on Modal: files are only downloaded from the Volume, so it
 costs nothing and writes nothing there. Prints names, counts and scores only, never page text.
-    python engine/scripts/measure_writer_model.py [--read TARGET:LENDER ...]"""
+    python engine/scripts/measure_writer_model.py guess
+    python engine/scripts/measure_writer_model.py read TARGET:LENDER general|writer|own"""
 
 import argparse
 import json
@@ -63,12 +64,13 @@ def guesses(root: Path) -> None:
         truth = Counter(rows[i]["writer"] for i in mine).most_common(1)[0][0]
         known = where[truth] > 1
         out = {"slug": slug, "writer": truth, "second_manuscript": known, "pages": len(mine),
-               "right": sum(w == truth for w, _, _ in said), "unknown": sum(w is None for w, _, _ in said)}
+               "right": sum(w == truth for w, _, _ in said), "unknown": sum(w is None for w, _, _ in said),
+               "distance_to_truth": sorted(round(float(min((D[i, j] for j in others if rows[j]["writer"] == truth), default=9)), 3) for i in mine)[::max(1, len(mine) // 6)] if known else None}
         for k in (3, 5, 10, len(mine)):
             first = said[:k]
             w, n = Counter(w for w, _, _ in first if w).most_common(1)[0] if any(w for w, _, _ in first) else (None, 0)
             out[f"first{k if k < len(mine) else 'all'}"] = {"says": w, "votes": n, "of": len(first),
-                                                           "very": sum(v for x, _, v in first if x == w and w)}
+                                                           "very": sum(bool(v) for x, _, v in first if x == w and w)}
         print("GUESS " + json.dumps(out, ensure_ascii=False), flush=True)
 
 
@@ -78,8 +80,8 @@ def weights_of(folder: str, root: Path) -> Path:
     return best_weights(root / folder)
 
 
-def reading(target: str, lender: str, root: Path) -> None:
-    """The target's approved lines, read by the lender's model, the general one and its own."""
+def reading(target: str, lender: str, which: str, root: Path) -> None:
+    """The target's approved lines, read by one model: the general one, the lender's, or its own."""
     fetch_many([f"manuscripts/{s}/manuscript.json" for s in (target, lender)] + ["models/registry.json"], root)
     m, src = (load_json(root / f"manuscripts/{s}/manuscript.json") for s in (target, lender))
     general = load_json(root / "models/registry.json")["general"]["active"]
@@ -97,10 +99,11 @@ def reading(target: str, lender: str, root: Path) -> None:
     work = root / "work"
     work.mkdir(exist_ok=True)
     altos = [_write_alto(tp, root / img, work / f"{n:04d}.xml") for n, tp, img in todo]
-    models = {f"general:{general}": weights_of(f"models/general/{general}", root),
-              f"writer {lender}:{src['active_model']}": weights_of(f"manuscripts/{lender}/models/{src['active_model']}", root)}
-    if m.get("active_model"):
-        models[f"own:{m['active_model']}"] = weights_of(f"manuscripts/{target}/models/{m['active_model']}", root)
+    if which == "general":
+        models = {f"general:{general}": weights_of(f"models/general/{general}", root)}
+    else:
+        who, v = (lender, src["active_model"]) if which == "writer" else (target, m["active_model"])
+        models = {f"{which} {who}:{v}": weights_of(f"manuscripts/{who}/models/{v}", root)}
     print(f"READ {target} ({m.get('writer')}), lender {lender} ({src.get('writer')}); pages {[n for n, _, _ in todo]}; test {sorted(test)}; "
           f"general learned from target: {target in learned.get('train_manuscripts', [])}, from lender: {lender in learned.get('train_manuscripts', [])}")
     per_page = {}
@@ -117,10 +120,12 @@ def reading(target: str, lender: str, root: Path) -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--read", nargs="*", default=[])
+    ap.add_argument("what", choices=("guess", "read"))
+    ap.add_argument("pair", nargs="?")
+    ap.add_argument("model", nargs="?", choices=("general", "writer", "own"))
     a = ap.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        guesses(Path(tmp))
-        for pair in a.read:
-            t, l = pair.split(":")
-            reading(t, l, Path(tmp))
+        if a.what == "guess":
+            guesses(Path(tmp))
+        else:
+            reading(*a.pair.split(":"), a.model, Path(tmp))
