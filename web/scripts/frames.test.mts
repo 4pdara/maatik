@@ -74,6 +74,33 @@ check(foot < 120 + (N - 1) * PITCH + slope(1095) + 40, "the last line's frame en
 check(!frames.has("sig") && !frames.has("side"), "a signature and writing along the side keep the outline they have");
 check([...frames].every(([id, p]) => { const b = lines.find((l) => l.id === id)!.boundary; const x0 = Math.min(...b.map((q) => q[0])), x1 = Math.max(...b.map((q) => q[0])); return p.every((q) => q[0] >= x0 - 1 && q[0] <= x1 + 1); }), "no frame reaches past the ends of what is read");
 
+// A frame stays on its row (the owner, 24.12.2026, ליקוטי דינים page 1: a frame went down around a
+// word of the row below and left out its own word). The baseline of l4 drops to the row below for a
+// word and comes back, and its outline with it; a blot joins letters of l6 and l7.
+const HOP: P = [300, 390];
+const slip = lines.map((l) => l.id !== "l4" ? l : { ...l,
+  baseline: [[95, 360 + slope(95)], [HOP[0], 360 + slope(HOP[0])], [HOP[0] + 2, 420 + slope(HOP[0])], [HOP[1] - 2, 420 + slope(HOP[1])], [HOP[1], 360 + slope(HOP[1])], [1095, 360 + slope(1095)]] as P[],
+  boundary: [[95, 310 + slope(95)], [HOP[0], 310 + slope(HOP[0])], [HOP[0] + 2, 372 + slope(HOP[0])], [HOP[1] - 2, 372 + slope(HOP[1])], [HOP[1], 310 + slope(HOP[1])], [1095, 310 + slope(1095)],
+             [1095, 416 + slope(1095)], [HOP[1], 416 + slope(HOP[1])], [HOP[1] - 2, 440 + slope(HOP[1])], [HOP[0], 440 + slope(HOP[0])], [95, 416 + slope(95)]] as P[] });
+const blot = data.slice();
+for (let y = 480 + slope(700) - 4; y < 540 + slope(700) - 20; y++) for (let x = 640; x < 760; x++) blot[y * w + x] = 45;
+const kept = tightFrames({ data: blot, w, h }, w, slip) as Map<string, P[]>;
+const band = (p: P[], x: number): P => {
+  let lo = Infinity, hi = -Infinity;
+  p.forEach((a, i) => { const b = p[(i + 1) % p.length]; if (a[0] !== b[0] && (a[0] <= x) !== (b[0] <= x)) { const y = a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]); lo = Math.min(lo, y); hi = Math.max(hi, y); } });
+  return [lo, hi];
+};
+let off = 0;
+for (const [id, p] of kept) {
+  const base = 120 + Number(id.slice(1)) * PITCH, xs = p.map((q) => q[0]);
+  for (let x = Math.min(...xs) + 6; x < Math.max(...xs) - 6; x += 3) {
+    const [lo, hi] = band(p, x), b = base + slope(x);
+    // It holds the middle of its own letters, and does not reach the middle of its neighbours'.
+    if (!(lo < b - 0.6 * XH && hi > b - 0.4 * XH && lo > b - PITCH - 0.5 * XH + 2 && hi < b + PITCH - 0.5 * XH)) off++;
+  }
+}
+check(off === 0, `every frame stays on its row, all along it (${off} places off)`);
+
 // The same page looked at in a smaller picture: the frames come back in the page's own pixels.
 const half = new Uint8Array((w / 2) * (h / 2));
 for (let y = 0; y < h / 2; y++) for (let x = 0; x < w / 2; x++) half[y * (w / 2) + x] = data[2 * y * w + 2 * x];
