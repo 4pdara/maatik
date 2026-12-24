@@ -3,7 +3,7 @@ name: line-end-proposals
 # Proposed new ends for lines whose frame cuts a letter, measured against the line finder's test
 # pages and the approved text (engine/scripts/line_end_proposals.py). Runs on this runner: only
 # downloads from the Volume, no Modal machine, nothing written there. The log has numbers only;
-# strips and text leave encrypted to the key of the session that asked for them.
+# strips and text are printed encrypted to the key of the session that asked for them.
 
 on:
   workflow_dispatch:
@@ -54,8 +54,4 @@ jobs:
       - run: |
           tar czf out.tgz out
           openssl cms -encrypt -binary -aes-256-cbc -outform DER -in out.tgz -out out-${{ matrix.k }}.cms engine/scripts/line_end_proposals.cert.pem
-      - uses: actions/upload-artifact@v4
-        with:
-          name: out-${{ matrix.k }}
-          path: out-${{ matrix.k }}.cms
-          retention-days: 2
+          echo DATA-START; base64 -w 4000 out-${{ matrix.k }}.cms; echo DATA-END

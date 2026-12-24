@@ -4,7 +4,7 @@ approval; and: how is this different from the tests that spoiled many lines).
 
 Runs on the GitHub runner itself, not on Modal: files are only downloaded from the Volume, so it
 costs nothing and writes nothing there. The log holds numbers only. What the review needs (line
-strips, text) goes to ./out, which the workflow encrypts before it leaves the runner.
+strips, text) goes to ./out, which the workflow encrypts before printing it.
 
     line_end_proposals.py test          the line finder's test pages: lines found by the finder in
                                         use, then the old stretch (extend.py, from git history,
@@ -205,13 +205,13 @@ def one_page(job: tuple) -> dict:
             xh = i["ends"][0]["xh"]
             x0, x1 = max(0, min(p[0] for p in pts) - 3 * xh), min(W, max(p[0] for p in pts) + 3 * xh)
             y0, y1 = max(0, min(p[1] for p in pts) - xh), min(H, max(p[1] for p in pts) + xh)
-            f = min(1.0, 44 / xh, 2600 / (x1 - x0))
+            f = min(1.0, 38 / xh, 2200 / (x1 - x0))
             box = [int(x0), int(y0), int(x1), int(y1)]
             c = im.crop(box)
             c = c.resize((max(1, round(c.width * f)), max(1, round(c.height * f))), Image.LANCZOS)
             f_out = OUT / "strips" / f"{slug}-{n:04d}-{l['id']}.jpg"
             f_out.parent.mkdir(parents=True, exist_ok=True)
-            c.save(f_out, "JPEG", quality=72)
+            c.save(f_out, "JPEG", quality=62)
             i.update(strip=f_out.name, strip_box=box, strip_scale=f)
     rec["items"] = items
     return rec
