@@ -18,7 +18,7 @@ for (const [w, scheme] of [[1280, "light"], [390, "light"], [1280, "dark"]]) {
   ok(w + " saved: frame yes, old text", await p.evaluate(() => { const d = window.__docs["sample-1-l0"]; return d && d.frame === "yes" && d.text === "old"; }));
   await p.locator("article").nth(1).getByRole("button", { name: "לא נכונה" }).click(); await p.waitForTimeout(400);
   ok(w + " rejected", await p.evaluate(() => window.__docs["sample-1-l1"]?.frame === "no"));
-  await p.locator("section").nth(1).getByRole("button", { name: /אשר את 2 הפשוטות/ }).click(); await p.waitForTimeout(400);
+  await p.locator("section").nth(1).getByRole("button", { name: /אשר את 2 ההצעות/ }).click(); await p.waitForTimeout(400);
   ok(w + " a page at once leaves the flagged one", await p.evaluate(() => window.__docs["sample-4-l0"]?.frame === "yes" && window.__docs["sample-4-l2"]?.frame === "yes" && !window.__docs["sample-4-l1"]));
   ok(w + " approved line keeps its text", await p.evaluate(() => !("text" in window.__docs["sample-4-l2"])));
   ok(w + " count", (await p.locator("#count").innerText()).includes("4 מתוך 6"));

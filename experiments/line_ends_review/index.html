@@ -31,7 +31,7 @@ h2{font:500 23px/1.25 "Frank Ruhl Libre",David,serif;margin:0;flex:1 1 260px}h2 
 article{background:var(--surface);border:1px solid var(--line);border-radius:2px;margin-bottom:14px}
 article.cur{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 article.yes{background:var(--okbg)}article.no{opacity:.66}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--surface)}
 figure{margin:0;background:var(--scan);position:relative}figure svg{display:block;width:100%;height:auto}
 figcaption{position:absolute;inset-block-start:6px;inset-inline-start:6px;background:var(--surface);padding:1px 8px;border-radius:2px;font-size:14px;font-weight:600}
 .full{background:var(--scan);overflow-x:auto;border-top:1px solid var(--line)}.full svg{display:block;width:100%;min-width:720px;height:auto}
@@ -56,7 +56,7 @@ mark{background:var(--doubt);color:inherit;border-bottom:2px solid var(--dline);
 <main class="wrap"><p id="msg" role="status"></p><div id="list"></div></main>
 <script>{
 const $=i=>document.getElementById(i),NS='http://www.w3.org/2000/svg';
-const el=(t,p={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(p))a==='class'?e.className=v:a.startsWith('on')?e[a]=v:v===false?0:e.setAttribute(a,v===true?'':v);e.append(...k.filter(x=>x!=null));return e};
+const el=(t,p={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(p))a==='class'?e.className=v:a.startsWith('on')?e[a]=v:a.startsWith('aria-')?e.setAttribute(a,String(v)):v===false?0:e.setAttribute(a,v===true?'':v);e.append(...k.filter(x=>x!=null));return e};
 const sv=(t,p,...k)=>{const e=document.createElementNS(NS,t);for(const a in p)e.setAttribute(a,p[a]);e.append(...k);return e};
 let D=[],all=[],S={},db=null,filter='all',cur=null;const cards={};
 const pts=p=>p.map(q=>q.join(',')).join(' ');
@@ -97,7 +97,7 @@ const step=it=>go(nextOpen(it));
 function head(){const n=all.filter(i=>S[i.key]?.frame).length;$('count').textContent=`הוחלט על ${n} מתוך ${all.length}`;$('fill').style.width=(all.length?100*n/all.length:0)+'%';
   const F=[['all','הכול',all.length],['open','לא הוחלט',all.length-n],['flag','כדאי להסתכל',all.filter(i=>i.flags.length).length],['yes','אושרו',all.filter(i=>S[i.key]?.frame==='yes').length],['no','נדחו',all.filter(i=>S[i.key]?.frame==='no').length]];
   $('chips').replaceChildren(...F.map(([k,l,c])=>el('button',{type:'button','aria-pressed':filter===k,onclick:()=>{filter=k;draw()}},`${l} ${c}`)));
-  D.forEach(g=>{if(g.btn){const o=g.items.filter(i=>!S[i.key]?.frame&&!i.flags.length).length;g.btn.hidden=!o;g.btn.textContent=`אשר את ${o} הפשוטות בעמוד`}})}
+  D.forEach(g=>{if(g.btn){const o=g.items.filter(i=>!S[i.key]?.frame&&!i.flags.length).length;g.btn.hidden=!o;g.btn.textContent=o===1?'אשר את ההצעה הפשוטה בעמוד':`אשר את ${o} ההצעות הפשוטות בעמוד`}})}
 function draw(){for(const k in cards)delete cards[k];const L=$('list');L.replaceChildren();
   D.forEach(g=>{const v=g.items.filter(shown);g.btn=null;if(!v.length)return;
     g.btn=el('button',{type:'button',onclick:()=>g.items.filter(i=>!S[i.key]?.frame&&!i.flags.length).forEach(i=>set(i,{frame:'yes',text:i.approved||i.old===i.new?undefined:(S[i.key]?.text||i.pick)}))});
