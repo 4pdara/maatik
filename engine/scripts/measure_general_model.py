@@ -13,7 +13,6 @@ import json
 import sys
 import tempfile
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from measure_writer_model import fetch, fetch_many, names, vol, weights_of
@@ -26,11 +25,15 @@ from maatik_engine.metrics import edit_distance, normalize
 
 def load(root: Path) -> tuple[dict, dict, dict]:
     """Every manuscript's settings, its folder listing, and its training pages by number."""
-    slugs = [Path(p).name for p in names("manuscripts")]
-    with ThreadPoolExecutor(16) as pool:
-        have = dict(zip(slugs, pool.map(lambda s: {Path(e.path).name for e in vol.listdir(f"manuscripts/{s}")}, slugs)))
-        slugs = [s for s in slugs if "manuscript.json" in have[s] and "pages" in have[s]]
-        dirs = dict(zip(slugs, pool.map(lambda s: vol.listdir(f"manuscripts/{s}/pages"), slugs)))
+    # One listing of the whole tree: a listing per folder runs into Modal's rate limit.
+    dirs, settings = defaultdict(list), set()
+    for e in vol.listdir("manuscripts", recursive=True):
+        parts = Path(e.path).parts
+        if len(parts) == 4 and parts[2] == "pages":
+            dirs[parts[1]].append(e)
+        elif len(parts) == 3 and parts[2] == "manuscript.json":
+            settings.add(parts[1])
+    slugs = sorted(settings)
     is_page = lambda n: n[:4].isdigit() and n[4:] == ".json"  # noqa: E731
     fetch_many([f"manuscripts/{s}/manuscript.json" for s in slugs]
                + [e.path for s in slugs for e in dirs[s] if is_page(Path(e.path).name)], root)
