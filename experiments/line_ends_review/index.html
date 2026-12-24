@@ -50,7 +50,7 @@ mark{background:var(--doubt);color:inherit;border-bottom:2px solid var(--dline);
 @media(max-width:640px){.pair{grid-template-columns:1fr}h1{font-size:29px}.acts>.go,.acts>.rej{flex:1 1 40%}dl{grid-template-columns:1fr}dt{padding-top:6px}}
 </style></head><body>
 <header><div class="wrap"><h1>הארכת שורות לאישור</h1>
-<p id="intro">בכל כרטיס רואים את קצה השורה לפני ואחרי. קודם מחליטים אם המסגרת נכונה, ובנפרד איזה טקסט נשאר. שום דבר לא נכנס לכתבי היד מכאן: אני מכניס רק מה שתאשר.</p></div></header>
+<p id="intro">בכל כרטיס רואים את קצה השורה לפני ואחרי. קודם מחליטים אם המסגרת נכונה, ובנפרד איזה טקסט נשאר. בשורות עם טקסט שאישרת או הזנת, הטקסט לא משתנה. שום דבר לא נכנס לכתבי היד מכאן: אני מכניס רק מה שתאשר.</p></div></header>
 <div class="bar"><div class="wrap"><span class="count" id="count">טוען…</span><span class="meter" aria-hidden="true"><i id="fill"></i></span>
 <div class="chips" id="chips"></div><button id="next">הבא שלא הוחלט</button></div></div>
 <main class="wrap"><p id="msg" role="status"></p><div id="list"></div></main>
@@ -61,7 +61,7 @@ const sv=(t,p,...k)=>{const e=document.createElementNS(NS,t);for(const a in p)e.
 let D=[],all=[],S={},db=null,filter='all',cur=null;const cards={};
 const pts=p=>p.map(q=>q.join(',')).join(' ');
 function pic(it,after,vb){const c=after?'#2e7d4f':'#2458a6';
-  const s=sv('svg',{viewBox:vb.join(' '),role:'img','aria-label':after?'אחרי':'לפני'},sv('image',{href:'img/'+it.img,x:0,y:0,width:it.w,height:it.h}));
+  const s=sv('svg',{viewBox:vb.join(' '),role:'img','aria-label':after?'אחרי':'לפני'},sv('image',{href:'s/'+it.img,x:0,y:-(it.sy||0),width:it.sw||it.w,height:it.sh||it.h}));
   if(after)it.ends.forEach(e=>s.append(sv('rect',{x:Math.min(e.from,e.to),y:0,width:Math.abs(e.to-e.from),height:it.h,fill:'#2e7d4f','fill-opacity':.16})));
   s.append(sv('polygon',{points:pts(after?it.newPoly:it.oldPoly),fill:c,'fill-opacity':.05,stroke:c,'stroke-width':2,'vector-effect':'non-scaling-stroke'}));return s}
 function diff(a,b){a=a.split(/\s+/).filter(Boolean);b=b.split(/\s+/).filter(Boolean);const m=a.length,n=b.length,L=Array.from({length:m+1},()=>Array(n+1).fill(0));
@@ -80,7 +80,7 @@ function card(it){const root=el('article',{id:'c-'+it.key,tabindex:-1});const c=
   const b=el('div',{class:'b'}),meta=el('div',{class:'meta'},el('b',{},'שורה '+it.row),el('span',{},it.ends.length>1?'שני הקצוות':it.ends[0].side==='left'?'סוף השורה':'תחילת השורה'));
   it.flags.forEach(f=>meta.append(el('span',{class:'tag'},f)));b.append(meta);
   const[A,B]=diff(it.old,it.new),dl=el('dl');
-  if(it.approved)dl.append(el('dt',{},'הטקסט שאישרת'),el('dd',{},it.text));
+  if(it.approved)dl.append(el('dt',{},it.lab||'הטקסט שאישרת'),el('dd',{},it.text));
   dl.append(el('dt',{},'קריאה לפני'),words(A),el('dt',{},'קריאה אחרי'),words(B));b.append(dl);
   const acts=el('div',{class:'acts'});
   if(it.approved)b.append(el('div',{class:'meta'},el('span',{},it.verdict)));

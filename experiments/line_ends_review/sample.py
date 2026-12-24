@@ -2,7 +2,7 @@
 import json, random, sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
-out = Path(sys.argv[1]); (out / "img").mkdir(parents=True, exist_ok=True)
+out = Path(sys.argv[1]); (out / "s").mkdir(parents=True, exist_ok=True)
 font = ImageFont.truetype(sys.argv[2], 40)
 words = "זה הדף הראשון של כתב היד לדוגמה בלבד".split()
 random.seed(1); groups = []
@@ -12,7 +12,7 @@ for p in (1, 4):
         im = Image.new("L", (1300, 190), 215); d = ImageDraw.Draw(im)
         for r in (0, 65, 130):
             d.text((130, r + 5), " ".join(words)[::-1] + " " + " ".join(words[:4])[::-1], font=font, fill=60)
-        key = f"sample-{p}-l{k}"; im.save(out / "img" / f"{key}.jpg")
+        key = f"sample-{p}-l{k}"; im.save(out / "s" / f"{key}.jpg")
         side = "left" if k != 1 else "right"; a, b = (160, 128) if side == "left" else (1050, 1085)
         op = [[160, 62], [1050, 62], [1050, 122], [160, 122]]; np = [[b if side == "left" else 160, 62], [1050 if side == "left" else b, 62], [1050 if side == "left" else b, 122], [b if side == "left" else 160, 122]]
         w = 380; left = b - .28 * w if side == "left" else b + .28 * w - w

@@ -26,6 +26,7 @@ for (const [w, scheme] of [[1280, "light"], [390, "light"], [1280, "dark"]]) {
   ok(w + " undone", await p.evaluate(() => !window.__docs["sample-1-l1"]));
   await p.locator("article").nth(1).getByRole("button", { name: "כל השורה" }).click();
   await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(500);
+  ok(w + " pictures", await p.evaluate(async () => { const u = [...new Set([...document.querySelectorAll("svg image")].map(i => i.getAttribute("href")))]; return u.length > 0 && (await Promise.all(u.map(async h => (await fetch(h)).ok))).every(Boolean); }));
   await p.screenshot({ path: `s-${w}-${scheme}.jpg`, type: "jpeg", quality: 60, fullPage: w !== 390, clip: undefined });
 }
 await b.close(); process.exit(bad ? 1 : 0);
