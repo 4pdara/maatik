@@ -1,0 +1,39 @@
+name: try-line-fix
+
+# One wrong stored baseline: the page, then both readings, before anything is saved
+# (engine/scripts/try_line_fix.py). Runs on this runner: only downloads from the Volume, no Modal
+# machine, nothing written there.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/one-line-fix]
+    paths:
+      - "engine/scripts/try_line_fix.*"
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - id: what
+        run: echo "read=$(jq -r '.lines|length>0' engine/scripts/try_line_fix.json)" >> "$GITHUB_OUTPUT"
+      - run: |
+          uv venv -p 3.12 .v
+          uv pip install -p .v modal==1.6.4
+      - if: steps.what.outputs.read == 'false'
+        run: .v/bin/python engine/scripts/try_line_fix.py page
+      - if: steps.what.outputs.read == 'true'
+        run: |
+          uv pip install -p .v torch==2.14.0 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
+          uv pip install -p .v kraken==7.2
+          PATH="$PWD/.v/bin:$PATH" python engine/scripts/try_line_fix.py read
