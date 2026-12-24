@@ -3,7 +3,8 @@
 import { markTitle } from "@/lib/textmarks";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Line, Point } from "@/lib/types";
-import { lineBox } from "@/lib/geometry";
+import { bbox, lineBox } from "@/lib/geometry";
+import { useFrames } from "./editor/useFrames";
 import { DoubtContext, wordMarks } from "./doubt";
 
 /** The whole scan with every line's shape on it. The active line is framed, and the
@@ -187,6 +188,13 @@ export function ScanView({
     return q.map(([x, y]) => [c(x, width), c(y, height)]) as Quad;
   }
   const active = lines.find((l) => l.id === activeId) ?? null;
+  // What is drawn around each line: a frame that hugs its writing, worked out from the scan
+  // (lib/frames.ts). The stored outline is what the engine reads; it is drawn for the line whose
+  // outline is being changed, and under the frames, unseen, so a click beside the writing still
+  // picks the line.
+  const { frames, ready, onPicture } = useFrames(lines, width, src.replace(/[?&](size|retry|filter)=[^&]*/g, ""));
+  const changing = !!(box || outline || onLasso || baseline);
+  const shown = (l: Line): Point[] => (changing && l.id === activeId ? null : frames.get(l.id)) ?? (l.boundary.length ? l.boundary : l.baseline);
 
   useEffect(() => {
     if (skipAutoScroll.current) { skipAutoScroll.current = false; return; }
@@ -221,7 +229,7 @@ export function ScanView({
     const inScan: { id: string; x: number; y: number; n: number }[] = [];
     const inGutter: { y: number; n: number[] }[] = [];
     if (!showOrder) return { inScan, inGutter };
-    const boxes = lines.map((l) => lineBox(l));
+    const boxes = lines.map((l) => bbox(shown(l)));
     const free = (x0: number, x1: number, y0: number, y1: number, self: number) =>
       x1 <= width && boxes.every((o, j) => j === self || o.x >= x1 || o.x + o.w <= x0 || o.y >= y1 || o.y + o.h <= y0);
     lines.forEach((l, i) => {
@@ -286,7 +294,8 @@ export function ScanView({
       <div className="relative" style={{ width: `${effZoom * 100}%`, paddingInlineEnd: gutter }}>
         <div className="relative">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt="סריקת העמוד" className="block h-auto w-full max-w-none select-none" draggable={false} />
+        <img src={src} alt="סריקת העמוד" className="block h-auto w-full max-w-none select-none" draggable={false}
+             ref={onPicture} onLoad={(e) => onPicture(e.currentTarget)} />
         <svg ref={svg} viewBox={`0 0 ${width} ${height}`} className={`absolute inset-0 h-full w-full ${marks ? "" : "marks-off"}`} onClick={click}
              role="group" aria-label="השורות על הסריקה" style={onLasso ? { touchAction: "none" } : undefined}
              onPointerDown={onLasso ? (e) => {
@@ -304,9 +313,13 @@ export function ScanView({
                if (Math.hypot(q[0] - last[0], q[1] - last[1]) >= 3 * k) setLoop([...loop, q]);
              } : undefined}
              onPointerUp={onLasso ? () => { if (loop && loop.length >= 3) onLasso(loop); setLoop(null); } : undefined}>
+          {!drawing && !changing && lines.map((l) => (
+            <polygon key={`${l.id}-hit`} className="ln-hit" points={(l.boundary.length ? l.boundary : l.baseline).map((p) => p.join(",")).join(" ")}
+                     onClick={(e) => { e.stopPropagation(); onPick(l.id); }} />
+          ))}
           {lines.map((l, i) => (
-            <polygon key={l.id} points={(l.boundary.length ? l.boundary : l.baseline).map((p) => p.join(",")).join(" ")}
-                     className={`ln ${l.status === "approved" ? "ln-done" : ""} ${l.source === "manual" ? "ln-manual" : ""} ${l.region === "decoration" ? "ln-deco" : ""} ${l.region === "signature" ? "ln-sig" : ""} ${l.id === activeId ? "ln-on" : ""}`}
+            <polygon key={l.id} points={shown(l).map((p) => p.join(",")).join(" ")}
+                     className={`ln ${ready ? "" : "ln-wait"} ${l.status === "approved" ? "ln-done" : ""} ${l.source === "manual" ? "ln-manual" : ""} ${l.region === "decoration" ? "ln-deco" : ""} ${l.region === "signature" ? "ln-sig" : ""} ${l.id === activeId ? "ln-on" : ""}`}
                      onClick={(e) => { if (!drawing && !box) { e.stopPropagation(); onPick(l.id); } }}
                      style={drawing || box || outline || onLasso || baseline ? { pointerEvents: "none" } : undefined}>
               <title>{`שורה ${i + 1}`}</title>
