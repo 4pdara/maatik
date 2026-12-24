@@ -160,6 +160,18 @@ def light():
     im.resize((round(im.width * 0.6), round(im.height * 0.6))).save(b, "WEBP", quality=80)
     return b.getvalue()
 SLOW, ASKED, STUCK = [0.0], [], []
+# Which model reads "demo" (reading.test.mjs). /mock/offer/1 makes its first pages look like a known
+# writer (/mock/offer/2: only similar to one); /mock/offer/0 puts everything back. LENT: the models that can be picked.
+LENT = [{"value": "ms:cal", "slug": "cal", "name": "חידושים דינים", "writer": "ר' רפאל אבן צור", "version": "v1", "train_lines": 285, "cer": 0.07, "allowed": True},
+        {"value": "ms:bir", "slug": "bir", "name": "יוסף בירדוגו", "writer": "יוסף בירדוגו", "version": "v2", "train_lines": 1290, "cer": 0.05, "allowed": True},
+        {"value": "ms:prv", "slug": "prv", "name": "מכתבים", "writer": None, "version": "v1", "train_lines": 60, "cer": 0.12, "allowed": False}]
+READS = {"choice": None, "offer": False, "puts": []}
+def reads():
+    c = READS["choice"]
+    o = next((o for o in LENT if o["value"] == c), None)
+    if o: r = {"label": f"{o['slug']}:{o['version']}", "kind": "writer", "version": o["version"], "slug": o["slug"], "name": o["name"], "writer": o["writer"]}
+    else: r = {"label": "general:v2", "kind": "general", "version": "v2"}
+    return dict(r, choice=c, lost=False)
 class H(BaseHTTPRequestHandler):
     def send(self, code, body, ctype="application/json"):
         if not isinstance(body, bytes): body = json.dumps(body, ensure_ascii=False).encode()
@@ -179,7 +191,16 @@ class H(BaseHTTPRequestHandler):
         if p == "/mock/asked": return self.send(200, ASKED)
         # /mock/stuck/<end of a path>: the next request for it is never answered (as seen live, 22.12.2026).
         if p.startswith("/mock/stuck/"): STUCK.append(p[len("/mock/stuck"):]); return self.send(200, {})
+        if p.startswith("/mock/offer/"):
+            READS.update(choice=None, offer=p[-1] if p[-1] != "0" else False, puts=[]); return self.send(200, {})
+        if p == "/mock/reading-puts": return self.send(200, READS["puts"])
         ASKED.append(self.path)
+        if p == "/v1/reading-models": return self.send(200, {"options": LENT})
+        if p.endswith("/reading-model"):
+            offer = {"writer": LENT[0]["writer"], "by": "guess", "sure": READS["offer"] == "1", "votes": 4, "of": 5, "very": 1, "value": "ms:cal", "slug": "cal", "name": LENT[0]["name"], "version": "v1"}
+            out = {"reading": reads(), "offer": offer if READS["offer"] and not READS["choice"] else None, "reread": {"pages": 3, "usd": 0.012}}
+            if "options=true" in self.path: out.update(options=LENT, automatic={"label": "general:v2", "kind": "general", "version": "v2"}, general="general:v2")
+            return self.send(200, out)
         if STUCK and p.endswith(STUCK[0]): STUCK.clear(); sleep(40); return
         if QUEUE[0]:
             with ONE: sleep(QUEUE[0])
@@ -235,7 +256,7 @@ class H(BaseHTTPRequestHandler):
             {"slug": "scr", "name": "סוג כתב", "active_model": None, "reads_with": "script-moroccan:v1", "pages": 2,
              "created_at": "2026-12-15T08:00:00+00:00", "updated_at": "2026-12-16T09:00:00+00:00"},
             {"slug": "bas", "name": "בסיס", "active_model": None, "reads_with": "base:ppocrv6-small", "pages": 1}])
-        if p == "/v1/manuscripts/demo": return self.send(200, dict(MS, deleted_pages=DELETED))
+        if p == "/v1/manuscripts/demo": return self.send(200, dict(MS, deleted_pages=DELETED, reading=reads()))
         if p == "/v1/manuscripts/demo/pages":
             return self.send(200, [{"page": n, "label": l, "test": n == 4, "recognized": True, "lines": 4, "approved": 1 if n == 3 else 0, "revision": 3,
                                     "image": f"{n:04d}.jpg" if n not in TURNED else f"{n:04d}.rot90.jpg", "poor_lines": n == 2,
@@ -265,7 +286,7 @@ class H(BaseHTTPRequestHandler):
                 done = time.time() - TRAIN["t"] > 25
                 job = {"job_id": "fc-train1", "epochs": 6, "started_at": "2026-12-01T18:00:00+00:00", "status": "done" if done else "running", "epochs_done": []}
                 if done: job["result"] = {"status": "ok", "metrics": {"version": "v3", "promoted": True, "before": {"cer": 0.05}, "after": {"cer": 0.03}, "train_lines": 40, "test_lines": 10, "test_pages": [], "seconds": 300, "created_at": "2026-12-01T18:05:00+00:00", "trained_from": "v2", "training": {"seconds": 290, "weights": []}}, "estimated_usd": 0.1}
-            return self.send(200, {"approved_train_lines": 41, "last_trained_lines": 0, "last_version": None, "shared_start": "general:v2", "job": job})
+            return self.send(200, {"approved_train_lines": 41, "last_trained_lines": 0, "last_version": None, "shared_start": "general:v2", "reading": reads(), "job": job})
         if p.endswith("/doubt-stats"): return self.send(200, {})
         if p.startswith("/v1/manuscripts/ms-new/export."):
             return self.send(200, ("תעתוק לדוגמה " * 5).encode(), "text/plain; charset=utf-8")
@@ -454,6 +475,12 @@ class H(BaseHTTPRequestHandler):
             print("IMAGE", self.path, len(raw), w, h, flush=True)
             return self.send(200, {"stored": self.path, "bytes": len(raw)})
         body = json.loads(raw or b"{}")
+        if self.path == "/v1/manuscripts/demo/reading-model":
+            READS["puts"].append(body)
+            if "decline" in body: READS["offer"] = False
+            else: READS["choice"] = body["choice"]
+            pages = [1, 2, 4] if body.get("reread") else []
+            return self.send(200, {"reading": reads(), "pages": pages, "jobs": {str(n): f"fc-r{n}" for n in pages}})
         if self.path == "/v1/manuscripts/demo/meta":
             if "name" in body:
                 n = " ".join(str(body["name"]).split())

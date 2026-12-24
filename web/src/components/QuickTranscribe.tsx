@@ -6,6 +6,7 @@ import { Download, FileText, FileUp, PenLine } from "lucide-react";
 import { exportUrl } from "@/lib/api";
 import { readyPages } from "@/lib/ready-pages";
 import { PERMISSIONS, SCRIPT_TYPES } from "./ManuscriptSettings";
+import { ReadingModelField } from "./ReadingModel";
 
 const ICON = { size: 18, strokeWidth: 1.5 } as const;
 const UPLOADS_AT_ONCE = 3;
@@ -45,7 +46,7 @@ export function QuickTranscribe({ isAdmin }: { isAdmin: boolean }) {
     try {
       const ms = await json<{ slug: string }>(fetch("/api/engine/v1/manuscripts", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: f.get("name"), source: f.get("source") }),
+        body: JSON.stringify({ name: f.get("name"), source: f.get("source"), reading_model: f.get("reading_model") || null }),
       }));
       setSlug(ms.slug);
       const meta: Record<string, unknown> = { script_type: f.get("script_type") || null };
@@ -124,6 +125,7 @@ export function QuickTranscribe({ isAdmin }: { isAdmin: boolean }) {
             </label>
           )}
         </div>
+        <ReadingModelField />
         <label className="grid cursor-pointer place-items-center gap-2 border-2 border-dashed border-line-strong bg-surface px-4 py-8 text-center focus-within:outline focus-within:outline-2 focus-within:outline-accent"
                onDragOver={(e) => e.preventDefault()}
                onDrop={(e) => { e.preventDefault(); setFiles([...e.dataTransfer.files]); }}>

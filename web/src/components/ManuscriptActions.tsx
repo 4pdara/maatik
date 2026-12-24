@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Download } from "lucide-react";
 import { recognizeAll } from "@/lib/api";
 import { ExportDialog } from "./ExportDialog";
+import { ReadingModelButton } from "./ReadingModel";
 import { ReviewAllButton } from "./ReviewAllButton";
 import { TrainButton } from "./TrainButton";
 import { TranscriptionImport } from "./TranscriptionImport";
@@ -45,6 +46,7 @@ export function ManuscriptActions({ slug, unrecognized, canAiAll = false }: {
               title="מזהה עם המודל הפעיל את כל העמודים שאין בהם עדיין עבודה שלך">
         {unrecognized === 1 ? "זהה את העמוד שלא זוהה" : unrecognized ? `זהה ${unrecognized} עמודים שלא זוהו` : "זהה עמודים שלא הוגהו"}
       </button>
+      <ReadingModelButton slug={slug} onDone={toast.show} />
       {canAiAll && <ReviewAllButton slug={slug} />}
       <TrainButton slug={slug} onOpenChange={(o) => { if (!o) router.refresh(); }}
                    onFinished={() => router.refresh()} />

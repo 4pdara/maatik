@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { getModels, getTraining, startTraining, EngineError } from "@/lib/api";
 import type { Models, Training, Version } from "@/lib/types";
+import { readingName } from "@/lib/reading";
 
 const pct = (v: number | null | undefined) => (v == null ? "—" : `${(v * 100).toFixed(2)}%`);
 const dateHe = (iso: string) => new Date(iso).toLocaleDateString("he-IL", { day: "numeric", month: "numeric" });
@@ -96,10 +97,17 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
           {training && (
             <div className="grid grid-cols-3 border border-line bg-surface phone:grid-cols-1">
               <Fact value={active ? decode(active.after?.cer) : decode(base?.cer)}
-                    label={`פענוח אותיות ${active ? `בגרסה הפעילה (${active.version})` : "במודל הבסיס"} · מילים ${active ? decode(active.after?.wer) : decode(base?.wer)}`} />
+                    label={`פענוח אותיות ${active ? `בגרסה הפעילה (${active.version})` : "לפני האימון"} · מילים ${active ? decode(active.after?.wer) : decode(base?.wer)}`} />
               <Fact value={String(training.last_trained_lines)} label="שורות מאושרות שהמודל למד מהן" />
               <Fact value={String(fresh)} label="שורות חדשות מאז האימון האחרון" />
             </div>
+          )}
+
+          {training?.reading?.kind === "writer" && !running && (
+            <p className="alert alert-info" data-testid="starts-from-writer">
+              האימון יתחיל מ<bdi>{readingName(training.reading)}</bdi>, שקורא עכשיו את כתב היד, ולא מהמודל הכללי.
+              הגרסה החדשה ({nextVersion}) תחליף אותו רק אם היא טועה פחות ממנו בעמודי הבדיקה.
+            </p>
           )}
 
           {training && !running && (
@@ -171,7 +179,7 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
                   <tbody>
                     {base && (
                       <tr>
-                        <td className="border-b border-line p-2">מודל הבסיס</td>
+                        <td className="border-b border-line p-2">{versions[0].started_from ? readingName(versions[0].started_from) : "מודל הבסיס"}</td>
                         <td className="border-b border-line p-2">{decode(base.cer)}</td>
                         <td className="border-b border-line p-2">{decode(base.wer)}</td>
                         <td className="border-b border-line p-2">{models?.active_model ? "נקודת המוצא" : <b>פעיל</b>}</td>
@@ -180,12 +188,13 @@ export function TrainingDialog({ slug, onClose, onTrainingChange }: {
                     {versions.map((v) => (
                       <tr key={v.version} className={v.version === models?.active_model ? "bg-accent-tint" : ""}>
                         <td className="border-b border-line p-2">{v.version} · {dateHe(v.created_at)}
+                          {v.started_from?.kind === "writer" && <span className="block text-[14px] text-muted">מ<bdi>{readingName(v.started_from)}</bdi></span>}
                           {v.restarted && <span className="block text-[14px] text-muted">מ{sharedName(v.trained_from) ?? "המודל המשותף"}</span>}</td>
                         <td className={`border-b border-line p-2 ${v.promoted ? "" : "text-danger"}`}>
                           <b className="font-semibold">{decode(v.after?.cer)}</b> <span className="text-[14px] text-muted">לפני {decode(v.before.cer)}</span></td>
                         <td className="border-b border-line p-2">{decode(v.after?.wer)} <span className="text-[14px] text-muted">לפני {decode(v.before.wer)}</span></td>
                         <td className="border-b border-line p-2">
-                          {v.version === models?.active_model ? <b>פעילה</b> : v.promoted ? "הוחלפה בגרסה חדשה יותר" : "לא שיפרה, לא הוחלפה"}
+                          {v.version === models?.active_model ? (training?.reading && training.reading.kind !== "own" ? "לא בשימוש: נבחר מודל אחר" : <b>פעילה</b>) : v.promoted ? "הוחלפה בגרסה חדשה יותר" : "לא שיפרה, לא הוחלפה"}
                         </td>
                       </tr>
                     ))}

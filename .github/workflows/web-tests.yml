@@ -49,6 +49,8 @@ jobs:
       - run: node scripts/e2e/frames.test.mjs models-shots
       - run: node scripts/e2e/tabs.test.mjs
       - run: node scripts/e2e/stay.test.mjs
+      # Which model reads a manuscript: the offer of a writer's model, the list, a new manuscript (24.12.2026).
+      - run: node scripts/e2e/reading.test.mjs models-shots
       # Sorting the manuscripts list (23.12.2026), with screenshots at 390, 1100 and 1440.
       - run: SHOTS=$PWD/models-shots node scripts/e2e/sort.test.mjs
       # a computer window narrower than 1280: no old line mode (23.12.2026)
