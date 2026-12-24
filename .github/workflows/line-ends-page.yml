@@ -1,0 +1,28 @@
+name: line-ends-page
+
+# The page the owner approves line ends on (experiments/line_ends_review), with made-up data:
+# its buttons and how it looks at 1280 and 390. No Modal, no real manuscript, no money.
+
+on:
+  push:
+    branches: [claude/line-end-proposals]
+    paths: ["experiments/line_ends_review/**", ".github/workflows/line-ends-page.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: experiments/line_ends_review } }
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install pillow==12.0.0 && sudo apt-get install -y fonts-dejavu-core fonts-noto-core > /dev/null
+      - run: python sample.py . /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+      - run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium > /dev/null
+      - run: |
+          python -m http.server 8123 > /dev/null 2>&1 &
+          sleep 1; node shoot.mjs
+      - if: always()
+        run: for f in s-*.jpg; do echo "SHOT-START $f"; base64 -w 4000 $f; echo "SHOT-END"; done
