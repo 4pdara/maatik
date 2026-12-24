@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        k: [3]
+        k: [2]
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
