@@ -168,12 +168,18 @@ def calibrate(
     workers: int = 0,
     device: str = "cpu",
     start_from: tuple[Path, str] | None = None,
+    current: tuple[Path, str] | None = None,
 ) -> dict:
     """device: where ketos trains ("cpu" or "cuda:0"); reading the test lines stays on the CPU.
 
     start_from: train from this model (e.g. the active general model) instead of the
     manuscript's own active version ("recalibrate from the general model"). The new version is
-    still measured against the manuscript's active model and replaces it only if it is better."""
+    still measured against the manuscript's active model and replaces it only if it is better.
+
+    current: the model that reads the manuscript now, when it is not simply its own active version
+    or base_model (reading.current: e.g. the model of the same writer's other manuscript). The new
+    version starts from it and must read the test pages better; then it is the manuscript's own
+    model, and the picked one ("reading_model") is over."""
     t0 = time.monotonic()
     mpath = ms_dir / "manuscript.json"
     manuscript = load_json(mpath, {})
@@ -181,7 +187,7 @@ def calibrate(
     split = ensure_split(manuscript, pages, n_test=n_test)
     save_json(mpath, manuscript)
 
-    current_model, current_name = active_model_path(ms_dir, manuscript, base_model)
+    current_model, current_name = current or active_model_path(ms_dir, manuscript, base_model)
     train_from, train_from_name = start_from or (current_model, current_name)
     versions = [int(p.name[1:]) for p in (ms_dir / "models").glob("v*") if p.name[1:].isdigit()]
     version = f"v{max(versions, default=0) + 1}"
@@ -222,5 +228,6 @@ def calibrate(
     save_json(out / "metrics.json", metrics)
     if promoted:
         manuscript["active_model"] = version
+        manuscript.pop("reading_model", None)
         save_json(mpath, manuscript)
     return metrics

@@ -324,9 +324,9 @@ def _training_progress(slug: str) -> list[dict]:
     volumes={DATA.as_posix(): volume}, cpu=WORKER_CPU, memory=WORKER_MEMORY_MIB, timeout=1800
 )
 def recognize(slug: str, page: int, model: str = "active") -> dict:
-    """Recognise one page. model: a base model key, or "active" (the manuscript's
-    calibrated model if there is one, else the default base model). Writes the
-    page JSON unless someone has already worked on that page."""
+    """Recognise one page. model: a base model key, or "active" (the model that reads this
+    manuscript now, maatik_engine/reading.py). Writes the page JSON unless someone has already
+    worked on that page."""
     from maatik_engine import autofix
     from maatik_engine import pagejson as pj
     from maatik_engine.calibrate import active_model_path
@@ -339,14 +339,7 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
     if not img.exists():
         raise FileNotFoundError(f"{slug}/{page:04d}.jpg not found")
     if model == "active":
-        from maatik_engine import shared
-
-        manuscript = _read_json(_ms_dir(slug) / "manuscript.json", {})
-        # The manuscript's own model, else its script type's, else the general model, else the base.
-        start, start_label = shared.fallback(SHARED, manuscript, MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"],
-                                             f"base:{DEFAULT_MODEL}")
-        weights, name = active_model_path(_ms_dir(slug), manuscript, start)
-        model_version = name if name != "base" else start_label
+        weights, model_version = _active_weights(slug)
         alto_name = f"{page:04d}.active.alto.xml"
     elif model in BASE_MODELS:
         weights, model_version = MODELS / model / BASE_MODELS[model]["filename"], f"base:{model}"
@@ -437,8 +430,22 @@ def recognize(slug: str, page: int, model: str = "active") -> dict:
         record.update(seconds=seconds, estimated_usd=_estimate_usd(seconds))
         _log_run(slug, record)
         volume.commit()
+    if model == "active":
+        _read_again_if_model_changed(slug, page, model_version)
     _guess_writer_once(slug, page)
     return record
+
+
+def _read_again_if_model_changed(slug: str, page: int, used: str) -> None:
+    """A person picked another model while this page was being read (the offer comes up while the
+    rest of the manuscript is still uploading): the page was asked for again then, but this reading
+    may have been written after that one. So it is read once more. Never fails the reading."""
+    try:
+        volume.reload()
+        if _active_weights(slug)[1] != used and _page_is_untouched(_read_json(_page_dir(slug) / f"{page:04d}.json")):
+            recognize.spawn(slug, page, "active")
+    except Exception as e:  # noqa: BLE001 - the page itself is read and saved
+        print(f"model not checked after reading: {type(e).__name__}")
 
 
 # Checked 09.12.2026 (survey_sideways, dry run on all 178 pages): 9 pages had a heap of specks;
@@ -506,15 +513,11 @@ def read_sideways(slug: str, page: int, started_by: str | None = None, dry_run: 
 
 
 def _active_weights(slug: str) -> tuple[Path, str]:
-    """The model that reads this manuscript now, and its name (as recognize(model="active"))."""
-    from maatik_engine import shared
-    from maatik_engine.calibrate import active_model_path
+    """The model that reads this manuscript now, and its name (maatik_engine/reading.py)."""
+    from maatik_engine import reading
 
-    manuscript = _read_json(_ms_dir(slug) / "manuscript.json", {})
-    start, start_label = shared.fallback(SHARED, manuscript, MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"],
-                                         f"base:{DEFAULT_MODEL}")
-    weights, name = active_model_path(_ms_dir(slug), manuscript, start)
-    return weights, (name if name != "base" else start_label)
+    return reading.current(DATA / "manuscripts", SHARED, slug, _read_json(_ms_dir(slug) / "manuscript.json", {}),
+                           MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"], f"base:{DEFAULT_MODEL}")
 
 
 @app.function(volumes={DATA.as_posix(): volume}, cpu=WORKER_CPU, memory=WORKER_MEMORY_MIB, timeout=600)
@@ -1026,8 +1029,7 @@ def error_report(slug: str, started_by: str | None = None) -> dict:
     import tempfile
 
     from maatik_engine import error_report as er
-    from maatik_engine import shared
-    from maatik_engine.calibrate import active_model_path, error_rows
+    from maatik_engine.calibrate import error_rows
 
     t0 = time.monotonic()
     volume.reload()
@@ -1035,14 +1037,11 @@ def error_report(slug: str, started_by: str | None = None) -> dict:
               "worker": {"cpu": 4.0, "memory_mib": WORKER_MEMORY_MIB}, "started_by": started_by}
     _start_run(slug, record)
     try:
-        manuscript = _read_json(_ms_dir(slug) / "manuscript.json", {})
-        start, start_label = shared.fallback(SHARED, manuscript, MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"],
-                                             f"base:{DEFAULT_MODEL}")
-        weights, name = active_model_path(_ms_dir(slug), manuscript, start)
+        weights, label = _active_weights(slug)
         with tempfile.TemporaryDirectory() as tmp:
             rows = error_rows(_ms_dir(slug), weights, Path(tmp), threads=4)
         rep = er.build(rows)
-        rep.update(model=name if name != "base" else start_label, test_pages=sorted({r["page"] for r in rows}),
+        rep.update(model=label, test_pages=sorted({r["page"] for r in rows}),
                    created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"), started_by=started_by,
                    seconds=round(time.monotonic() - t0, 1))
         out = _ms_dir(slug) / "reports" / "errors.json"
@@ -1064,9 +1063,11 @@ def error_report(slug: str, started_by: str | None = None) -> dict:
               memory=GPU_TRAIN_MEMORY_MIB, timeout=3 * 3600)
 def calibrate_manuscript(slug: str, epochs: int = 6, n_test: int = 3, started_by: str | None = None,
                          from_shared: bool = False) -> dict:
-    """"Improve the model": train a new version from this manuscript's approved lines.
-    from_shared: start from the shared model (script type, else general) instead of the
-    manuscript's own active version; it still replaces that version only if it is better."""
+    """"Improve the model": train a new version from this manuscript's approved lines, starting
+    from the model that reads it now: its own active version, or the model of the same writer that
+    was picked for it, else the shared one (maatik_engine/reading.py).
+    from_shared: start from the shared model (script type, else general) instead. Either way the
+    new version is used only if it is better than the model that reads the manuscript now."""
     from maatik_engine.calibrate import calibrate
 
     t0 = time.monotonic()
@@ -1082,7 +1083,7 @@ def calibrate_manuscript(slug: str, epochs: int = 6, n_test: int = 3, started_by
         start, start_label = shared.fallback(SHARED, manuscript,
                                              MODELS / DEFAULT_MODEL / BASE_MODELS[DEFAULT_MODEL]["filename"],
                                              f"base:{DEFAULT_MODEL}")
-        metrics = calibrate(_ms_dir(slug), start, n_test=n_test, epochs=epochs,
+        metrics = calibrate(_ms_dir(slug), start, current=_active_weights(slug), n_test=n_test, epochs=epochs,
                             threads=int(GPU_TRAIN_CPU) - 2, workers=2, device=GPU_DEVICE,
                             start_from=(start, start_label) if from_shared else None)
         if started_by:
@@ -1942,12 +1943,15 @@ def api():
         d = _ms_dir(slug)
         if not d.exists():
             raise HTTPException(status_code=404, detail="no such manuscript")
+        from maatik_engine import reading
+
         m = _read_json(d / "manuscript.json", {})
         return {"slug": slug, "name": m.get("name"), "source": m.get("source"),
                 "active_model": m.get("active_model"), "split": m.get("split"),
                 "page_labels": m.get("page_labels", {}), "script_type": m.get("script_type"),
                 "training_permission": m.get("training_permission", "none"), "writer": m.get("writer"),
                 "page_writers": m.get("page_writers", {}),
+                "reading": reading.now(DATA / "manuscripts", SHARED, slug, m, f"base:{DEFAULT_MODEL}"),
                 "deleted_pages": [d for d in m.get("deleted_pages", []) if not d.get("restored_at")],
                 "has_transcription": any((d / "transcription").glob("*")),
                 "transcription_marks": m.get("transcription_marks") or {},
@@ -2052,12 +2056,17 @@ def api():
         # The shared model "recalibrate from the general model" would start from.
         shared_start = shared.fallback(SHARED, _read_json(d / "manuscript.json", {}), Path("/nonexistent"),
                                        f"base:{DEFAULT_MODEL}")[1]
+        from maatik_engine import reading
+
         approved = approved_to_train(slug, _read_json(d / "manuscript.json", {}))
         save_page_index()
         out = {"approved_train_lines": approved,
                "last_trained_lines": last["train_lines"] if last else 0,
                "last_version": last["version"] if last else None,
                "shared_start": shared_start,
+               # What a plain "improve the model" starts from and must beat.
+               "reading": reading.now(DATA / "manuscripts", SHARED, slug, _read_json(d / "manuscript.json", {}),
+                                      f"base:{DEFAULT_MODEL}"),
                "job": None}
         if t:
             state = job_state(t["job_id"])
@@ -2844,14 +2853,22 @@ def api():
         slug = "ms-" + datetime.now(timezone.utc).strftime("%Y%m%d") + "-" + _secrets.token_hex(2)
         while _ms_dir(slug).exists():
             slug = "ms-" + datetime.now(timezone.utc).strftime("%Y%m%d") + "-" + _secrets.token_hex(2)
-        (_ms_dir(slug) / "pages").mkdir(parents=True)
         same_as = body.get("same_as")
         if same_as is not None and not (isinstance(same_as, str) and SLUG_RE.match(same_as)
                                         and (_ms_dir(same_as) / "manuscript.json").exists()):
             raise HTTPException(status_code=422, detail="same_as: no such manuscript")
+        choice = body.get("reading_model")
+        if choice:
+            from maatik_engine import reading
+
+            why = reading.problem(DATA / "manuscripts", slug, {"same_as": same_as}, choice)
+            if why:
+                raise HTTPException(status_code=why[0], detail=why[1])
+        (_ms_dir(slug) / "pages").mkdir(parents=True)
         _write_json(_ms_dir(slug) / "manuscript.json",
                     {"name": name, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                      "created_by": actor(request), "source": str(body.get("source", "")).strip()[:500] or None,
+                     **({"reading_model": choice, "reading_model_set": {"by": actor(request), "how": "new"}} if choice else {}),
                      **({"same_as": same_as} if same_as else {})})
         log(request, "create_manuscript", slug=slug)
         volume.commit()
@@ -2892,7 +2909,7 @@ def api():
         ("progress": first page, lines, approved, …), so the home page asks once. Right after a
         change of the rules many pages are summed up again: it stops after PROGRESS_SECONDS with
         "progress": null for the rest, and goes on from there the next time."""
-        from maatik_engine import shared
+        from maatik_engine import reading, shared
         from maatik_engine.page_index import progress as card
 
         fresh()
@@ -2904,12 +2921,15 @@ def api():
                 m = _read_json(d / "manuscript.json", {})
                 # What a new reading uses when the manuscript has no calibrated model of its own:
                 # "script-<type>:vN", "general:vN", or "base:<model>" (see recognize, model "active").
+                # "reading" is the model that reads it now, when a person picked one (reading.py).
                 reads_with = shared.fallback(SHARED, m, Path("/nonexistent"), f"base:{DEFAULT_MODEL}")[1]
                 row = {"slug": d.name, "name": m.get("name"), "active_model": m.get("active_model"),
                        "reads_with": reads_with, "created_at": m.get("created_at"),
                        "script_type": m.get("script_type"), "training_permission": m.get("training_permission", "none"),
                        "pages": len(list((d / "pages").glob("[0-9][0-9][0-9][0-9].jpg"))),
                        "numbering": len(m.get("renumbered", []))}
+                if m.get("reading_model"):
+                    row["reading"] = reading.now(root, SHARED, d.name, m, f"base:{DEFAULT_MODEL}")
                 if progress:
                     pages = page_index.pages(d.name, d / "pages", deadline)
                     row["progress"] = card(pages) if pages is not None else None
@@ -3293,6 +3313,98 @@ def api():
         return {d.name: (_read_json(d / "manuscript.json", {}) or {}) for d in sorted(root.iterdir())
                 if root.exists() and d.is_dir() and SLUG_RE.match(d.name)} if root.exists() else {}
 
+    @web.get("/v1/reading-models")
+    def reading_models():
+        """The calibrated models a new manuscript can be read with (the "new manuscript" form)."""
+        from maatik_engine import reading
+
+        fresh()
+        return {"options": reading.options(DATA / "manuscripts", all_manuscripts())}
+
+    @web.get("/v1/manuscripts/{slug}/reading-model")
+    def get_reading_model(slug: str, options: bool = False):
+        """Which model reads this manuscript, and the model to offer when its first pages look like
+        a writer who has one (maatik_engine/reading.py). With `options`, also every model that can
+        be picked."""
+        from maatik_engine import reading
+
+        check_slug(slug)
+        fresh()
+        d = _ms_dir(slug)
+        if not (d / "manuscript.json").exists():
+            raise HTTPException(status_code=404, detail="no such manuscript")
+        root = DATA / "manuscripts"
+        m = _read_json(d / "manuscript.json", {})
+        opts: list = []
+
+        def all_options() -> list[dict]:
+            if not opts:
+                opts.append(reading.options(root, all_manuscripts(), slug))
+            return opts[0]
+
+        numbers = sorted(int(f.stem) for f in _page_dir(slug).glob("[0-9][0-9][0-9][0-9].jpg"))
+        guesses = []
+        if not (m.get("active_model") or m.get("reading_model") or m.get("writer")):
+            for n in numbers:
+                g = _read_json(_writer_guess_file(slug, n))
+                if g:
+                    guesses.append((n, g["guess"]))
+                if len(guesses) >= 2 * reading.FIRST_PAGES:
+                    break
+        out = {"reading": reading.now(root, SHARED, slug, m, f"base:{DEFAULT_MODEL}"),
+               "offer": reading.offer(m, guesses, len(numbers), all_options)}
+        if options:
+            out["options"] = all_options()
+            # What reads it with nothing picked, for the first choice in the list.
+            out["automatic"] = reading.now(root, SHARED, slug, {**m, "reading_model": None}, f"base:{DEFAULT_MODEL}")
+            out["general"] = active_general()
+        return out
+
+    def active_general() -> str | None:
+        from maatik_engine import shared
+
+        hit = shared.active_weights(SHARED, "general")
+        return hit[1] if hit else None
+
+    @web.put("/v1/manuscripts/{slug}/reading-model")
+    async def put_reading_model(slug: str, request: Request):
+        """Pick the model that reads this manuscript: {"choice": null | "general" | "ms:<slug>"}, with
+        "reread": true to read again now every page nobody has worked on (a page with work in it
+        never changes). Or {"decline": "<writer>"}: do not offer that writer's model here again."""
+        from maatik_engine import reading
+
+        check_slug(slug)
+        body = await request.json()
+        fresh(0)
+        path = _ms_dir(slug) / "manuscript.json"
+        if not path.exists():
+            raise HTTPException(status_code=404, detail="no such manuscript")
+        m = _read_json(path, {})
+        root = DATA / "manuscripts"
+        pages: list[int] = []
+        jobs: dict[str, str] = {}
+        if isinstance(body.get("decline"), str) and body["decline"].strip():
+            m["reading_model_declined"] = sorted({*(m.get("reading_model_declined") or []), body["decline"].strip()[:200]})
+            _write_json(path, m)
+            volume.commit()
+        elif "choice" in body:
+            choice = body["choice"] or None
+            why = reading.problem(root, slug, m, choice)
+            if why:
+                raise HTTPException(status_code=why[0], detail=why[1])
+            m["reading_model"] = choice
+            m["reading_model_set"] = {"by": actor(request), "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                      "how": "offer" if body.get("offered") else "picked"}
+            _write_json(path, m)
+            log(request, "reading_model", slug=slug, model=choice or "automatic")
+            volume.commit()  # before the pages are asked for: they look here for the model
+            if body.get("reread"):
+                pages = _untouched_pages(slug)
+                jobs = {str(n): recognize.spawn(slug, n, "active").object_id for n in pages}
+        else:
+            raise HTTPException(status_code=422, detail="choice or decline")
+        return {"reading": reading.now(root, SHARED, slug, m, f"base:{DEFAULT_MODEL}"), "pages": pages, "jobs": jobs}
+
     @web.get("/v1/shared-models")
     def shared_models():
         """The general model and the script-type models: versions, scores, who may train them,
@@ -3469,6 +3581,12 @@ def api():
             if met:
                 met.get("training", {}).pop("log_tail", None)
                 versions.append(met)
+        # A version that started from another manuscript's model (the same writer's): whose it was.
+        from maatik_engine import reading
+
+        for v in versions:
+            if str(v.get("trained_from", "")).count(":"):
+                v["started_from"] = reading.describe(DATA / "manuscripts", v["trained_from"])
         return {"active_model": m.get("active_model"), "split": m.get("split"), "versions": versions}
 
     @web.get("/v1/storage")
