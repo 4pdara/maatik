@@ -182,7 +182,7 @@ SPACE_SHRINK = 0.2        # toward equal spread in every direction: few pages in
 # and between them only "similar to".
 NEAR_SHARE, SURE_SHARE = 90, 75
 FIRST_PAGES = 20          # the first pages of a new manuscript that are looked at
-ENOUGH_PAGES = 5
+ENOUGH_PAGES, FEWEST_PAGES = 5, 3   # at least this many; in a shorter manuscript (or one still coming in), all of them
 
 
 def build_space(index: dict) -> dict | None:
@@ -213,7 +213,7 @@ def guess_manuscript(space: dict | None, feats: list, pages: int) -> dict | None
     or None. `pages`: how many it has. Three things must agree: most of the pages are nearest to a
     page of that writer, the nearest manuscript (its middle) is that writer's, and it is near."""
     feats = feats[:FIRST_PAGES]
-    if not space or len(feats) < min(ENOUGH_PAGES, max(1, pages)):
+    if not space or len(feats) < max(FEWEST_PAGES, min(ENOUGH_PAGES, pages)):
         return None
     Q = (np.asarray(feats, dtype=float) - np.asarray(space["mu"])) @ np.asarray(space["matrix"])
     R, who, slugs = np.asarray(space["pages"]), space["writers"], np.asarray(space["slugs"])

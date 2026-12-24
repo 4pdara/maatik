@@ -95,7 +95,8 @@ def test_a_whole_manuscript_is_known_by_its_first_pages():
     assert guess(space, _hand(r.random(60), r, 6), 40)["writer"] is None                                  # nobody we know
     assert guess(space, _hand(centers[0], r, 3) + _hand(centers[1], r, 3), 40)["writer"] is None           # two hands
     assert guess(space, _hand(centers[0], r, 4), 40) is None                                               # too early to tell
-    assert guess(space, _hand(centers[0], r, 2), 2)["writer"] == R                                         # that is all of it
+    assert guess(space, _hand(centers[0], r, 3), 3)["writer"] == R                                         # that is all of it
+    assert guess(space, _hand(centers[0], r, 2), 2) is None                                                # two pages say too little
     assert guess(space, _hand(centers[0], r, 40), 60)["of"] == wr.FIRST_PAGES
     assert guess(None, _hand(centers[0], r, 6), 40) is None and wr.build_space({"pages": [], "features": []}) is None
 
@@ -212,7 +213,10 @@ def test_api_offer_accept_and_what_the_site_then_says(api, monkeypatch):
 def test_api_decline_and_refusals(api, monkeypatch):
     slug = _seed(api)
     url = f"/v1/manuscripts/{slug}/reading-model"
-    _read_pages(api, monkeypatch, slug, (1,))
+    from test_api_smoke import _jpeg
+    for n in (2, 3):
+        assert api.put(f"/v1/manuscripts/{slug}/pages/{n}/image", content=_jpeg()).status_code == 200
+    _read_pages(api, monkeypatch, slug, (1, 2, 3))
     assert api.get(url).json()["offer"]
     assert api.put(url, json={"decline": R}).status_code == 200
     assert api.get(url).json()["offer"] is None and not api.asked
