@@ -1,0 +1,39 @@
+name: measure-writer-model
+
+# Is a second manuscript of a known writer recognised, and does that writer's model read it
+# better than the general one (engine/scripts/measure_writer_model.py). Runs on this runner:
+# only downloads from the Volume, no Modal machine, nothing written. Scores only, no text.
+
+on:
+  workflow_dispatch:
+    inputs:
+      read:
+        description: "TARGET:LENDER pairs, space separated"
+        required: false
+        default: "ms-20261207-7b2f:ms-20261215-73cc ms-20261215-73cc:ms-20261207-7b2f"
+  push:
+    branches: [claude/writer-model]
+    paths:
+      - "engine/scripts/measure_writer_model.py"
+      - ".github/workflows/measure-writer-model.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+      READ: ${{ inputs.read || 'ms-20261207-7b2f:ms-20261215-73cc ms-20261215-73cc:ms-20261207-7b2f' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4 rapidfuzz==3.14.6 torch==2.14.0 torchvision==0.29.1 --extra-index-url https://download.pytorch.org/whl/cpu
+      - run: pip install kraken==7.2
+      - run: python engine/scripts/measure_writer_model.py --read $READ
