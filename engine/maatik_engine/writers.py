@@ -164,3 +164,64 @@ def guess(index: dict, feat: np.ndarray, skip: tuple[str, int] | None = None) ->
     closeness = "very" if thr and d <= 0.7 * thr else "close" if thr and d <= thr else "unknown"
     return {"writer": w if closeness != "unknown" else None, "closeness": closeness, "distance": round(d, 4),
             "threshold": round(thr, 4), "candidates": [{"writer": a, "distance": round(b, 4)} for a, b in order[:3]]}
+
+
+# ---------------------------------------------------------------- a whole manuscript -----------
+# Is a new manuscript in a hand we know? (the owner, 24.12.2026). A page's own distance (guess
+# above) does not carry over from one manuscript to another: its threshold comes from pages of the
+# same manuscript, which share the paper, the pen and the scan. Measured on the two manuscripts of
+# one writer: 3 of 10 and 3 of 56 pages came under it. So the first pages are taken together, in a
+# space where what changes from page to page inside a manuscript counts little (20 directions,
+# whitened by that spread), and they must be as near to the known manuscript as its own pages are.
+SPACE_DIRS = 20
+SPACE_SHRINK = 0.2        # toward equal spread in every direction: few pages in some manuscripts
+NEAR_SHARE = 75           # percent of a manuscript's own pages that are nearer to its middle than the limit
+FIRST_PAGES = 20          # the first pages of a new manuscript that are looked at
+ENOUGH_PAGES = 5
+
+
+def build_space(index: dict) -> dict | None:
+    """What guess_manuscript needs, small enough to read on a request: the space, every known page in
+    it, the middle of every known manuscript, and the limit. None when there is too little to go by."""
+    rows, X = index.get("pages") or [], np.asarray(index.get("features") or [], dtype=float)
+    slugs = sorted({r["slug"] for r in rows})
+    if len(slugs) < 3 or len(rows) < 2 * SPACE_DIRS:
+        return None
+    of = np.asarray([slugs.index(r["slug"]) for r in rows])
+    middle = np.stack([X[of == i].mean(0) for i in range(len(slugs))])
+    mu = X.mean(0)
+    P = np.linalg.svd(X - mu, full_matrices=False)[2][:SPACE_DIRS].T
+    W = (X - middle[of]) @ P
+    C = W.T @ W / len(W)
+    C = (1 - SPACE_SHRINK) * C + SPACE_SHRINK * np.trace(C) / len(C) * np.eye(len(C))
+    M = P @ np.linalg.cholesky(np.linalg.inv(C))
+    Q = (X - mu) @ M
+    mid = np.stack([Q[of == i].mean(0) for i in range(len(slugs))])
+    own = np.linalg.norm(Q - mid[of], axis=1)
+    return {"built_at": index.get("built_at"), "mu": np.round(mu, 5).tolist(), "matrix": np.round(M, 4).tolist(),
+            "pages": np.round(Q, 3).tolist(), "writers": [r["writer"] for r in rows], "slugs": [r["slug"] for r in rows],
+            "limit": round(float(np.percentile(own, NEAR_SHARE)), 3)}
+
+
+def guess_manuscript(space: dict | None, feats: list, pages: int) -> dict | None:
+    """The known writer of a new manuscript, from the features of its first pages (in page order),
+    or None. `pages`: how many it has. Three things must agree: most of the pages are nearest to a
+    page of that writer, the nearest manuscript (its middle) is that writer's, and it is near."""
+    feats = feats[:FIRST_PAGES]
+    if not space or len(feats) < min(ENOUGH_PAGES, max(1, pages)):
+        return None
+    Q = (np.asarray(feats, dtype=float) - np.asarray(space["mu"])) @ np.asarray(space["matrix"])
+    R, who, slugs = np.asarray(space["pages"]), space["writers"], np.asarray(space["slugs"])
+    votes: dict[str, int] = {}
+    for q in Q:
+        w = who[int(((R - q) ** 2).sum(1).argmin())]
+        votes[w] = votes.get(w, 0) + 1
+    writer, n = max(votes.items(), key=lambda kv: kv[1])
+    best = {}
+    for s in sorted(set(space["slugs"])):
+        mine = slugs == s
+        names = [w for w, m in zip(who, mine) if m]
+        best[s] = (float(np.linalg.norm(Q.mean(0) - R[mine].mean(0))), max(set(names), key=names.count))
+    d, nearest = min(best.values())
+    return {"writer": writer if 2 * n > len(Q) and nearest == writer and d <= space["limit"] else None,
+            "votes": n, "of": len(Q), "distance": round(d, 3), "limit": space["limit"], "nearest": nearest, "most": writer}

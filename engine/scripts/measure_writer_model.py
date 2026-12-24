@@ -75,57 +75,30 @@ def guesses(root: Path) -> None:
 
 
 def whole_manuscripts(root: Path) -> None:
-    """Guessing from the first pages together, by several ways of measuring: for every manuscript
-    left out, the known writers in order of distance. Two manuscripts have a known second one."""
+    """The site's own rule (writers.guess_manuscript), for every manuscript left out: right, wrong
+    or silent, from its first 5, 10 and 20 pages, at several limits."""
     idx = load_json(root / "index.json")
-    rows, X = idx["pages"], np.asarray(idx["features"])
+    rows = idx["pages"]
     slugs = sorted({r["slug"] for r in rows})
-    of = {s: sorted((i for i, r in enumerate(rows) if r["slug"] == s), key=lambda i: rows[i]["page"]) for s in slugs}
-    # Pages of one hand only: a manuscript with page writers of its own is left out as a reference.
-    who = {s: Counter(rows[i]["writer"] for i in of[s]).most_common(1)[0][0] for s in slugs}
-
-    def spaces(train: list[int]) -> dict:
-        """Each way: a function from features to a space where plain distance is used. Fitted only on
-        the manuscripts that stay in."""
-        T = X[train]
-        centers = {s: X[[i for i in of[s] if i in set(train)]].mean(0) for s in slugs if any(i in set(train) for i in of[s])}
-        W = np.stack([X[i] - centers[rows[i]["slug"]] for i in train])      # spread inside manuscripts
-        sd = np.sqrt((W ** 2).mean(0)) + 1e-3
-        mu = T.mean(0)
-        U, S, Vt = np.linalg.svd(T - mu, full_matrices=False)
-        out = {"plain": lambda F: F, "scaled": lambda F: F / sd}
-        for k in (10, 20, 30):
-            P = Vt[:k].T
-            C = (W @ P).T @ (W @ P) / len(W)
-            C = 0.8 * C + 0.2 * np.trace(C) / k * np.eye(k)
-            L = np.linalg.cholesky(np.linalg.inv(C))
-            out[f"fisher{k}"] = lambda F, P=P, L=L: (F - mu) @ P @ L
-        return out
-
-    for first in (3, 5, 10):
-        result: dict[str, list] = {}
-        for s in slugs:
-            train = [i for i in range(len(rows)) if rows[i]["slug"] != s]
-            for name, f in spaces(train).items():
-                q = f(X[of[s][:first]].mean(0))
-                d = {t: float(np.linalg.norm(q - f(X[of[t]]).mean(0))) for t in slugs if t != s}
-                by: dict[str, float] = {}
-                for t, v in d.items():
-                    by[who[t]] = min(v, by.get(who[t], 9e9))
-                order = sorted(by.items(), key=lambda kv: kv[1])
-                near = Counter()
-                Q = f(X[of[s][:first]])
-                R = f(X[train])
-                for x in Q:
-                    near[rows[train[int(((R - x) ** 2).sum(1).argmin())]]["writer"]] += 1
-                w, n = near.most_common(1)[0]
-                known = who[s] in by
-                result.setdefault(name, []).append((s[-4:], who[s] if known else None, order[0][0], round(order[0][1], 3),
-                                                    round(order[1][1] / order[0][1], 3), w, n,
-                                                    1 + [a for a, _ in order].index(who[s]) if known else None))
-        for name, rs in result.items():
-            for s, truth, w, d, ratio, nw, n, rank in rs:
-                print(f"WHOLE first{first} {name:9} {s} known={truth or '-'} | center: {w} {d} next/first {ratio} rank {rank} | pages nearest: {nw} {n}/{min(first, 99)}", flush=True)
+    writer = {s: Counter(r["writer"] for r in rows if r["slug"] == s).most_common(1)[0][0] for s in slugs}
+    for share in (50, 75, 90):
+        writers.NEAR_SHARE = share
+        for first in (5, 10, 20):
+            tally = Counter()
+            for s in slugs:
+                keep = [i for i, r in enumerate(rows) if r["slug"] != s]
+                space = writers.build_space({"pages": [rows[i] for i in keep], "features": [idx["features"][i] for i in keep]})
+                mine = sorted((i for i, r in enumerate(rows) if r["slug"] == s), key=lambda i: rows[i]["page"])
+                g = writers.guess_manuscript(space, [idx["features"][i] for i in mine[:first]], first)
+                if g is None:
+                    tally["too few pages"] += 1
+                    continue
+                known = any(rows[i]["writer"] == writer[s] and writer[rows[i]["slug"]] == writer[s] for i in keep)
+                verdict = ("right" if g["writer"] == writer[s] else "wrong" if g["writer"] else "missed") if known else (
+                    "false offer" if g["writer"] else "rightly silent")
+                tally[verdict] += 1
+                print(f"RULE share{share} first{first} {s[-4:]} {writer[s]} -> {verdict}: " + json.dumps(g, ensure_ascii=False), flush=True)
+            print(f"TALLY share{share} first{first} {dict(tally)}", flush=True)
 
 
 def weights_of(folder: str, root: Path) -> Path:
