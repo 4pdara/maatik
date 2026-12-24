@@ -100,6 +100,26 @@ function mean(v: Float64Array, r: number): Float64Array {
   return out;
 }
 
+/** A baseline without its bumps. A line of writing bends slowly; a baseline that drops to the row
+ *  below for a word and comes back (the owner, 24.12.2026: ליקוטי דינים page 1) is a slip of the line
+ *  finder, and the frame must stay on its row. Each height is the median of those around it, `r`
+ *  columns to each side, after the line's own slant is taken off. */
+function steady(v: Float64Array, r: number): Float64Array {
+  const n = v.length, step = Math.max(1, Math.round(r / 24));
+  const slants: number[] = [], far = Math.max(1, n >> 1);
+  for (let x = 0; x + far < n; x += step) slants.push((v[x + far] - v[x]) / far);
+  const slant = median(slants), out = new Float64Array(n);
+  let prev = 0;
+  for (let x = 0; x < n + step; x += step) {
+    const c = Math.min(x, n - 1), near: number[] = [];
+    for (let k = Math.max(0, c - r); k <= Math.min(n - 1, c + r); k += step) near.push(v[k] - slant * (k - c));
+    out[c] = median(near);
+    for (let k = prev + 1; k < c; k++) out[k] = out[prev] + ((out[c] - out[prev]) * (k - prev)) / (c - prev);
+    prev = c;
+  }
+  return out;
+}
+
 /** Fewer points along a path, none further than `tol` from it up or down (x keeps growing). */
 function thin(xs: number[], ys: ArrayLike<number>, tol: number): Point[] {
   const keep = new Uint8Array(xs.length);
@@ -192,6 +212,8 @@ export function tightFrames(g: Gray, width: number, lines: FrameLine[]): Map<str
   for (let x = 0; x < w; x += 7) for (let k = 1; k < at[x].length; k++) gaps.push(y(at[x][k], x) - y(at[x][k - 1], x));
   const pitch = Math.max(8, median(gaps.filter((d) => d > 4)) || h / 30);
   const ink = inkMask(g, Math.round(pitch * 1.6));
+  for (const r of rows) r.base = steady(r.base, Math.round(3 * pitch));
+  for (let x = 0; x < w; x++) at[x].sort((a, b) => y(a, x) - y(b, x));
 
   // Where the letters really stand: the baseline runs under them on one manuscript and through
   // their middle on another. The band around it with the bulk of the ink, inside the outline.
@@ -230,6 +252,9 @@ export function tightFrames(g: Gray, width: number, lines: FrameLine[]): Map<str
   const { label, n } = pieces(ink, w, h);
   const total = new Int32Array(n + 1), inside = new Int32Array(n + 1);
   const share: Map<number, number>[] = Array.from({ length: n + 1 }, () => new Map());
+  // How many columns of a row's core a piece takes: letters are wide there, a stroke that only
+  // passes through (ל, ק, ך) is not.
+  const wide: Map<number, number>[] = Array.from({ length: n + 1 }, () => new Map()), seen = new Int32Array(n + 1);
   const nearest = (x: number, yy: number): { i: number; d: number } => {
     let i = -1, d = Infinity;
     for (const k of at[x]) {
@@ -247,8 +272,18 @@ export function tightFrames(g: Gray, width: number, lines: FrameLine[]): Map<str
     if (i >= 0 && yy >= rows[i].from[x - rows[i].x0] - 1 && yy <= rows[i].to[x - rows[i].x0] + 1) inside[c]++;
     if (i >= 0 && d === 0) share[c].set(i, (share[c].get(i) ?? 0) + 1);
   }
+  rows.forEach((r, i) => {
+    seen.fill(-1);
+    for (let x = r.x0; x <= r.x1; x++) {
+      const b = r.base[x - r.x0];
+      for (let yy = Math.max(0, Math.ceil(b - r.xh)); yy <= Math.min(h - 1, b); yy++) {
+        const c = label[yy * w + x];
+        if (c && seen[c] !== x) { seen[c] = x; wide[c].set(i, (wide[c].get(i) ?? 0) + 1); }
+      }
+    }
+  });
   // The edge of the paper, a ruled margin: tall, narrow, past several rows. Not writing.
-  const tall = new Uint8Array(n + 1);
+  const tall = new Uint8Array(n + 1), size = new Int32Array(n + 1);
   {
     const x0 = new Int32Array(n + 1).fill(w), x1 = new Int32Array(n + 1), y0 = new Int32Array(n + 1).fill(h), y1 = new Int32Array(n + 1);
     for (let yy = 0; yy < h; yy++) for (let x = 0; x < w; x++) {
@@ -256,14 +291,21 @@ export function tightFrames(g: Gray, width: number, lines: FrameLine[]): Map<str
       if (!c) continue;
       if (x < x0[c]) x0[c] = x; if (x > x1[c]) x1[c] = x; if (yy < y0[c]) y0[c] = yy; if (yy > y1[c]) y1[c] = yy;
     }
-    for (let c = 1; c <= n; c++) if (y1[c] - y0[c] > 2.5 * pitch && x1[c] - x0[c] < 0.3 * (y1[c] - y0[c])) tall[c] = 1;
+    for (let c = 1; c <= n; c++) {
+      if (y1[c] - y0[c] > 2.5 * pitch && x1[c] - x0[c] < 0.3 * (y1[c] - y0[c])) tall[c] = 1;
+      size[c] = Math.max(x1[c] - x0[c], y1[c] - y0[c]) + 1;
+    }
   }
   const speck = Math.max(3, Math.round((usual * usual) / 90));
   const owner = new Int32Array(n + 1).fill(-1);   // -1: pixel by pixel, -2: not writing
   for (let c = 1; c <= n; c++) {
     if (total[c] < speck || tall[c]) { owner[c] = -2; continue; }
     const by = [...share[c]].sort((p, q) => q[1] - p[1]);
-    if (by.length === 1 || (by.length > 1 && by[1][1] < 0.3 * by[0][1])) owner[c] = by[0][0];
+    // A letter that stands between the rows as they were found, not on one of them: it is of a row
+    // that ends short of it, or was not found. A dot or an accent is small and goes to the nearest.
+    if (size[c] > 0.8 * usual && by.reduce((v, q) => v + q[1], 0) < 0.25 * total[c]) { owner[c] = -2; continue; }
+    const letters = by.slice(1).some(([i]) => (wide[c].get(i) ?? 0) > 0.8 * rows[i].xh);
+    if (by.length === 1 || (by.length > 1 && !letters && by[1][1] < 0.3 * by[0][1])) owner[c] = by[0][0];
   }
   // Writing outside the stored outline is not the row's (a line that was not found, above or
   // below, must not look found). Only a letter that is mostly inside is followed past the edge.
@@ -315,11 +357,11 @@ export function tightFrames(g: Gray, width: number, lines: FrameLine[]): Map<str
     // this row's letters. Nowhere thinner than they are.
     const above: number[] = [], below: number[] = [];
     for (let k = 0; k < len; k++) if (!Number.isNaN(r.top[k])) { above.push(r.base[k] - r.top[k]); below.push(r.bot[k] - r.base[k]); }
-    const up = median(above), down = median(below);
+    const up = median(above), down = Math.max(0, median(below));
     for (let k = 0; k < len; k++) {
-      if (Number.isNaN(T[k])) { T[k] = r.base[k] - up; B[k] = r.base[k] + down; continue; }
-      const lack = 0.8 * (up + down) - (B[k] - T[k]);
-      if (lack > 0) { T[k] = Math.min(T[k], Math.max(r.base[k] - up, T[k] - lack)); B[k] = Math.max(B[k], Math.min(r.base[k] + down, B[k] + lack)); }
+      const roof = r.base[k] - Math.max(up, 0.5 * r.xh), floor = r.base[k] + down;
+      if (Number.isNaN(T[k])) { T[k] = roof; B[k] = floor; continue; }
+      T[k] = Math.min(T[k], r.base[k] - 0.8 * (r.base[k] - roof)); B[k] = Math.max(B[k], floor - 0.2 * r.xh);
     }
     const top = mean(T, even), bot = mean(B, even);
     for (let k = 0; k < len; k++) { top[k] -= m; bot[k] += m; }
@@ -360,6 +402,12 @@ export function tightFrames(g: Gray, width: number, lines: FrameLine[]): Map<str
     clear(cut, lo2, hi2);
     for (let t = 0; t < 4; t++) { cut = mean(cut, slim); clear(cut, lo, hi); }
     cut = mean(cut, 1);
+    // A tail that comes down into the next row's letters is cut off by the border there: the
+    // border may go a little into a row, never across it, or the frame would leave its row.
+    xs.forEach((x, k) => {
+      const a = R.base[x - R.x0] - 0.1 * R.xh, b = S.base[x - S.x0] - 0.65 * S.xh;
+      cut[k] = a > b ? (a + b) / 2 : Math.max(a, Math.min(b, cut[k]));
+    });
     xs.forEach((x, k) => {
       const ki = x - R.x0, kj = x - S.x0;
       E.bot[ki] = Math.min(E.bot[ki], cut[k] - GAP);
