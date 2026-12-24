@@ -1,0 +1,61 @@
+name: line-end-proposals
+
+# Proposed new ends for lines whose frame cuts a letter, measured against the line finder's test
+# pages and the approved text (engine/scripts/line_end_proposals.py). Runs on this runner: only
+# downloads from the Volume, no Modal machine, nothing written there. The log has numbers only;
+# strips and text leave encrypted to the key of the session that asked for them.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/line-end-proposals]
+    paths:
+      - "engine/scripts/line_end_proposals.py"
+      - ".github/workflows/line-end-proposals.yml"
+
+permissions:
+  contents: read
+
+env:
+  MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+  MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+  PYTHONPATH: ${{ github.workspace }}/engine
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: astral-sh/setup-uv@v7
+      - run: |
+          uv venv -p 3.12 .v
+          uv pip install -p .v torch==2.14.0 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
+          uv pip install -p .v kraken==7.2 modal==1.6.4
+      - run: git show 0a4f1ed^:engine/maatik_engine/extend.py > /tmp/extend_old.py
+      - run: PATH="$PWD/.v/bin:$PATH" python engine/scripts/line_end_proposals.py test --old /tmp/extend_old.py
+
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        k: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: |
+          uv venv -p 3.12 .v
+          uv pip install -p .v torch==2.14.0 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
+          uv pip install -p .v kraken==7.2 modal==1.6.4
+      - run: PATH="$PWD/.v/bin:$PATH" python engine/scripts/line_end_proposals.py scan ${{ matrix.k }} 8
+      - run: |
+          tar czf out.tgz out
+          openssl cms -encrypt -binary -aes-256-cbc -outform DER -in out.tgz -out out-${{ matrix.k }}.cms engine/scripts/line_end_proposals.cert.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out-${{ matrix.k }}
+          path: out-${{ matrix.k }}.cms
+          retention-days: 2
