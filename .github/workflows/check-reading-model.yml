@@ -1,0 +1,26 @@
+name: check-reading-model
+
+# Read-only: asks the deployed engine which model reads a few manuscripts
+# (engine/scripts/check_reading_model.py). Slugs and versions only. Run by hand.
+
+on:
+  workflow_dispatch:
+    inputs:
+      slugs:
+        description: "manuscripts, space separated"
+        default: "ms-20261215-b6e0 ms-20261223-8ac0"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PYTHONPATH: ${{ github.workspace }}/engine
+      SLUGS: ${{ inputs.slugs }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 engine/scripts/check_reading_model.py $SLUGS
