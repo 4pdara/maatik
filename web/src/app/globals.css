@@ -146,6 +146,8 @@ body {
      (the owner, 10.12.2026: the marks hid the words). */
   .ln { fill: rgba(30, 53, 87, 0.02); stroke: rgba(30, 53, 87, 0.45); stroke-width: 1.5; cursor: pointer; vector-effect: non-scaling-stroke; }
   .ln:hover { fill: rgba(30, 53, 87, 0.04); stroke: rgba(30, 53, 87, 0.6); }
+  /* the stored outline under a line's frame: not seen, a click beside the writing still picks the line */
+  .ln-hit { fill: transparent; stroke: none; cursor: pointer; }
   .ln-done { fill: rgba(46, 125, 79, 0.07); stroke: rgba(46, 125, 79, 0.55); stroke-width: 2; }
   /* editing a line's box in the scan */
   /* the training state on "improve the model" (TrainButton) */
@@ -178,6 +180,7 @@ body {
   .tbox-hole { fill: none; stroke: var(--ink-muted); stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }
   .wbox-ai { fill: none; stroke: var(--accent); stroke-width: 3; stroke-dasharray: 8 5; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
   /* "Marks on the scan" off: only the current line's outline stays, thin. */
+  .ln-wait { fill: transparent; stroke: transparent; }
   .marks-off .ln { fill: transparent; stroke: transparent; }
   .marks-off .ln-on { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 4; }
   .ord { font-family: var(--font-ui); font-size: 22px; font-weight: 700; fill: var(--accent); paint-order: stroke; stroke: var(--scan-bg); stroke-width: 5px; pointer-events: none; }
