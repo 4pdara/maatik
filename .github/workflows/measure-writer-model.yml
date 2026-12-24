@@ -6,11 +6,6 @@ name: measure-writer-model
 
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/writer-model]
-    paths:
-      - "engine/scripts/measure_writer_model.py"
-      - ".github/workflows/measure-writer-model.yml"
 
 permissions:
   contents: read
@@ -33,7 +28,6 @@ jobs:
       - run: .v/bin/python engine/scripts/measure_writer_model.py new ms-20261223-8ac0,ms-20261221-52e3
 
   read:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
