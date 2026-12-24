@@ -8,6 +8,7 @@ Prints names, settings and counts only, never page text.
     modal run engine/scripts/training_permission.py [--plan NAME] [--write]"""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -30,20 +31,25 @@ def survey() -> dict:
     mss = {d.name: load_json(d / "manuscript.json", {}) or {} for d in sorted(root.iterdir())
            if d.is_dir() and (d / "manuscript.json").exists()}
     may = set(shared.eligible(mss, "general"))
+    # The Volume is slow per file, not per byte: the pages are read side by side.
+    numbers = {slug: page_numbers(root / slug) for slug in mss}
+    todo = [(slug, n) for slug in mss for n in numbers[slug]]
+
+    def count(at: tuple[str, int]) -> int:
+        page = load_json(root / at[0] / "pages" / f"{at[1]:04d}.json") or {}
+        return len(training_page(page)["lines"]) if page else 0
+
+    with ThreadPoolExecutor(24) as pool:
+        approved = dict(zip(todo, pool.map(count, todo)))
     rows = []
     for slug, m in mss.items():
         test = set((m.get("split") or {}).get("test", []))
-        train = held = 0
-        numbers = page_numbers(root / slug)
-        for n in numbers:
-            page = load_json(root / slug / "pages" / f"{n:04d}.json") or {}
-            k = len(training_page(page)["lines"]) if page else 0
-            held += k if n in test else 0
-            train += 0 if n in test else k
+        held = sum(approved[slug, n] for n in numbers[slug] if n in test)
+        train = sum(approved[slug, n] for n in numbers[slug] if n not in test)
         rows.append({"slug": slug, "name": m.get("name"), "created_at": m.get("created_at"),
                      "permission": m.get("training_permission"), "script": m.get("script_type"),
                      "writer": m.get("writer"), "source": m.get("source"), "same_as": m.get("same_as"),
-                     "pages": len(numbers), "approved_train": train, "approved_test": held,
+                     "pages": len(numbers[slug]), "approved_train": train, "approved_test": held,
                      "general_may_learn": slug in may and not slug.startswith("synthetic-")})
     return {"rows": rows, "general": {
         "manuscripts": sum(r["general_may_learn"] for r in rows),
