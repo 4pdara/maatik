@@ -2,7 +2,8 @@ name: try-line-fix
 
 # One wrong stored baseline: the page, then both readings, before anything is saved
 # (engine/scripts/try_line_fix.py). Runs on this runner: only downloads from the Volume, no Modal
-# machine, nothing written there.
+# machine, nothing written there. Only with "save": true in the plan (the owner's yes) the deployed
+# engine saves the two lines.
 
 on:
   workflow_dispatch:
@@ -26,14 +27,16 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
       - id: what
-        run: echo "read=$(jq -r '.lines|length>0' engine/scripts/try_line_fix.json)" >> "$GITHUB_OUTPUT"
+        run: echo "mode=$(jq -r 'if .save then "save" elif (.lines|length)>0 then "read" else "page" end' engine/scripts/try_line_fix.json)" >> "$GITHUB_OUTPUT"
       - run: |
           uv venv -p 3.12 .v
           uv pip install -p .v modal==1.6.4
-      - if: steps.what.outputs.read == 'false'
+      - if: steps.what.outputs.mode == 'page'
         run: .v/bin/python engine/scripts/try_line_fix.py page
-      - if: steps.what.outputs.read == 'true'
+      - if: steps.what.outputs.mode == 'read'
         run: |
           uv pip install -p .v torch==2.14.0 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
           uv pip install -p .v kraken==7.2
           PATH="$PWD/.v/bin:$PATH" python engine/scripts/try_line_fix.py read
+      - if: steps.what.outputs.mode == 'save'
+        run: .v/bin/python engine/scripts/try_line_fix.py save

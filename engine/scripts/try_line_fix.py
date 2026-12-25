@@ -7,8 +7,13 @@ from the Volume, so it costs nothing and writes nothing there.
     try_line_fix.py read            each line of the plan read in its stored outline ("old"), cut
                                     again around the stored baseline ("same") and around the
                                     corrected one ("new"), as reread_line of modal_app.py would
+    try_line_fix.py save            only after the owner's yes to the readings: the deployed
+                                    reread_cut_lines saves both (a Modal machine, under a cent).
+                                    Stops when the page moved from the plan's revision, or when a
+                                    line was typed in or approved; then checks that nothing else
+                                    on the page changed
 
-The plan is engine/scripts/try_line_fix.json: {"slug", "page", "lines": {id: baseline}}.
+The plan is engine/scripts/try_line_fix.json: {"slug", "page", "revision", "save", "lines": {id: baseline}}.
 """
 
 import base64
@@ -108,5 +113,30 @@ def read_lines() -> None:
                                ensure_ascii=False))
 
 
+def save_lines() -> None:
+    before, _ = the_page()
+    plan = PLAN["lines"]
+    if before["revision"] != PLAN["revision"]:
+        raise SystemExit(f"the page is at revision {before['revision']}, not {PLAN['revision']}: nothing saved")
+    by = {l["id"]: l for l in before["lines"]}
+    for i in plan:
+        if by[i].get("status") == "approved" or (by[i].get("text") or "") != (by[i].get("engine_text") or ""):
+            raise SystemExit(f"{i} was typed in or approved: nothing saved")
+    r = modal.Function.from_name("maatik-engine", "reread_cut_lines").remote(
+        PLAN["slug"], PLAN["page"], [{"id": i, "baseline": b} for i, b in plan.items()], before["revision"], "try_line_fix")
+    print("SAVED " + json.dumps({k: r.get(k) for k in ("status", "revision", "uncut")}))
+    # Read back from the Volume.
+    path = f"manuscripts/{PLAN['slug']}/pages/{PLAN['page']:04d}.json"
+    after = json.loads(b"".join(vol.read_file(path)))
+    now = {l["id"]: l for l in after["lines"]}
+    others = {k: v for k, v in before.items() if k not in ("lines", "revision")} == {k: v for k, v in after.items() if k not in ("lines", "revision")}
+    print("CHECK " + json.dumps({"revision": after["revision"], "same_order": [l["id"] for l in before["lines"]] == [l["id"] for l in after["lines"]],
+                                 "changed": [i for i in by if by[i] != now.get(i)], "page_fields_same": others}))
+    for i in plan:
+        print("NOW " + json.dumps({"line": i, **{k: now[i].get(k) for k in ("status", "text", "engine_text", "model_version", "baseline", "boundary")}}, ensure_ascii=False))
+    runs = b"".join(vol.read_file(f"manuscripts/{PLAN['slug']}/runs.jsonl")).decode().strip().splitlines()
+    print("RUN " + runs[-1])
+
+
 if __name__ == "__main__":
-    {"page": show_page, "read": read_lines}[sys.argv[1]]()
+    {"page": show_page, "read": read_lines, "save": save_lines}[sys.argv[1]]()
