@@ -134,8 +134,8 @@ def save_lines() -> None:
                                  "changed": [i for i in by if by[i] != now.get(i)], "page_fields_same": others}))
     for i in plan:
         print("NOW " + json.dumps({"line": i, **{k: now[i].get(k) for k in ("status", "text", "engine_text", "model_version", "baseline", "boundary")}}, ensure_ascii=False))
-    runs = b"".join(vol.read_file(f"manuscripts/{PLAN['slug']}/runs.jsonl")).decode().strip().splitlines()
-    print("RUN " + runs[-1])
+    last = max((e.path for e in vol.listdir(f"manuscripts/{PLAN['slug']}/runs.d")), key=lambda q: Path(q).name)
+    print("RUN " + b"".join(vol.read_file(last)).decode())
 
 
 if __name__ == "__main__":
