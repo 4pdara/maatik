@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -430,6 +431,27 @@ def test_erased_and_hole_marks_are_kept_on_save_and_exported(client):
     saved["lines"][1].pop("marks")
     assert client.put(f"/v1/manuscripts/{slug}/pages/1", json=saved, headers={"x-maatik-user": "moti"}).status_code == 200
     assert "marks" not in client.get(f"/v1/manuscripts/{slug}/pages/1").json()["lines"][1]
+
+
+def test_a_saved_page_comes_back_as_it_was_sent(client):
+    """The editor knows its own save again by these fields when the answer to it was lost
+    (web/src/lib/draft.ts, linesMark): edited, approved, deleted, merged and added lines, and a column."""
+    slug = _seed(client)
+    url, who = f"/v1/manuscripts/{slug}/pages/1", {"x-maatik-user": "moti"}
+    page = client.get(url).json()
+    first, second, third = page["lines"]
+    merged = {**second, "id": "l_00000000aaaa", "text": "ועל כל ישראל אמן", "derived_from": [second["id"], third["id"]], "order": 7}
+    added = {k: v for k, v in {**third, "id": "l_00000000bbbb", "text": "שׁוּרה בכתב יד", "region": "margin", "source": "manual", "order": 3}.items()}
+    page["lines"] = [{**first, "text": first["text"] + " ", "column": "R", "status": "pending"}, merged, added]
+    r = client.put(url, json=page, headers=who)
+    assert r.status_code == 200, r.text
+
+    def mark(lines):
+        return [(l["id"], unicodedata.normalize("NFC", l["text"]), l["status"], l["region"], l.get("column")) for l in sorted(lines, key=lambda l: l["order"])]
+
+    stored = client.get(url).json()
+    assert stored["revision"] == page["revision"] + 1
+    assert mark(stored["lines"]) == mark(page["lines"])
 
 
 def test_export_per_page_and_model_reading(client):

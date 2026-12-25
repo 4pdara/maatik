@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ListChecks, ScanLine, ScanSearch, Sparkles, Check, CheckCheck, ClipboardPaste, Eraser, PenLine, ChevronLeft, ChevronRight, CircleHelp, Combine, Crop, ListOrdered, CircleDashed, Download, Eye, FileText, Keyboard, Plus, Scissors, Search, SkipBack, Strikethrough, Trash2, ZoomIn, ZoomOut, Undo2 } from "lucide-react";
 import { PAGE_OFF_LINES, PAGE_OFF_SHARE, suspectPlacement } from "@/lib/placement";
 import { addToDictionary, cutAndReadLines, decideReview, EngineError, getManuscript, getPage, getPages, getReview, imageUrl, lightImageUrl, markTranscription, newLineId, pastePageTranscription, readSideways, realignPage, recognizePage, rereadLineBox, savePage, waitForJob, type AssistantAction, type Review } from "@/lib/api";
+import { dropDraft, isOurs, linesMark, readDraft, sameWork, writeDraft } from "@/lib/draft";
 import { bringPage, forgetPage, keepPage, keptPage } from "@/lib/page-ahead";
 import { broughtBefore, useAhead } from "./AheadLink";
 import { afterTheirLine, hasTwoColumns, gutterX, isTwoColumns, pagesOfScan, addArea, clampPoint, columnGaps, columnOrder, inColumnOrder, movedBaselineEnd, removeArea, slantedFrame, columnKinds, drawnLine, lineBox, mergedGeometry, readingPair, splitGeometry, splitText, windowGroups } from "@/lib/geometry";
@@ -131,6 +132,8 @@ export function Editor({ slug, pageNo, manuscript, pages: pagesAsSent, user }: {
   const lastEdited = useRef<string | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef(false);
+  /** The saves that had no answer since the last one that did (lib/draft.ts). */
+  const sent = useRef<string[]>([]);
   const dirty = useRef(false);
   /** While the engine cuts and reads lines it writes the page itself: saves wait until its
    *  answer is in, so neither write overwrites the other. */
@@ -170,14 +173,15 @@ export function Editor({ slug, pageNo, manuscript, pages: pagesAsSent, user }: {
     const show = (p: Page) => {
       p = { ...p, lines: sortLines(p.lines) };
       let restored = false;
-      try {
-        const raw = localStorage.getItem(draftKey);
-        if (raw) {
-          const d = JSON.parse(raw) as { revision: number; lines: Line[] };
-          if (d.revision === p.revision) { p.lines = d.lines; restored = true; dirty.current = true; }
-          else localStorage.removeItem(draftKey);
-        }
-      } catch { /* no storage */ }
+      const d = readDraft(draftKey);
+      sent.current = [];
+      if (d) {
+        const arrived = isOurs(p, d.revision, d.sent);
+        if (arrived ? !sameWork(d.lines, p.lines) : d.revision === p.revision) {
+          p.lines = d.lines; restored = true; dirty.current = true;
+          if (!arrived) sent.current = d.sent ?? [];
+        } else dropDraft(draftKey);
+      }
       pageRef.current = p;
       setPage(p);
       setKnown(new Set(p.known_words ?? []));
@@ -191,7 +195,7 @@ export function Editor({ slug, pageNo, manuscript, pages: pagesAsSent, user }: {
     // A page brought ahead or left a moment ago is shown at once, and asked for again. Not when
     // there are unsaved changes in the browser: those are matched to the page as the engine has it.
     let early: Page | null = null;
-    try { if (!localStorage.getItem(draftKey)) early = keptPage(which); } catch { /* no storage */ }
+    if (!readDraft(draftKey)) early = keptPage(which);
     if (early) show(early);
     (async () => {
       try {
@@ -223,20 +227,38 @@ export function Editor({ slug, pageNo, manuscript, pages: pagesAsSent, user }: {
     inFlight.current = true;
     dirty.current = false;
     setSave({ kind: "saving" });
+    const mark = linesMark(p.lines);
+    writeDraft(draftKey, p, [...sent.current, mark]);
     try {
       const { revision, known_words } = await savePage(slug, pageNo, p);
+      sent.current = [];
       // The words of the lines just approved are dictionary words now (engine approved_words.py):
       // not marked any more, on the rest of this page too.
       if (known_words?.length) setKnown((k) => { const n = new Set(k); known_words.forEach((w) => n.add(w)); return n.size === k.size ? k : n; });
       const next = { ...pageRef.current!, revision };
       pageRef.current = next;
       setPage(next);
-      try { localStorage.removeItem(draftKey); } catch { /* no storage */ }
+      if (dirty.current) writeDraft(draftKey, next, []); else dropDraft(draftKey);
       setSave({ kind: dirty.current ? "pending" : "saved" });
     } catch (e) {
       dirty.current = true;
       const conflict = e instanceof EngineError && e.status === 409;
-      try { localStorage.setItem(draftKey, JSON.stringify({ revision: p.revision, lines: p.lines })); } catch { /* no storage */ }
+      // Refused because an earlier save of ours did arrive, and only its answer was lost: go on from it.
+      if (conflict && sent.current.length) {
+        const stored = await getPage(slug, pageNo).catch(() => null);
+        if (stored && isOurs(stored, p.revision, sent.current)) {
+          sent.current = [];
+          pageRef.current = { ...pageRef.current!, revision: stored.revision };
+          setPage(pageRef.current);
+          writeDraft(draftKey, pageRef.current, []);
+          setSave({ kind: "pending" });
+          return;
+        }
+        if (stored) sent.current = [];
+      }
+      // No answer, or one that is not the engine's own: it may have been saved all the same.
+      if (!(e instanceof EngineError) || e.status === 0 || e.status >= 500) sent.current = [...new Set([...sent.current, mark])];
+      writeDraft(draftKey, pageRef.current!, sent.current);
       setSave({
         kind: "error", conflict,
         message: conflict
@@ -260,7 +282,8 @@ export function Editor({ slug, pageNo, manuscript, pages: pagesAsSent, user }: {
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
     for (let i = 0; i < 100 && inFlight.current; i++) await new Promise((ok) => setTimeout(ok, 100));
     for (let i = 0; i < 3000 && holdSave.current; i++) await new Promise((ok) => setTimeout(ok, 100));
-    if (dirty.current) await doSave();
+    // Twice: the first may only find out that an earlier save, whose answer was lost, did arrive.
+    for (let i = 0; i < 2 && dirty.current; i++) await doSave();
     return !dirty.current && !inFlight.current;
   }
 
@@ -327,7 +350,7 @@ export function Editor({ slug, pageNo, manuscript, pages: pagesAsSent, user }: {
     const away = () => {
       if (document.visibilityState !== "hidden" || !dirty.current) return;
       const p = pageRef.current;
-      if (p) { try { localStorage.setItem(draftKey, JSON.stringify({ revision: p.revision, lines: p.lines })); } catch { /* no storage */ } }
+      if (p) writeDraft(draftKey, p, [...sent.current, ...(inFlight.current ? readDraft(draftKey)?.sent ?? [] : [])]);
       if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
       void doSave();
     };
@@ -1660,7 +1683,7 @@ export function Editor({ slug, pageNo, manuscript, pages: pagesAsSent, user }: {
         <div className="gutter flex flex-wrap items-center gap-3 border-y border-danger bg-surface py-3" role="alert">
           <span className="text-danger">{save.message}</span>
           {save.conflict
-            ? <button className="btn" onClick={() => { try { localStorage.removeItem(draftKey); } catch { /* */ } location.reload(); }}>טען את הגרסה השמורה (השינויים שלי יימחקו)</button>
+            ? <button className="btn" onClick={() => { dropDraft(draftKey); location.reload(); }}>טען את הגרסה השמורה (השינויים שלי יימחקו)</button>
             : <button className="btn" onClick={() => void doSave()}>נסה לשמור שוב</button>}
         </div>
       )}

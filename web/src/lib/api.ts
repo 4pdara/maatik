@@ -47,6 +47,9 @@ export const savePage = (slug: string, page: number, body: Page) =>
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    // Now and then a request is never answered, and nothing else is saved while it is waited for.
+    // Sent again after this; if the first did arrive, the editor finds that out (lib/draft.ts).
+    signal: AbortSignal.timeout?.(60_000),
   });
 
 export const getTraining = (slug: string) => call<Training>(`v1/manuscripts/${slug}/training`);

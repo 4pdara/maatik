@@ -86,11 +86,13 @@ async function run(width, height, label) {
   await click("back to the list", page.locator('nav a[href="/"]:visible').first(), "טוען את כתבי היד", page.locator("#mslist"), "loading-home");
 
   // A click that meets a screen still on its way ahead: the thin line says that it was heard.
+  // Listened for, and held on its way, from before the page opens: it may be asked for at any moment.
   await slow(0);
+  const stats = (u) => new URL(u).pathname === "/stats";
+  await page.route(stats, async (r) => { await new Promise((ok) => setTimeout(ok, 5000)); await r.continue().catch(() => {}); });
+  const going = page.waitForRequest((r) => stats(r.url()));
   await page.goto(`${BASE}/m/demo/p/3`);
   await page.locator("textarea, input[type=text]").first().waitFor();
-  await slow(3);
-  const going = page.waitForRequest((r) => r.url().includes("/stats"));
   await going;
   await page.waitForTimeout(200);
   await page.locator('nav a[href="/stats"]:visible').first().click();
