@@ -1,0 +1,55 @@
+name: measure-general-model
+
+# What the next training of the general model would learn from, or how versions of it read the
+# pages set aside (engine/scripts/measure_general_model.py). Runs on this runner: only downloads
+# from the Volume, no Modal machine, nothing written. Names, counts and scores only, no text.
+
+on:
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: 'versions to measure, as JSON (["v6","v7"]); empty = only the check'
+        required: false
+        default: "[]"
+      holdout:
+        description: "manuscripts set aside, comma-separated slugs"
+        required: false
+        default: "ms-20261130-72fe"
+
+permissions:
+  contents: read
+
+env:
+  MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+  MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+  PYTHONPATH: ${{ github.workspace }}/engine
+  HOLDOUT: ${{ inputs.holdout }}
+
+jobs:
+  check:
+    if: ${{ inputs.versions == '[]' || inputs.versions == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv venv -p 3.12 .v && uv pip install -p .v modal==1.6.4 rapidfuzz==3.14.6 numpy==2.3.5 pillow==11.3.0
+      - run: .v/bin/python engine/scripts/measure_general_model.py check
+
+  read:
+    if: ${{ inputs.versions != '[]' && inputs.versions != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(inputs.versions) }}
+        shard: ["0/3", "1/3", "2/3"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: |
+          uv venv -p 3.12 .v
+          uv pip install -p .v torch==2.14.0 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
+          uv pip install -p .v kraken==7.2 modal==1.6.4 rapidfuzz==3.14.6
+      - run: PATH="$PWD/.v/bin:$PATH" python engine/scripts/measure_general_model.py read "${{ matrix.version }}" "$HOLDOUT" ${{ matrix.shard }}

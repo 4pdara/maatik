@@ -1,0 +1,36 @@
+name: set-shared-model
+
+# Go back to (or choose) a version of a shared model (engine/scripts/set_shared_model.py).
+# Only by hand, on the owner's word.
+
+on:
+  workflow_dispatch:
+    inputs:
+      layer:
+        default: "general"
+      version:
+        description: "v6, ..."
+        required: true
+      reason:
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      LAYER: ${{ inputs.layer }}
+      VERSION: ${{ inputs.version }}
+      REASON: ${{ inputs.reason }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install modal==1.6.4
+      - run: python engine/scripts/set_shared_model.py "$LAYER" "$VERSION" "$REASON"
