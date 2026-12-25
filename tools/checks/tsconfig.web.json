@@ -1,0 +1,6 @@
+{
+  // The site's own settings without the files that `next build` generates: they may be old, or half written while it runs.
+  "extends": "../../web/tsconfig.json",
+  "compilerOptions": { "incremental": false, "typeRoots": ["../../web/node_modules/@types"] },
+  "include": ["../../web/*.ts", "../../web/src/**/*.ts", "../../web/src/**/*.tsx"]
+}

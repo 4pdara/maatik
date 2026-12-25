@@ -2,6 +2,8 @@ name: train-shared
 
 # Trains a version of a shared model on the deployed engine (engine/scripts/train_shared.py).
 # Only by hand: it spends Modal credit. Prints only numbers.
+# The run starts the training and ends; the training goes on in Modal, and no GitHub minutes are
+# spent on waiting. For the numbers: run it again with the id it printed ("CALL fc-...") in "call".
 
 on:
   workflow_dispatch:
@@ -14,6 +16,9 @@ on:
         required: true
       epochs:
         default: "6"
+      call:
+        description: "id of a training started before: prints its numbers, starts nothing"
+        default: ""
 
 permissions:
   contents: read
@@ -21,7 +26,7 @@ permissions:
 jobs:
   train:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 10
     env:
       MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
       MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
@@ -31,4 +36,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install modal==1.6.4
-      - run: python engine/scripts/train_shared.py "${{ inputs.layer }}" "${{ inputs.holdout }}" "${{ inputs.epochs }}"
+      - run: python engine/scripts/train_shared.py "${{ inputs.layer }}" "${{ inputs.holdout }}" "${{ inputs.epochs }}" "${{ inputs.call }}"

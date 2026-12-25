@@ -1,0 +1,12 @@
+# What the engine's unit tests need (the same versions as .github/workflows/check-approved.yml), and lint. No Kraken.
+modal==1.6.4
+pytest==9.0.1
+pillow==11.3.0
+numpy==2.3.5
+rapidfuzz==3.14.6
+python-docx==1.2.0
+fastapi==0.165.0
+httpx==0.29.0
+opencv-python-headless==4.14.0.94
+ruff==0.17.8
+pyyaml==6.0.5

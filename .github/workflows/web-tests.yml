@@ -18,10 +18,6 @@ jobs:
     defaults:
       run:
         working-directory: web
-    env:
-      MAATIK_ENGINE_URL: http://127.0.0.1:8765
-      MAATIK_API_TOKEN: mock
-      MAATIK_WEB_PASSWORD: ci-session-secret-123456
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
@@ -34,44 +30,22 @@ jobs:
       # The frames around the lines, on a dense drawn page (no browser, no packages).
       - run: node --experimental-strip-types --no-warnings scripts/frames.test.mts
       - run: npm ci
-      - run: npx next build
-      - run: |
-          MOCK_SUSPECT=off python scripts/e2e/mock_engine.py > mock.log 2>&1 &
-          npx next start -p 3100 > next.log 2>&1 &
-          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:3100/login && break; sleep 1; done
-      - run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
-      - run: node scripts/e2e/editor.test.mjs
-      - run: node scripts/e2e/nav.test.mjs
-      - run: node scripts/e2e/models.test.mjs models-shots
-      - run: node scripts/e2e/loading.test.mjs
-      - run: node scripts/e2e/instant.test.mjs
-      - run: node scripts/e2e/scan.test.mjs
-      - run: node scripts/e2e/frames.test.mjs models-shots
-      - run: node scripts/e2e/tabs.test.mjs
-      - run: node scripts/e2e/stay.test.mjs
-      # Which model reads a manuscript: the offer of a writer's model, the list, a new manuscript (24.12.2026).
-      - run: node scripts/e2e/reading.test.mjs models-shots
-      # Sorting the manuscripts list (23.12.2026), with screenshots at 390, 1100 and 1440.
-      - run: SHOTS=$PWD/models-shots node scripts/e2e/sort.test.mjs
-      # a computer window narrower than 1280: no old line mode (23.12.2026)
-      - run: node scripts/e2e/narrow.test.mjs
-      # The statistics after a month of work: an engine and a site of their own.
-      - run: |
-          MOCK_BUSY=1 MOCK_SUSPECT=off MOCK_PORT=8766 python scripts/e2e/mock_engine.py > mock-busy.log 2>&1 &
-          MAATIK_REQUIRE_PASSWORD=1 MAATIK_ENGINE_URL=http://127.0.0.1:8766 npx next start -p 3102 > next-busy.log 2>&1 &
-          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:3102/login && break; sleep 1; done
-          BASE=http://127.0.0.1:3102 node scripts/e2e/stats.test.mjs
-      # The first entry after a break: on a site that asks for a password, as the real one does.
-      - run: |
-          MAATIK_REQUIRE_PASSWORD=1 npx next start -p 3101 > next-password.log 2>&1 &
-          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:3101/login && break; sleep 1; done
-          BASE=http://127.0.0.1:3101 node scripts/e2e/kept.test.mjs
-          BASE=http://127.0.0.1:3101 node scripts/e2e/icons.test.mjs
+      # Side by side: neither needs the other.
+      - name: Build the site, and install the browser
+        run: |
+          npx next build & build=$!
+          npm i --no-save --prefix "$RUNNER_TEMP/pw" playwright@1 && "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium & browser=$!
+          wait $build
+          wait $browser
+      # Every *.test.mjs in web/scripts/e2e, each with a mock engine and a site of its own, a few at a
+      # time (run.mjs): the same tests as one after the other, in about a third of the minutes.
+      - run: node scripts/e2e/run.mjs
+        env:
+          SHOTS_DIR: models-shots
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: models-shots
           path: web/models-shots
           if-no-files-found: ignore
-      - if: failure()
-        run: tail -n 50 mock.log next.log next-password.log mock-busy.log next-busy.log

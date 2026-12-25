@@ -1,7 +1,7 @@
 name: deploy-engine
 
 # Deploys engine/modal_app.py to Modal. Needs the repository secrets
-# MODAL_TOKEN_ID and MODAL_TOKEN_SECRET. Deploys only after check-approved.yml passes (the
+# MODAL_TOKEN_ID and MODAL_TOKEN_SECRET. Deploys only after the checks of check-approved.yml pass (the
 # engine's unit tests, and no approved text line hidden by the engine's rules). Writes the API token (derived from
 # MODAL_TOKEN_SECRET, see engine/maatik_engine/auth.py) into the Modal secret
 # maatik-engine-api, and publishes the API URL as a commit status.
@@ -13,6 +13,7 @@ on:
     paths:
       - "engine/**"
       - "!engine/scripts/**"
+      - "!engine/tests/**"
       - ".github/workflows/deploy-engine.yml"
   # By hand, e.g. after the check stopped a deploy and only engine/scripts changed since.
   workflow_dispatch:
@@ -26,12 +27,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  check:
-    uses: ./.github/workflows/check-approved.yml
-    secrets: inherit
-
   deploy:
-    needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -42,8 +38,19 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Install Modal client
-        run: pip install modal==1.6.4
+      # The check and the deploy are one job: as two, each was counted as a whole minute, twice per deploy.
+      # The same steps as check-approved.yml; a step that fails stops everything after it.
+      - name: Install
+        run: pip install modal==1.6.4 pytest==9.0.1 pillow==11.3.0 numpy==2.3.5 rapidfuzz==3.14.6 python-docx==1.2.0 fastapi==0.165.0 httpx==0.29.0 opencv-python-headless==4.14.0.94
+      - name: Engine unit tests
+        working-directory: engine
+        env:
+          PYTHONPATH: ${{ github.workspace }}/engine
+        run: python -m pytest -q -p no:cacheprovider
+      - name: Approved lines stay text
+        env:
+          PYTHONPATH: ${{ github.workspace }}/engine
+        run: modal run engine/scripts/check_approved.py
       - name: Write API token to Modal secret
         working-directory: engine
         run: |

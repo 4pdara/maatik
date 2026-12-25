@@ -1,0 +1,11 @@
+# Rules that catch bugs, not style.
+cache-dir = "/tmp/maatik-ruff"
+[lint]
+select = ["E9", "F", "B006", "B023"]
+# Unused imports and names are harmless, and some files had them before these checks.
+ignore = ["F401", "F841"]
+[lint.per-file-ignores]
+# Scripts run by hand and experiments: each such function is used inside its own turn of the loop.
+"engine/scripts/**" = ["B023", "F811"]
+"experiments/**" = ["B023"]
+"engine/experiments/**" = ["B023"]

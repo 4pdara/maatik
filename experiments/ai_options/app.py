@@ -128,7 +128,7 @@ def inventory() -> dict:
                 trp += n > 0
         rows.append({"slug": d.name, "permission": man.get("training_permission"), "script": man.get("script_type"),
                      "in_general": d.name in learned, "own_model": man.get("active_model"),
-                     "train_lines": tr, "train_pages_with_lines": trp, "split": split_note, "test_pages": sorted(test), "test_lines": te})
+                     "train_lines": tr, "train_pages_with_lines": trp, "split": "stored" if split.get("test") else "not stored", "test_pages": sorted(test), "test_lines": te})
     return {"general_active": gen, "general_holdout": gm.get("holdout"), "manuscripts": rows}
 
 

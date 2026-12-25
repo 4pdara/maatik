@@ -1,0 +1,13 @@
+{
+  "name": "maatik-checks",
+  "private": true,
+  "description": "Lint and secret scanning. Kept out of web/ so the site does not install it.",
+  "type": "module",
+  "devDependencies": {
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "secretlint": "15.1.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0"
+  }
+}

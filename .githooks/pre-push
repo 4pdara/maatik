@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Runs the checks before anything leaves this machine, and builds the site when the push changes it.
+# The browser tests run on GitHub before the site goes up (deploy-web.yml); here: scripts/check.sh --site.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+# Deleting a remote branch sends no code.
+sends_code=false
+args=()
+while read -r _ sha _ _; do
+  case $sha in *[!0]*) ;; *) continue ;; esac
+  sends_code=true
+  git diff --quiet origin/HEAD "$sha" -- web 2>/dev/null || args=(--build)
+done
+$sends_code || exit 0
+
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "pre-push: note: there are uncommitted changes. The checks read the files on disk, not the commit." >&2
+fi
+if ! bash scripts/check.sh ${args[@]+"${args[@]}"}; then
+  echo "pre-push: stopped. Fix the failures above and push again." >&2
+  exit 1
+fi
